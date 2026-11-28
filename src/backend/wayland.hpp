@@ -3,17 +3,17 @@
 #include <array>
 #include <cstdint>
 
-// The Wayland backend owns the layer-shell surface and EGL context used by the renderer.
+// The Wayland backend owns the layer-shell surface; GpuSurface owns the graphics-API side.
 
 namespace Wayland {
 
-/// @brief Connects Wayland, creates the layer-shell surface and EGL context, and configures blur.
+/// @brief Connects Wayland, creates the layer-shell surface and GPU surface, and configures blur.
 void init(uint16_t width, uint16_t height, int32_t exclusive_zone, int32_t margin_top);
 
 /// @brief Requests a new logical surface size.
 void request_resize(uint16_t width, uint16_t height);
 
-// Call once per frame right before drawing. Applies a staged resize once the EGL
+// Call once per frame right before drawing. Applies a staged resize once the GPU
 // driver hands out buffers of the new size.
 /// @brief Applies a staged resize for this frame; returns true if the surface size changed.
 bool sync_surface();
@@ -24,13 +24,13 @@ bool is_resize_pending();
 /// @brief Returns the current logical surface size in pixels.
 std::array<uint32_t, 2> get_surface_size();
 
-/// @brief Returns the current EGL buffer size in pixels.
+/// @brief Returns the current GPU buffer size in pixels.
 std::array<uint32_t, 2> get_buffer_size();
 
 /// @brief Returns the effective output scale factor.
 float get_scale();
 
-/// @brief Swaps the EGL buffers, submitting the next frame.
+/// @brief Presents the drawn frame, submitting it with any pending surface state.
 void swap_buffer();
 
 /// @brief Returns true if a frame may be drawn, or a frame callback timed out.
@@ -71,7 +71,7 @@ bool get_wayland_redraw();
 /// @brief Returns the Wayland connection fd to poll.
 int get_wayland_fd();
 
-/// @brief Tears down EGL and releases Wayland resources.
+/// @brief Tears down the GPU surface; Wayland objects are released at exit.
 void shutdown();
 
 /// @brief Prepares event dispatch; returns poll events to wait for.

@@ -2,8 +2,8 @@
 // Tide Island Wayland backend
 
 //
-// This translation unit owns the native Wayland, layer-shell, EGL window, and
-// swapchain-facing platform state used by the renderer.
+// This translation unit owns the native Wayland and layer-shell state; the
+// graphics-API surface lives in GpuSurface.
 //
 
 #include "backend/wayland.hpp"
@@ -18,18 +18,14 @@
 #include <string_view>
 #include <vector>
 
-#include <EGL/egl.h>
-#include <EGL/eglext.h>
-#include <GLES3/gl3.h>
 #include <linux/input-event-codes.h>
 #include <poll.h>
 #include <sys/timerfd.h>
 #include <wayland-client-core.h>
 #include <wayland-client-protocol.h>
 #include <wayland-client.h>
-#include <wayland-egl-core.h>
-#include <wayland-egl.h>
 
+#include "backend/gpu_surface.hpp"
 #include "ext-background-effect-v1-client-protocol.h"
 #include "fractional-scale-v1-client-protocol.h"
 #include "utils/log.hpp"
@@ -60,18 +56,12 @@ unique_ptr<wl_surface, DeleteWayland<wl_surface_destroy>>                       
 unique_ptr<wp_fractional_scale_v1, DeleteWayland<wp_fractional_scale_v1_destroy>> fractional_scale{nullptr};
 unique_ptr<wp_viewport, DeleteWayland<wp_viewport_destroy>>                       viewport{nullptr};
 unique_ptr<zwlr_layer_surface_v1, DeleteWayland<zwlr_layer_surface_v1_destroy>>   layer_surface{nullptr};
-unique_ptr<wl_egl_window, DeleteWayland<wl_egl_window_destroy>>                   egl_window{nullptr};
 unique_ptr<wl_seat, DeleteWayland<wl_seat_release>>                               seat{nullptr};
 unique_ptr<wl_pointer, DeleteWayland<wl_pointer_release>>                         pointer{nullptr};
 unique_ptr<ext_background_effect_manager_v1, DeleteWayland<ext_background_effect_manager_v1_destroy>> effect_manager{
 	nullptr};
 unique_ptr<ext_background_effect_surface_v1, DeleteWayland<ext_background_effect_surface_v1_destroy>> background_effect{
 	nullptr};
-
-EGLDisplay egl_display{EGL_NO_DISPLAY};
-EGLConfig  egl_config{};
-EGLContext egl_context{EGL_NO_CONTEXT};
-EGLSurface egl_surface{EGL_NO_SURFACE};
 
 uint32_t current_width{};
 uint32_t current_height{};
@@ -397,15 +387,16 @@ constexpr wl_registry_listener k_registry_listener{
 
 // Surface geometry changes are staged, not applied directly.
 //
-// wl_egl_window_resize() only tells the EGL driver which size the *next* buffer
-// should have; the driver decides when it actually reallocates (Mesa and
-// NVIDIA egl-wayland2 both do it on the first draw after the resize). The
+// With EGL, wl_egl_window_resize() only tells the driver which size the *next*
+// buffer should have; the driver decides when it actually reallocates (Mesa and
+// NVIDIA egl-wayland2 both do it on the first draw after the resize). Vulkan
+// recreates its swapchain at the applied size when the frame is acquired. The
 // viewport destination and layer size, however, are plain double-buffered
 // surface state committed by that very swap. If they get ahead of the driver,
 // the compositor scales a stale-size buffer into the new destination and the
 // whole island visibly shrinks/stretches for a frame.
 //
-// So the EGL window is resized right away, and the logical size, viewport and
+// So the GPU surface is told right away, and the logical size, viewport and
 // layer size are switched together (in Wayland::sync_surface) right before the
 // next frame is drawn, so all of them land in the same commit as that buffer.
 uint32_t pending_width{};
@@ -432,7 +423,7 @@ void apply_pending() {
 	has_pending        = false;
 	has_pending_redraw = true;
 	Log::logger(Log::LogLevel::Debug, "Surface scale: {:.3f}", surface_scale);
-	Log::logger(Log::LogLevel::Debug, "EGL buffer: {}*{}", buffer_width, buffer_height);
+	Log::logger(Log::LogLevel::Debug, "GPU buffer: {}*{}", buffer_width, buffer_height);
 }
 
 void stage_size(uint32_t width, uint32_t height) {
@@ -446,7 +437,7 @@ void stage_size(uint32_t width, uint32_t height) {
 	const float buf_h{round(static_cast<float>(height) * scale)};
 	if(buf_w < 1 || buf_h < 1 || buf_w >= static_cast<float>(numeric_limits<int>::max()) ||
 		buf_h >= static_cast<float>(numeric_limits<int>::max())) {
-		Log::fatal("Invalid EGL buffer size: {}*{}", buf_w, buf_h);
+		Log::fatal("Invalid GPU buffer size: {}*{}", buf_w, buf_h);
 	}
 	pending_width         = width;
 	pending_height        = height;
@@ -454,15 +445,10 @@ void stage_size(uint32_t width, uint32_t height) {
 	pending_buffer_height = static_cast<uint32_t>(buf_h);
 	has_pending           = true;
 
-	if(egl_window) {
-		wl_egl_window_resize(egl_window.get(),
-			static_cast<int>(pending_buffer_width),
-			static_cast<int>(pending_buffer_height),
-			0,
-			0);
-	}
-	// Nothing renders yet: there is no driver state to wait for.
-	if(egl_surface == EGL_NO_SURFACE) {
+	if(GpuSurface::is_created()) {
+		GpuSurface::resize(pending_buffer_width, pending_buffer_height);
+	} else {
+		// Nothing renders yet: there is no driver state to wait for.
 		apply_pending();
 	}
 	has_pending_redraw = true;
@@ -654,104 +640,8 @@ void init(uint16_t island_width, uint16_t island_height, int32_t exclusive_zone,
 		}
 	}
 
-	// 3. Setup EGL Window & Display
-	egl_window.reset(
-		wl_egl_window_create(surface.get(), static_cast<int>(buffer_width), static_cast<int>(buffer_height)));
-	if(!egl_window) {
-		Log::fatal("Failed to create wl_egl_window");
-	}
-
-	// Name the platform explicitly: legacy eglGetDisplay makes libglvnd guess what
-	// the native pointer is, which some vendors (NVIDIA) refuse.
-	egl_display = eglGetPlatformDisplay(EGL_PLATFORM_WAYLAND_KHR, display.get(), nullptr);
-	if(egl_display == EGL_NO_DISPLAY) {
-		Log::logger(Log::LogLevel::Warning,
-			"eglGetPlatformDisplay failed (0x{:x}), falling back to eglGetDisplay",
-			eglGetError());
-		egl_display = eglGetDisplay(reinterpret_cast<EGLNativeDisplayType>(display.get()));
-	}
-	if(egl_display == EGL_NO_DISPLAY) {
-		Log::fatal("eglGetDisplay failed (0x{:x})", eglGetError());
-	}
-
-	EGLint major{};
-	EGLint minor{};
-	if(!eglInitialize(egl_display, &major, &minor)) {
-		Log::fatal("eglInitialize failed");
-	}
-	Log::logger(Log::LogLevel::Debug, "Using EGL {}.{}", major, minor);
-
-	if(!eglBindAPI(EGL_OPENGL_ES_API)) {
-		Log::fatal("eglBindAPI failed");
-	}
-
-	// 4. Configure EGL Surface & Context
-	constexpr array<EGLint, 13> k_attribs{
-		EGL_SURFACE_TYPE,
-		EGL_WINDOW_BIT,
-		EGL_RED_SIZE,
-		8,
-		EGL_GREEN_SIZE,
-		8,
-		EGL_BLUE_SIZE,
-		8,
-		EGL_ALPHA_SIZE,
-		8,
-		EGL_RENDERABLE_TYPE,
-		EGL_OPENGL_ES3_BIT,
-		EGL_NONE,
-	};
-
-	EGLint count{};
-	if(!eglChooseConfig(egl_display, k_attribs.data(), &egl_config, 1, &count) || count == 0) {
-		Log::fatal("eglChooseConfig failed");
-	}
-
-	constexpr array<EGLint, 3> k_ctx_attribs{EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
-
-	egl_context = eglCreateContext(egl_display, egl_config, EGL_NO_CONTEXT, k_ctx_attribs.data());
-	if(egl_context == EGL_NO_CONTEXT) {
-		Log::fatal("eglCreateContext failed");
-	}
-
-	egl_surface = eglCreateWindowSurface(egl_display,
-		egl_config,
-		reinterpret_cast<EGLNativeWindowType>(egl_window.get()),
-		nullptr);
-
-	if(egl_surface == EGL_NO_SURFACE) {
-		Log::fatal("eglCreateWindowSurface failed");
-	}
-
-	if(!eglMakeCurrent(egl_display, egl_surface, egl_surface, egl_context)) {
-		Log::fatal("eglMakeCurrent failed");
-	}
-
-	// Swap interval 0: the main loop paces frames itself (MainLoop::wait), so the
-	// driver must not. With interval >= 1 NVIDIA's egl-wayland2 attaches
-	// wp_fifo_v1 / wp_commit_timing_v1 to every commit; on Hyprland that lets the
-	// layer size / viewport of a resize take effect a frame before the matching
-	// buffer, so the island flashes at the wrong scale on every expand/collapse.
-	// TIDE_SWAP_INTERVAL overrides it for testing.
-	int swap_interval{0};
-	if(const char* value{getenv("TIDE_SWAP_INTERVAL")}; value && *value != '\0') {
-		swap_interval = atoi(value);
-	}
-	if(!eglSwapInterval(egl_display, swap_interval)) {
-		Log::logger(Log::LogLevel::Warning, "eglSwapInterval({}) failed (0x{:x})", swap_interval, eglGetError());
-	}
-
-	const auto* renderer{reinterpret_cast<const char*>(glGetString(GL_RENDERER))};
-	Log::logger(Log::LogLevel::Debug,
-		"EGL vendor=\"{}\", GL renderer=\"{}\"",
-		eglQueryString(egl_display, EGL_VENDOR),
-		renderer ? renderer : "unknown");
-	if(renderer &&
-		(string_view(renderer).contains("llvmpipe") || string_view(renderer).contains("softpipe") ||
-			string_view(renderer).contains("Software Rasterizer"))) {
-		Log::logger(Log::LogLevel::Warning,
-			"Using software rendering; check the GPU driver if CPU or RAM usage is high");
-	}
+	// 3. Create the GPU surface
+	GpuSurface::init(display.get(), surface.get(), buffer_width, buffer_height);
 
 	wayland_fd = wl_display_get_fd(display.get());
 }
@@ -764,8 +654,11 @@ void swap_buffer() {
 	frame_callback = wl_surface_frame(surface.get());
 	wl_callback_add_listener(frame_callback, &k_frame_listener, nullptr);
 	frame_requested = chrono::steady_clock::now();
-	if(!eglSwapBuffers(egl_display, egl_surface)) {
-		Log::fatal("eglSwapBuffers failed");
+	if(!GpuSurface::present()) {
+		// Nothing was committed, so the callback would never fire; draw again instead.
+		wl_callback_destroy(frame_callback);
+		frame_callback     = nullptr;
+		has_pending_redraw = true;
 	}
 }
 
@@ -778,8 +671,8 @@ void request_resize(uint16_t width, uint16_t height) {
 		Log::fatal("Island width and height must be positive");
 	}
 
-	if(!egl_window) {
-		Log::fatal("EGL_window is not initialized");
+	if(!GpuSurface::is_created()) {
+		Log::fatal("GPU surface is not initialized");
 	}
 
 	// Hyprland Error
@@ -902,24 +795,7 @@ void shutdown() {
 		frame_callback = nullptr;
 	}
 
-	// 1. Terminate EGL Environment
-	if(egl_display != EGL_NO_DISPLAY) {
-		eglMakeCurrent(egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
-
-		if(egl_surface != EGL_NO_SURFACE) {
-			eglDestroySurface(egl_display, egl_surface);
-			egl_surface = EGL_NO_SURFACE;
-		}
-
-		if(egl_context != EGL_NO_CONTEXT) {
-			eglDestroyContext(egl_display, egl_context);
-			egl_context = EGL_NO_CONTEXT;
-		}
-
-		eglTerminate(egl_display);
-		egl_display = EGL_NO_DISPLAY;
-		egl_config  = nullptr;
-	}
+	GpuSurface::shutdown();
 }
 
 bool sync_surface() {
@@ -928,7 +804,8 @@ bool sync_surface() {
 	}
 	// Apply in the frame that is about to be drawn: every EGL driver seen so far
 	// (Mesa, NVIDIA egl-wayland2) reallocates the color buffer on the first draw
-	// after wl_egl_window_resize, so this frame already renders into the new size.
+	// after wl_egl_window_resize, and Vulkan acquires at the applied size, so this
+	// frame already renders into the new size.
 	// Note: eglQuerySurface cannot be used to wait for that, NVIDIA still reports
 	// the old size until the first draw.
 	apply_pending();

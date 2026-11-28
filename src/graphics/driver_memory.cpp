@@ -13,9 +13,9 @@
 #include <string_view>
 #include <vector>
 
-#include <GLES3/gl3.h>
 #include <sys/mman.h>
 
+#include "backend/gpu_surface.hpp"
 #include "utils/log.hpp"
 
 using namespace std;
@@ -42,12 +42,14 @@ bool is_compiler_file(string_view path) {
 	if(!path.starts_with('/')) {
 		return false;
 	}
-	const auto            name{path.substr(path.find_last_of('/') + 1)};
-	constexpr string_view k_prefix{"libnvidia-gpucomp.so."};
-	if(!name.starts_with(k_prefix)) {
-		return false;
+	const auto name{path.substr(path.find_last_of('/') + 1)};
+	// gpucomp compiles shaders for GL and Vulkan; glvkspirv is Vulkan's SPIR-V front end.
+	string_view version{};
+	for(const string_view prefix : {"libnvidia-gpucomp.so.", "libnvidia-glvkspirv.so."}) {
+		if(name.starts_with(prefix)) {
+			version = name.substr(prefix.size());
+		}
 	}
-	const auto version{name.substr(k_prefix.size())};
 	// Reject replaced/deleted libraries and unrecognized names.
 	return !version.empty() && version.front() >= '0' && version.front() <= '9' &&
 		version.find_first_not_of("0123456789.") == string_view::npos;
@@ -63,15 +65,13 @@ void release_idle_compiler_pages() {
 		Log::logger(Log::LogLevel::Debug, "NVIDIA compiler page reclamation disabled");
 		return;
 	}
-	const auto* vendor{reinterpret_cast<const char*>(glGetString(GL_VENDOR))};
-	if(!vendor || string_view(vendor) != "NVIDIA Corporation") {
+	if(!GpuSurface::is_nvidia()) {
 		return;
 	}
 
 	// First use can trigger driver compilation beyond program linking.
 	// Finish that work before offering clean compiler file pages for reclaim.
-	glFinish();
-	glReleaseShaderCompiler();
+	GpuSurface::finish();
 
 	ifstream stream("/proc/self/smaps");
 	if(!stream) {
