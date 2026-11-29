@@ -35,6 +35,9 @@ void clear_status();
 /// @brief Runs the frame loop until the island stops.
 void run();
 
+/// @brief Re-executes the executable whose graphics backend suits the GPU; returns if this one stays.
+void select_backend(char** argv);
+
 /// @brief Pins the graphics driver (EGL vendor or Vulkan ICD) used for Wayland.
 void select_for_wayland();
 

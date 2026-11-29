@@ -15,8 +15,11 @@ endif()
 
 find_package(PkgConfig REQUIRED)
 
-set(TIDE_GFX_BACKEND "GLES3" CACHE STRING "Graphics backend: GLES3 or VULKAN")
-set_property(CACHE TIDE_GFX_BACKEND PROPERTY STRINGS GLES3 VULKAN)
+option(TIDE_BUILD_VULKAN "Also build Tide-island-vulkan, which Tide-island switches to on AMD GPUs" ON)
+
+# sokol_gfx compiles one graphics API per binary, so each backend is its own executable.
+set(TIDE_EXE_GLES Tide-island)
+set(TIDE_EXE_VULKAN Tide-island-vulkan)
 
 pkg_check_modules(WAYLAND_CLIENT REQUIRED wayland-client)
 pkg_check_modules(HARFBUZZ REQUIRED harfbuzz)
@@ -34,25 +37,23 @@ if(SOKOL_SHDC)
             COMMENT "Regenerating shader header with sokol-shdc")
 endif()
 
-if(TIDE_GFX_BACKEND STREQUAL "GLES3")
-    pkg_check_modules(WAYLAND_EGL REQUIRED wayland-egl)
-    find_package(OpenGL REQUIRED COMPONENTS EGL GLES3)
-    set(TIDE_SOKOL_BACKEND SOKOL_GLES3)
-    set(TIDE_GFX_LIBRARIES OpenGL::GLES3 OpenGL::EGL)
-elseif(TIDE_GFX_BACKEND STREQUAL "VULKAN")
-    find_package(Vulkan REQUIRED)
-    set(TIDE_SOKOL_BACKEND SOKOL_VULKAN)
-    set(TIDE_GFX_LIBRARIES Vulkan::Vulkan)
-    file(STRINGS ${TIDE_SHADER_HEADER} TIDE_HAS_SPIRV REGEX "SG_BACKEND_VULKAN")
-    if(NOT TIDE_HAS_SPIRV)
-        message(FATAL_ERROR "${TIDE_SHADER_HEADER} has no SPIR-V shaders. Install sokol-shdc and run "
-                "`cmake --build <build-dir> --target shaders`, or: sokol-shdc -i src/graphics/shaders/basic.glsl "
-                "-o src/graphics/shaders/basic.glsl.h -l glsl300es:spirv_vk")
+pkg_check_modules(WAYLAND_EGL REQUIRED wayland-egl)
+find_package(OpenGL REQUIRED COMPONENTS EGL GLES3)
+
+if(TIDE_BUILD_VULKAN)
+    find_package(Vulkan)
+    if(NOT Vulkan_FOUND)
+        message(WARNING "Vulkan not found; building only ${TIDE_EXE_GLES}")
+        set(TIDE_BUILD_VULKAN OFF)
+    else()
+        file(STRINGS ${TIDE_SHADER_HEADER} TIDE_HAS_SPIRV REGEX "SG_BACKEND_VULKAN")
+        if(NOT TIDE_HAS_SPIRV)
+            message(FATAL_ERROR "${TIDE_SHADER_HEADER} has no SPIR-V shaders. Install sokol-shdc and run "
+                    "`cmake --build <build-dir> --target shaders`, or configure with -DTIDE_BUILD_VULKAN=OFF")
+        endif()
     endif()
-else()
-    message(FATAL_ERROR "Unknown TIDE_GFX_BACKEND '${TIDE_GFX_BACKEND}' (expected GLES3 or VULKAN)")
 endif()
-message(STATUS "Graphics backend: ${TIDE_GFX_BACKEND}")
+message(STATUS "Vulkan executable: ${TIDE_BUILD_VULKAN}")
 
 add_subdirectory(src/lyricsmpris)
 add_subdirectory(src/utils)
@@ -62,7 +63,6 @@ add_subdirectory(src/scene)
 add_subdirectory(src/backend/sysinfo)
 
 set(SRC
-        src/app/main.cpp
         src/app/API.cpp
         src/app/main_loop.cpp
         src/app/island.cpp
@@ -76,11 +76,11 @@ set(SRC
         src/music/media.cpp
 )
 
-add_executable(Tide-island ${SRC})
+add_library(tide_app STATIC ${SRC})
 
-target_compile_definitions(Tide-island PRIVATE ${TIDE_SOKOL_BACKEND} TIDE_RESOURCE_DIR="${CMAKE_SOURCE_DIR}/resource")
+target_compile_definitions(tide_app PRIVATE TIDE_RESOURCE_DIR="${CMAKE_SOURCE_DIR}/resource")
 
-target_include_directories(Tide-island PRIVATE
+target_include_directories(tide_app PRIVATE
         src/
         third_party/
         third_party/wayland/
@@ -88,11 +88,10 @@ target_include_directories(Tide-island PRIVATE
         ${HARFBUZZ_INCLUDE_DIRS}
 )
 
-target_link_libraries(Tide-island PRIVATE
+target_link_libraries(tide_app PUBLIC
         ${WAYLAND_CLIENT_LIBRARIES}
         ${HARFBUZZ_LIBRARIES}
         PkgConfig::FONTCONFIG
-        ${TIDE_GFX_LIBRARIES}
         Freetype::Freetype
         lyricsmpris_glaze
         LyricsMpris::LyricsMpris
@@ -103,12 +102,20 @@ target_link_libraries(Tide-island PRIVATE
         tide_sysinfo
 )
 
-target_compile_options(Tide-island PRIVATE -Wall -Wextra -Wpedantic -Werror)
-
-target_compile_options(Tide-island PRIVATE
+target_compile_options(tide_app PRIVATE
+        -Wall -Wextra -Wpedantic -Werror
         $<$<COMPILE_LANGUAGE:CXX>:-Wno-deprecated-enum-enum-conversion>
-)
-
-target_compile_options(Tide-island PRIVATE
         -Wno-unused-but-set-variable
 )
+
+function(tide_add_executable name gpu_library)
+    add_executable(${name} src/app/main.cpp)
+    target_include_directories(${name} PRIVATE src/ third_party/)
+    target_link_libraries(${name} PRIVATE ${gpu_library} tide_app)
+    target_compile_options(${name} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endfunction()
+
+tide_add_executable(${TIDE_EXE_GLES} tide_gpu_gles)
+if(TIDE_BUILD_VULKAN)
+    tide_add_executable(${TIDE_EXE_VULKAN} tide_gpu_vulkan)
+endif()

@@ -11,6 +11,7 @@
 #include "app/views/clock_view.hpp"
 #include "app/views/sysinfo.hpp"
 #include "backend/config.hpp"
+#include "backend/gpu_select.hpp"
 #include "backend/gpu_surface.hpp"
 #include "backend/sysinfo/sysinfo.hpp"
 #include "backend/timer.hpp"
@@ -191,6 +192,10 @@ void shutdown() {
 	Text::shutdown();
 	Renderer::shutdown();
 	Wayland::shutdown();
+}
+
+void select_backend(char** argv) {
+	GpuSelect::exec_preferred(GpuSurface::get_backend(), argv);
 }
 
 void select_for_wayland() {

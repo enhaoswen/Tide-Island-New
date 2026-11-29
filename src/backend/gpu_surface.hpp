@@ -7,10 +7,18 @@
 struct wl_display;
 struct wl_surface;
 
-// The graphics-API half of the Wayland backend. One implementation is compiled in,
-// selected by TIDE_GFX_BACKEND: EGL + GLES3 or Vulkan.
+// The graphics-API half of the Wayland backend. Each executable compiles in one
+// implementation: EGL + GLES3 (Tide-island) or Vulkan (Tide-island-vulkan).
 
 namespace GpuSurface {
+
+enum class Backend : uint8_t {
+	Gles,
+	Vulkan,
+};
+
+/// @brief Returns the graphics API this executable was built with.
+[[nodiscard]] Backend get_backend();
 
 /// @brief Pins the graphics driver to one vendor where possible; call at startup before any threads exist.
 void select_driver();

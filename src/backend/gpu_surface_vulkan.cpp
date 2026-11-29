@@ -263,7 +263,7 @@ void choose_surface_properties() {
 	vector<VkSurfaceFormatKHR> formats(count);
 	vkGetPhysicalDeviceSurfaceFormatsKHR(physical_device, vk_surface, &count, formats.data());
 	// UNORM, not SRGB: blending must match the GLES backend, which writes unconverted values.
-	for(const auto [format, pixel_format] :
+	for(const auto& [format, pixel_format] :
 		{pair{VK_FORMAT_B8G8R8A8_UNORM, SG_PIXELFORMAT_BGRA8}, pair{VK_FORMAT_R8G8B8A8_UNORM, SG_PIXELFORMAT_RGBA8}}) {
 		const auto found{ranges::find_if(formats,
 			[&](const auto& f) { return f.format == format && f.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR; })};
@@ -576,6 +576,10 @@ vector<string> driver_files() {
 }
 
 namespace GpuSurface {
+
+Backend get_backend() {
+	return Backend::Vulkan;
+}
 
 void select_driver() {
 	constexpr array k_loader_overrides{

@@ -1,2 +1,4 @@
 CompileFlags:
   CompilationDatabase: build/debug-clang
+Diagnostics:
+  Suppress: invalid_consteval_call

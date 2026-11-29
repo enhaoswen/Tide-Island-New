@@ -5,7 +5,8 @@
 
 using namespace std;
 
-int main() {
+int main([[maybe_unused]] int argc, char** argv) {
+	Api::select_backend(argv);
 
 	print(
 		R"_(

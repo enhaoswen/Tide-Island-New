@@ -45,25 +45,11 @@
       "displayName": "Release (GCC)",
       "inherits": "gcc",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
-    },
-    {
-      "name": "debug-clang-vulkan",
-      "displayName": "Debug (Clang, Vulkan)",
-      "inherits": "clang",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "TIDE_GFX_BACKEND": "VULKAN" }
-    },
-    {
-      "name": "release-gcc-vulkan",
-      "displayName": "Release (GCC, Vulkan)",
-      "inherits": "gcc",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "TIDE_GFX_BACKEND": "VULKAN" }
     }
   ],
   "buildPresets": [
     { "name": "debug-clang", "configurePreset": "debug-clang" },
     { "name": "debug-clang-asan", "configurePreset": "debug-clang-asan" },
-    { "name": "release-gcc", "configurePreset": "release-gcc" },
-    { "name": "debug-clang-vulkan", "configurePreset": "debug-clang-vulkan" },
-    { "name": "release-gcc-vulkan", "configurePreset": "release-gcc-vulkan" }
+    { "name": "release-gcc", "configurePreset": "release-gcc" }
   ]
 }

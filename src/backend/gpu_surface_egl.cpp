@@ -36,6 +36,10 @@ EGLSurface egl_surface{EGL_NO_SURFACE};
 
 namespace GpuSurface {
 
+Backend get_backend() {
+	return Backend::Gles;
+}
+
 void select_driver() {
 	EglVendor::select_for_wayland();
 }
