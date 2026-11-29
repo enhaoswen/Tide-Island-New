@@ -35,7 +35,7 @@ void clear_status();
 /// @brief Runs the frame loop until the island stops.
 void run();
 
-/// @brief Selects the EGL vendor for Wayland.
+/// @brief Pins the graphics driver (EGL vendor or Vulkan ICD) used for Wayland.
 void select_for_wayland();
 
 /// @brief Shuts down all backends and views.

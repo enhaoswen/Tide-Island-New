@@ -11,14 +11,14 @@ namespace Renderer {
 /// @brief Initializes the GPU renderer and its shader pipelines.
 void init();
 
-// Destroy scene objects before calling shutdown, while EGL is still current.
-/// @brief Tears down the renderer; scene objects must be destroyed first while EGL is current.
+// Destroy scene objects before calling shutdown, while the GPU surface still exists.
+/// @brief Tears down the renderer; scene objects must be destroyed first while the GPU surface exists.
 void shutdown();
 
 /// @brief Begins a render pass for the current frame.
 void begin_frame();
 
-/// @brief Ends the render pass, commits, and swaps buffers.
+/// @brief Ends the render pass, commits, and presents.
 void end_frame();
 
 // Content -> texture. String / path handling lives here (not in the scene

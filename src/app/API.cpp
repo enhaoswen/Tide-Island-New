@@ -1,6 +1,8 @@
 #include "app/API.hpp"
 
 #include <algorithm>
+#include <cstdlib>
+#include <string_view>
 
 #include "app/island.hpp"
 #include "app/main_loop.hpp"
@@ -9,10 +11,11 @@
 #include "app/views/clock_view.hpp"
 #include "app/views/sysinfo.hpp"
 #include "backend/config.hpp"
-#include "backend/egl_vendor.hpp"
+#include "backend/gpu_surface.hpp"
+#include "backend/sysinfo/sysinfo.hpp"
 #include "backend/timer.hpp"
 #include "backend/wayland.hpp"
-#include "backend/sysinfo/sysinfo.hpp"
+#include "graphics/driver_memory.hpp"
 #include "graphics/renderer.hpp"
 #include "graphics/text.hpp"
 #include "music/media.hpp"
@@ -155,6 +158,14 @@ void run() {
 			Renderer::begin_frame();
 			Object::draw(ctx, renderer);
 			Renderer::end_frame();
+
+			// Opt-in test hook: reclaim NVIDIA compiler pages once the first frame is out.
+			static bool has_reclaimed{false};
+			if(const char* value{getenv("TIDE_NVIDIA_RECLAIM_COMPILER")};
+				!has_reclaimed && value && string_view(value) == "1") {
+				has_reclaimed = true;
+				DriverMemory::release_idle_compiler_pages();
+			}
 		}
 
 		const bool should_redraw{
@@ -183,7 +194,7 @@ void shutdown() {
 }
 
 void select_for_wayland() {
-	EglVendor::select_for_wayland();
+	GpuSurface::select_driver();
 }
 
 }

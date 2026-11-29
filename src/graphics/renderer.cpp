@@ -1,4 +1,3 @@
-#define SOKOL_IMPL
 #define STB_IMAGE_IMPLEMENTATION
 
 #include "graphics/renderer.hpp"
@@ -11,15 +10,15 @@
 #include <string>
 #include <vector>
 
-#include <GLES3/gl3.h>
 #include <sokol_gfx.h>
 
-#include "backend/wayland.hpp"
-#include "graphics/shaders/basic.glsl.h"
-#include "graphics/text.hpp"
-#include "graphics/texture.hpp"
 #include "sokol_log.h"
 #include "stb_image.h"
+#include "backend/gpu_surface.hpp"
+#include "backend/wayland.hpp"
+#include "graphics/text.hpp"
+#include "graphics/texture.hpp"
+#include "graphics/shaders/basic.glsl.h"
 #include "utils/log.hpp"
 
 #ifdef __GLIBC__
@@ -76,8 +75,8 @@ sg_sampler text_sampler{};
 
 // Scissor state. current_clip is the rect currently applied, expressed in
 // buffer pixels; clip_stack holds the rect to restore on each pop_clip.
-array<int, 4>         current_clip{-1, -1, -1, -1};
-vector<array<int, 4>> clip_stack{};
+array<int, 4>          current_clip{-1, -1, -1, -1};
+vector<array<int, 4> > clip_stack{};
 
 RectVert rectangle_vertices(const Frame frame, const array<float, 4> color) {
 	const float left{frame.x_};
@@ -186,16 +185,17 @@ void enable_blending(sg_pipeline_desc& descriptor) {
 }
 
 sg_swapchain swapchain() {
-	const auto surface_size{Wayland::get_buffer_size()};
+	const auto buffer{Wayland::get_buffer_size()};
+	return GpuSurface::acquire(buffer[0], buffer[1]);
+}
 
-	sg_swapchain result{};
-	result.width          = static_cast<int>(surface_size[0]);
-	result.height         = static_cast<int>(surface_size[1]);
-	result.sample_count   = 1;
-	result.color_format   = SG_PIXELFORMAT_RGBA8;
-	result.depth_format   = SG_PIXELFORMAT_NONE;
-	result.gl.framebuffer = 0;
-	return result;
+// Vulkan updates dynamic_update buffers through a synchronous staging copy that idles
+// the queue on every append; stream_update records the copy into the frame instead.
+void set_vertex_usage(sg_buffer_desc& desc) {
+	if(sg_query_backend() == SG_BACKEND_VULKAN)
+		desc.usage.stream_update = true;
+	else
+		desc.usage.dynamic_update = true;
 }
 
 [[nodiscard]] float clamp_radius(float radius, const Frame& frame) {
@@ -240,9 +240,14 @@ void init() {
 
 	sg_desc descriptor{};
 	descriptor.logger.func                       = slog_func;
-	descriptor.environment.defaults.color_format = SG_PIXELFORMAT_RGBA8;
-	descriptor.environment.defaults.depth_format = SG_PIXELFORMAT_NONE;
-	descriptor.environment.defaults.sample_count = 1;
+	descriptor.environment                       = GpuSurface::get_environment();
+	// The defaults (4 MB uniforms, 4 + 2*16 + 2*16 MB Vulkan staging/descriptors) are
+	// sized for games; a few hundred quads per frame need a fraction of that.
+	// Ignored by the GL backends, apart from the uniform size.
+	descriptor.uniform_buffer_size               = 512 * 1024;
+	descriptor.vulkan.copy_staging_buffer_size   = 512 * 1024;
+	descriptor.vulkan.stream_staging_buffer_size = 256 * 1024;
+	descriptor.vulkan.descriptor_buffer_size     = 256 * 1024;
 	sg_setup(&descriptor);
 	if(!sg_isvalid()) {
 		Log::fatal("Failed to initialize Sokol");
@@ -262,10 +267,10 @@ void init() {
 	rectangle_pipeline = sg_make_pipeline(&rectangle_pipe_desc);
 
 	sg_buffer_desc rectangle_buffer_desc{};
-	rectangle_buffer_desc.size                 = 16 * 1024;
-	rectangle_buffer_desc.usage.dynamic_update = true;
-	rectangle_buffer_desc.label                = "rect_vertex_buffer";
-	rect_vertex_buffer                         = sg_make_buffer(&rectangle_buffer_desc);
+	rectangle_buffer_desc.size  = 16 * 1024;
+	rectangle_buffer_desc.label = "rect_vertex_buffer";
+	set_vertex_usage(rectangle_buffer_desc);
+	rect_vertex_buffer = sg_make_buffer(&rectangle_buffer_desc);
 
 	// image environment init
 
@@ -281,10 +286,10 @@ void init() {
 	image_pipeline = sg_make_pipeline(image_pipe_desc);
 
 	sg_buffer_desc image_buffer_desc{};
-	image_buffer_desc.size                 = 1024 * 1024;
-	image_buffer_desc.usage.dynamic_update = true;
-	image_buffer_desc.label                = "image_vertex_buffer";
-	image_vertex_buffer                    = sg_make_buffer(&image_buffer_desc);
+	image_buffer_desc.size  = 1024 * 1024;
+	image_buffer_desc.label = "image_vertex_buffer";
+	set_vertex_usage(image_buffer_desc);
+	image_vertex_buffer = sg_make_buffer(&image_buffer_desc);
 
 	// text environment init
 
@@ -332,8 +337,8 @@ void init() {
 
 	// release mem
 
-	glReleaseShaderCompiler();
-#if defined(__GLIBC__)
+	GpuSurface::finish();
+#ifdef __GLIBC__
 	static_cast<void>(malloc_trim(0));
 #endif
 }
@@ -449,8 +454,8 @@ void GpuRenderer::draw_image(const Frame& frame,
 	const float tex_h{static_cast<float>(texture.get_height()) * (uv.v1_ - uv.v0_)};
 	Frame       target{frame};
 	if(abs(frame.width_ * px_scale - tex_w) < 1.f && abs(frame.height_ * px_scale - tex_h) < 1.f) {
-		target.x_ += (frame.width_ - tex_w / px_scale) * 0.5f;
-		target.y_ += (frame.height_ - tex_h / px_scale) * 0.5f;
+		target.x_      += (frame.width_ - tex_w / px_scale) * 0.5f;
+		target.y_      += (frame.height_ - tex_h / px_scale) * 0.5f;
 		target.width_  = tex_w / px_scale;
 		target.height_ = tex_h / px_scale;
 		target         = snap_to_pixels(target);
@@ -476,7 +481,7 @@ void GpuRenderer::draw_image(const Frame& frame,
 
 	img_params_t params{};
 	params.tint[0] = params.tint[1] = params.tint[2] = 1.f;
-	params.tint[3]                                   = opacity;
+	params.tint[3] = opacity;
 	sg_apply_uniforms(UB_img_params, SG_RANGE(params));
 	sg_draw(0, 4, 1);
 }
@@ -518,7 +523,7 @@ void GpuRenderer::draw_text(const Frame& frame,
 
 	const auto    rgba{color.to_rgba()};
 	text_params_t params{};
-	copy(rgba.begin(), rgba.end(), params.color);
+	ranges::copy(rgba, params.color);
 	params.color[3] *= opacity;
 	sg_apply_uniforms(UB_text_params, SG_RANGE(params));
 	sg_draw(0, 4, 1);
@@ -557,8 +562,8 @@ void GpuRenderer::draw_ring(const Frame& frame,
 	const auto    bg{track.to_rgba()};
 	copy(fg.begin(), fg.end(), params.color);
 	copy(bg.begin(), bg.end(), params.track);
-	params.color[3] *= opacity;
-	params.track[3] *= opacity;
+	params.color[3]    *= opacity;
+	params.track[3]    *= opacity;
 	params.geometry[0] = frame.x_ + frame.width_ * 0.5f;
 	params.geometry[1] = frame.y_ + frame.height_ * 0.5f;
 	params.geometry[2] = (diameter - thickness) * 0.5f;
