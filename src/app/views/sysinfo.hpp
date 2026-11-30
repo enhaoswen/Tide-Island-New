@@ -30,6 +30,6 @@ void start(Object::Handle bg);
 void stop();
 
 /// @brief Returns the OSD width in pixels for the current kind.
-[[nodiscard]] uint32_t width();
+[[nodiscard]] uint32_t get_width();
 
 }

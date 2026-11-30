@@ -23,7 +23,7 @@ namespace {
 
 // Interaction flags a node needs for the pointer state machine to emit the types in `m`.
 [[nodiscard]] constexpr uint16_t required_flags(EventMask m, uint16_t current) {
-	uint16_t f = 0;
+	uint16_t f{0};
 	if(m.has(EventType::Click))
 		f |= Flag::k_clickable;
 	if(m.has_any(EventType::HoverEnter | EventType::HoverLeave))

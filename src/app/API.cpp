@@ -170,10 +170,7 @@ void run() {
 		}
 
 		const bool should_redraw{
-			MainLoop::wait(
-				ctx.is_animating() ||
-				island->should_redraw_,
-				frame_interval - (steady_clock::now() - last)),
+			MainLoop::wait(ctx.is_animating() || island->should_redraw_, frame_interval - (steady_clock::now() - last)),
 		};
 		// Pointer input gathered during the wait; callbacks usually change something visible.
 		const bool is_handled{ctx.dispatch_events()};

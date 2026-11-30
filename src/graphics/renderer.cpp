@@ -12,13 +12,13 @@
 
 #include <sokol_gfx.h>
 
-#include "sokol_log.h"
-#include "stb_image.h"
 #include "backend/gpu_surface.hpp"
 #include "backend/wayland.hpp"
+#include "graphics/shaders/basic.glsl.h"
 #include "graphics/text.hpp"
 #include "graphics/texture.hpp"
-#include "graphics/shaders/basic.glsl.h"
+#include "sokol_log.h"
+#include "stb_image.h"
 #include "utils/log.hpp"
 
 #ifdef __GLIBC__
@@ -75,8 +75,8 @@ sg_sampler text_sampler{};
 
 // Scissor state. current_clip is the rect currently applied, expressed in
 // buffer pixels; clip_stack holds the rect to restore on each pop_clip.
-array<int, 4>          current_clip{-1, -1, -1, -1};
-vector<array<int, 4> > clip_stack{};
+array<int, 4>         current_clip{-1, -1, -1, -1};
+vector<array<int, 4>> clip_stack{};
 
 RectVert rectangle_vertices(const Frame frame, const array<float, 4> color) {
 	const float left{frame.x_};
@@ -239,8 +239,8 @@ void init() {
 	// sokol environment init
 
 	sg_desc descriptor{};
-	descriptor.logger.func                       = slog_func;
-	descriptor.environment                       = GpuSurface::get_environment();
+	descriptor.logger.func = slog_func;
+	descriptor.environment = GpuSurface::get_environment();
 	// The defaults (4 MB uniforms, 4 + 2*16 + 2*16 MB Vulkan staging/descriptors) are
 	// sized for games; a few hundred quads per frame need a fraction of that.
 	// Ignored by the GL backends, apart from the uniform size.
@@ -390,12 +390,12 @@ Texture prepare_image(string_view path) {
 	return texture;
 }
 
-float text_scale() {
+float get_text_scale() {
 	return Wayland::get_scale();
 }
 
 Texture prepare_text(string_view text, FontHandle font) {
-	return prepare_text(text, font, text_scale());
+	return prepare_text(text, font, get_text_scale());
 }
 
 Texture prepare_text(string_view text, FontHandle font, float scale, float sub_x, float sub_y) {
@@ -419,7 +419,7 @@ Texture prepare_text(string_view text, FontHandle font, float scale, float sub_x
 }
 
 void GpuRenderer::draw_rect(const Frame& frame, const Color& color, float radius, float opacity) {
-	auto rgba{color.to_rgba()};
+	auto rgba{color.get_rgba()};
 	rgba[3] *= opacity;
 
 	const RectVert vertices{rectangle_vertices(frame, rgba)};
@@ -449,13 +449,13 @@ void GpuRenderer::draw_image(const Frame& frame,
 		return;
 
 	// Prepared at the output resolution (within rounding): draw texel-per-pixel, as text does.
-	const float px_scale{text_scale()};
+	const float px_scale{get_text_scale()};
 	const float tex_w{static_cast<float>(texture.get_width()) * (uv.u1_ - uv.u0_)};
 	const float tex_h{static_cast<float>(texture.get_height()) * (uv.v1_ - uv.v0_)};
 	Frame       target{frame};
 	if(abs(frame.width_ * px_scale - tex_w) < 1.f && abs(frame.height_ * px_scale - tex_h) < 1.f) {
-		target.x_      += (frame.width_ - tex_w / px_scale) * 0.5f;
-		target.y_      += (frame.height_ - tex_h / px_scale) * 0.5f;
+		target.x_ += (frame.width_ - tex_w / px_scale) * 0.5f;
+		target.y_ += (frame.height_ - tex_h / px_scale) * 0.5f;
 		target.width_  = tex_w / px_scale;
 		target.height_ = tex_h / px_scale;
 		target         = snap_to_pixels(target);
@@ -481,7 +481,7 @@ void GpuRenderer::draw_image(const Frame& frame,
 
 	img_params_t params{};
 	params.tint[0] = params.tint[1] = params.tint[2] = 1.f;
-	params.tint[3] = opacity;
+	params.tint[3]                                   = opacity;
 	sg_apply_uniforms(UB_img_params, SG_RANGE(params));
 	sg_draw(0, 4, 1);
 }
@@ -496,7 +496,7 @@ void GpuRenderer::draw_text(const Frame& frame,
 
 	// Texels only map 1:1 to pixels at the natural size; when stretched, nearest sampling
 	// duplicates whole columns and snapping makes it step, so filter and place it exactly.
-	const float px_scale{text_scale()};
+	const float px_scale{get_text_scale()};
 	const bool  is_stretched{abs(frame.width_ * px_scale - static_cast<float>(texture.get_width())) > 0.01f ||
 		abs(frame.height_ * px_scale - static_cast<float>(texture.get_height())) > 0.01f};
 
@@ -521,7 +521,7 @@ void GpuRenderer::draw_text(const Frame& frame,
 	const auto project{projection()};
 	sg_apply_uniforms(UB_img_proj, SG_RANGE(project));
 
-	const auto    rgba{color.to_rgba()};
+	const auto    rgba{color.get_rgba()};
 	text_params_t params{};
 	ranges::copy(rgba, params.color);
 	params.color[3] *= opacity;
@@ -558,12 +558,12 @@ void GpuRenderer::draw_ring(const Frame& frame,
 	sg_apply_uniforms(UB_img_proj, SG_RANGE(project));
 
 	ring_params_t params{};
-	const auto    fg{color.to_rgba()};
-	const auto    bg{track.to_rgba()};
+	const auto    fg{color.get_rgba()};
+	const auto    bg{track.get_rgba()};
 	copy(fg.begin(), fg.end(), params.color);
 	copy(bg.begin(), bg.end(), params.track);
-	params.color[3]    *= opacity;
-	params.track[3]    *= opacity;
+	params.color[3] *= opacity;
+	params.track[3] *= opacity;
 	params.geometry[0] = frame.x_ + frame.width_ * 0.5f;
 	params.geometry[1] = frame.y_ + frame.height_ * 0.5f;
 	params.geometry[2] = (diameter - thickness) * 0.5f;

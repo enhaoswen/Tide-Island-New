@@ -73,7 +73,7 @@ void set_listener(void (*listener)(Update));
 void append_poll_fds(std::vector<pollfd>& out);
 
 /// @brief Returns the next time process() should run, if any.
-[[nodiscard]] std::optional<std::chrono::steady_clock::time_point> next_deadline();
+[[nodiscard]] std::optional<std::chrono::steady_clock::time_point> get_next_deadline();
 
 /// @brief Processes ready descriptors and reports changes through the listener.
 // Whoever reacts to them requests a redraw, so updates nobody displays cost no frame.

@@ -22,7 +22,7 @@ inline constexpr uint16_t k_none{0xFFFF};
 /// @brief Generational handle to a node.
 struct Handle {
 	uint16_t id_{k_none};
-	uint16_t gen_ = 0;
+	uint16_t gen_{0};
 
 	/// @brief Returns true if the handles refer to the same node generation.
 	constexpr bool operator==(const Handle&) const = default;
@@ -109,7 +109,7 @@ private:
 		return m;
 	}
 
-	uint8_t bits_ = 0;
+	uint8_t bits_{0};
 };
 
 static_assert(k_event_type_count <= 8, "EventMask stores one bit per EventType in a uint8_t");
@@ -314,7 +314,7 @@ struct Node {
 	uint16_t last_{k_none};
 	uint16_t prev_{k_none};
 	uint16_t next_{k_none};
-	uint16_t gen_ = 0;
+	uint16_t gen_{0};
 	uint16_t flags_{Flag::k_visible | Flag::k_dirty};
 	uint16_t data_{k_none};
 	uint16_t layout_{k_none};

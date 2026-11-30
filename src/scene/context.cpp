@@ -437,12 +437,12 @@ void Context::clear_layout(Handle h) {
 	}
 }
 
-Frame Context::frame(Handle h) const {
+Frame Context::get_frame(Handle h) const {
 	const Node* n{node(h)};
 	return n ? n->frame_ : Frame{};
 }
 
-Frame Context::absolute_frame(Handle h) const {
+Frame Context::get_absolute_frame(Handle h) const {
 	return node(h) ? placed(h.id_).frame_ : Frame{};
 }
 
@@ -469,11 +469,11 @@ void Context::set_pivot(Handle h, float x, float y) {
 	}
 }
 
-float Context::scale(Handle h) const {
+float Context::get_scale(Handle h) const {
 	return get_prop(h, Prop::Scale).value_or(1.f);
 }
 
-uint32_t Context::tag(Handle h) const {
+uint32_t Context::get_tag(Handle h) const {
 	const Node* n{node(h)};
 	return n ? n->tag_ : 0;
 }
@@ -669,7 +669,7 @@ Texture Context::raster_text(const TextData& d, float scale, float sub_x, float 
 }
 
 void Context::rasterize(uint16_t i, TextData& d) {
-	const float want{Renderer::text_scale() * text_zoom(i)};
+	const float want{Renderer::get_text_scale() * text_zoom(i)};
 	d.set_content(raster_text(d, want, 0.f, 0.f));
 	d.raster_key_ = raster_key(d, want, 0, 0);
 }
@@ -678,7 +678,7 @@ Frame Context::prepare_text_draw(TextData& d, const Frame& abs) {
 	if(!d.texture_.is_valid() || (!d.raster_ && d.text_.empty()))
 		return abs;
 
-	const float scale{Renderer::text_scale()};
+	const float scale{Renderer::get_text_scale()};
 	const float zoom{d.natural_w_ > 0.f ? abs.width_ / d.natural_w_ : 1.f};
 	const float want{scale * zoom};
 

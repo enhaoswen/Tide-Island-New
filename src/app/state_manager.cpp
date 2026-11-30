@@ -53,7 +53,7 @@ StateSize size_of(StateType t) {
 		case StateType::ControlCenter:
 			return {.width_ = 420, .height_ = 352, .radius_ = 28};
 		case StateType::Osd:
-			return {.width_ = SysInfoView::width(), .height_ = 38, .radius_ = 19};
+			return {.width_ = SysInfoView::get_width(), .height_ = 38, .radius_ = 19};
 	}
 	return {.width_ = 140, .height_ = 38, .radius_ = 19};
 }
@@ -64,7 +64,7 @@ Object::Context         ctx{};
 Object::Handle          root{};
 Object::Handle          bg{};
 
-constexpr float k_hover_scale = 1.03f;
+constexpr float k_hover_scale{1.03f};
 
 bool is_expended(StateType type) {
 	switch(type) {
@@ -234,7 +234,7 @@ void sync_surface() {
 	const bool is_blur{Settings::get_settings().is_blur_};
 	Wayland::set_blur(is_blur);
 	if(is_blur) {
-		const Frame f{ctx.absolute_frame(bg)};
+		const Frame f{ctx.get_absolute_frame(bg)};
 		Wayland::set_blur_shape(f.x_, f.y_, f.width_, f.height_, ctx.rect(bg).get_radius());
 	}
 }
@@ -243,7 +243,7 @@ void switch_state(const StateType state) {
 	stop();
 
 	Island::set_state(state);
-	if(ctx.scale(bg) != 1.f || ctx.is_animating(bg, Prop::Scale))
+	if(ctx.get_scale(bg) != 1.f || ctx.is_animating(bg, Prop::Scale))
 		scale_bg(1.f);
 
 	if(state == StateType::Clock) {
@@ -260,7 +260,7 @@ void switch_state(const StateType state) {
 				.icon_   = resources.icon_,
 			});
 	} else if(state == StateType::Osd) {
-		resize(SysInfoView::width(), 38, false, 19);
+		resize(SysInfoView::get_width(), 38, false, 19);
 		SysInfoView::start(bg);
 	}
 

@@ -455,7 +455,7 @@ void stage_size(uint32_t width, uint32_t height) {
 }
 
 // The size the surface is heading to: staged if a change is in flight.
-array<uint32_t, 2> target_size() {
+array<uint32_t, 2> get_target_size() {
 	return has_pending ? array{pending_width, pending_height} : array{current_width, current_height};
 }
 
@@ -491,7 +491,7 @@ void preferred_scale(void*, wp_fractional_scale_v1*, uint32_t scale) {
 			requested_width = requested_height = 0;
 			apply_size();
 		} else {
-			const auto [width, height] = target_size();
+			const auto [width, height] = get_target_size();
 			stage_size(width, height);
 		}
 	}
@@ -818,7 +818,7 @@ bool is_resize_pending() {
 
 bool is_frame_ready() {
 	// Hidden surfaces get no frame callbacks; don't freeze animations.
-	constexpr auto k_frame_timeout = chrono::milliseconds{250};
+	constexpr auto k_frame_timeout{chrono::milliseconds{250}};
 	return !frame_callback || chrono::steady_clock::now() - frame_requested > k_frame_timeout;
 }
 

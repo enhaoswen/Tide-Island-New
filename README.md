@@ -1,64 +1,182 @@
 <h1 align="center">Tide Island</h1>
 
 <p align="center">
-  <b>A smooth, lightweight, and flexible interactive Dynamic Island for Wayland.</b>
+  <b>A smooth, lightweight Dynamic Island for Wayland.</b><br>
 </p>
 
-<p align="center">
-  <a href="https://github.com/enhaoswen/Tide-island/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/enhaoswen/Tide-island?style=flat-square&color=8aadf4"></a>
-  <a href="https://github.com/enhaoswen/Tide-island/issues"><img alt="GitHub issues" src="https://img.shields.io/github/issues/enhaoswen/Tide-island?style=flat-square&color=8aadf4"></a>
-  <a href="https://aur.archlinux.org/packages/tide-island"><img alt="AUR package" src="https://img.shields.io/aur/version/tide-island?style=flat-square&label=AUR&color=8aadf4"></a>
-  <img alt="Wayland" src="https://img.shields.io/badge/Wayland-111111?style=flat-square&color=7dc4e4">
-  <img alt="OpenGL" src="https://img.shields.io/badge/OpenGL-111111?style=flat-square&color=ed8796">
-</p>
+<!--
+  gif in the future
+-->
 
-## About this project
+---
 
-This is a new version of [Tide Island](https://github.com/enhaoswen/Tide-island), made using OpenGL (still under development).
+## What is Tide Island?
 
-### Why making a new version?
+Tide Island is a Dynamic Island for Linux desktops running Wayland: a small, living bar that shows what's
+playing and expands into richer controls when you hover or click.
 
-Because we pursue better performance, less resource usage, and a higher ceiling.
+This repository is the **rewrite** of the original [Tide Island](https://github.com/enhaoswen/Tide-island). The
+first version was built on Quickshell; this one talks to the GPU directly, so it stays light even if you leave it
+running all day.
 
-Compared with Quickshell, Tide Island uses a pure OpenGL backend, removing the heavyweight QML component system, JavaScript runtime, and Qt dependency stack. This version is perfect for geeks who are concerned about resource usage.
+> [!WARNING]
+> Tide Island is still early in development. Things may break, change, or move around between commits.
+> There are no AUR packages or official releases yet. If something goes wrong, please open an issue. It really helps.
 
-## Live RAM monitor
+## Why a rewrite?
 
-See the [RAM monitor documentation](tools/README.md) for usage, controls, and memory analysis details.
+We wanted three things: **better performance, less memory, and more room to grow.**
 
-NVIDIA compiler file-page reclamation is disabled during normal operation. Its [manual API](tools/README.md#nvidia-compiler-file-pages) remains available for explicit use.
+The original version depended on Quickshell, which brings the QML component system, a JavaScript runtime, and the
+full Qt stack along with it. That's a lot of machinery for one small island at the top of the screen.
 
-## Spotify favorites
+The rewrite drops all of that. It renders directly through **Vulkan or OpenGL ES** (via
+[sokol](https://github.com/floooh/sokol)), so it starts fast, stays small, and leaves your system's resources to the
+things you actually care about.
 
-The expanded music player shows a heart for Spotify tracks: click it to add or remove the song from Liked Songs. It talks to the Spotify desktop client through a small [Spicetify](https://spicetify.app/docs/getting-started) extension, so no API key or Premium is needed.
+If you keep an eye on every megabyte in htop, this version is for you.
+
+## Getting started
+
+### Requirements
+
+- A **Wayland** session (any Wayland compositor or window manager)
+- **CMake** and a C++ compiler (**GCC** or **Clang**)
+- A GPU with Vulkan or OpenGL ES support
+
+### Build and run
 
 ```bash
-python3 scripts/spotify-setup.py          # install the extension (Spotify may restart)
-python3 scripts/spotify-setup.py --remove # uninstall
+git clone https://github.com/enhaoswen/Tide-Island-New.git
+cd Tide-Island-New
+cmake --preset release-gcc
+cmake --build --preset release-gcc
+./build/release-gcc/Tide-Island
 ```
 
-The setup and protocol are the same as the original Tide Island, so an existing setup keeps working. The bridge listens on `127.0.0.1` (port from `~/.config/tide-island/spotify-bridge.json`, default `8976`) only when that file exists; it runs inside the main loop with no extra thread, process or timer.
+<details>
+<summary>Building for development (debug, Clang)</summary>
+
+```bash
+cmake --preset debug-clang
+cmake --build --preset debug-clang
+./build/debug-clang/Tide-Island
+```
+
+</details>
+
+## Features
+
+### Spotify: like songs from the island
+
+When a Spotify track is playing, the expanded player shows a heart. Click it to add the song to (or remove it
+from) your Liked Songs, without switching windows.
+
+This works through a small [Spicetify](https://spicetify.app/docs/getting-started) extension that talks to the
+Spotify desktop client. It's completely optional; the rest of Tide Island works fine without it.
+
+```bash
+python3 scripts/spotify-setup.py           # install the extension (Spotify may restart)
+python3 scripts/spotify-setup.py --remove  # uninstall it
+```
+
+### Graphics backend
+
+Tide Island supports two backends, **Vulkan** and **OpenGL ES**, and picks one automatically based on your GPU:
+
+| GPU                         | Default backend           |
+|-----------------------------|---------------------------|
+| AMD                         | Vulkan                    |
+| NVIDIA                      | OpenGL ES                 |
+| Intel                       | Not tested yet            |
+| Hybrid graphics             | Not tested yet            |
+| Unknown / VM / no DRM card  | OpenGL ES                 |
+
+If the automatic choice doesn't suit your setup, you can override it.
+
+For a single run:
+
+```bash
+TIDE_GFX_BACKEND=vulkan ./build/release-gcc/Tide-Island
+TIDE_GFX_BACKEND=gles   ./build/release-gcc/Tide-Island
+TIDE_GFX_BACKEND=auto   ./build/release-gcc/Tide-Island
+```
+
+Or for every run in your shell session:
+
+```bash
+export TIDE_GFX_BACKEND=vulkan   # or: gles, auto
+```
+
+> On Intel or hybrid graphics? We'd love to hear which backend works best for you.
+> A short note in an issue is enough.
+
+### Live RAM monitor
+
+Tide Island ships with a small tool for watching its own memory usage in real time. See the
+[RAM monitor documentation](tools/README.md) for usage, controls, and how to read the results.
+
+## FAQ
+
+<details>
+<summary><b>How much memory does it actually use?</b></summary>
+
+Around 30Mb, might not be exactly the same, so we include a tool so you can see for yourself:
+the [live RAM monitor](tools/README.md).
+</details>
+
+<details>
+<summary><b>
+Why does the toolbar flicker when closing media controls on Hyprland?
+</b></summary>
+
+This can be fixed by disabling Hyprland's layer animations for Tide-Island while keeping its internal animations working normally.
+
+```
+hl.layer_rule({
+    name    = "tide-island-noanim",
+    match   = { namespace = "^tide-island\\$" },
+    no_anim = true,
+})
+```
+</details>
+
+<details>
+<summary><b>Something isn't working. What should I include in a bug report?</b></summary>
+
+Whatever you can share helps, but these are the most useful:
+
+- Your GPU, and graphic backend that you are using
+- Your compositor or window manager
+- What you expected, and what happened instead
+- Terminal output (run the debug version in terminal)
+
+</details>
 
 ## Contributing
 
-Issues, bug reports, design suggestions, and pull requests are all welcome.
+Tide Island is a small project, and every contribution is noticed: a bug report, a design idea, a typo fix,
+or a pull request.
 
-- Only 1 topic per issue / PR.
-- Tell your ideas first before making a PR.
+A few things that make collaboration easier:
 
-AI is a tool, not a replacement for understanding. Using AI for small, well-defined modules is perfectly fine, but code should never be blindly generated and accepted without being understood and reviewed.
+- **One topic per issue or PR.** 
+- **Talk before you build.**
 
+**About AI-assisted code:** AI tools are welcome for small coding tasks. Please don't use them to build large
+parts of the project or to make major design decisions. Any AI-generated code must be reviewed, understood, and
+tested by you before it's submitted.
 ## Acknowledgements
 
-Special thanks to the developers and contributors of these projects:
+Tide Island stands on the work of these projects. Thank you to their developers.
 
-- [sokol](https://github.com/floooh/sokol) — for providing a lightweight graphics and cross-platform development library.
-- [Wayland](https://wayland.freedesktop.org/) — for the display and windowing protocol.
-- [Glaze](https://github.com/stephenberry/glaze) — for providing fast JSON serialization and deserialization.
-- [stb](https://github.com/nothings/stb) — for providing lightweight image loading and decoding utilities.
+- [sokol](https://github.com/floooh/sokol): lightweight cross-platform graphics
+- [Wayland](https://wayland.freedesktop.org/): the display protocol that makes this possible
+- [Glaze](https://github.com/stephenberry/glaze): fast JSON serialization and deserialization
+- [stb](https://github.com/nothings/stb): small, dependable image loading and decoding
+
+---
 
 <p align="center">
-  <sub>
-    Made for Wayland users who like quiet and practical desktops.
-  </sub>
+  <sub>Made for Wayland users who like quiet, practical desktops.</sub>
 </p>

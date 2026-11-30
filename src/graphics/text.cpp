@@ -708,13 +708,13 @@ Text::Bitmap draw(string_view text, FontHandle handle, float scale, float sub_x,
 
 	for(const auto& placement : placements) {
 		const auto [px, py] = pen(placement);
-		const auto& glyph   = get_glyph(*font, placement, px.phase_, py.phase_, scratch);
+		const auto& glyph{get_glyph(*font, placement, px.phase_, py.phase_, scratch)};
 		if(glyph.pixels_.empty())
 			continue;
-		const auto x = px.whole_ + glyph.left_;
-		const auto y = py.whole_ - glyph.top_;
-		min_x        = min(min_x, x);
-		max_x        = max(max_x, x + glyph.width_);
+		const auto x{px.whole_ + glyph.left_};
+		const auto y{py.whole_ - glyph.top_};
+		min_x = min(min_x, x);
+		max_x = max(max_x, x + glyph.width_);
 		if(!has_pixels) {
 			min_y      = y;
 			max_y      = y + glyph.height_;
@@ -744,16 +744,16 @@ Text::Bitmap draw(string_view text, FontHandle handle, float scale, float sub_x,
 
 	for(const auto& placement : placements) {
 		const auto [px, py] = pen(placement);
-		const auto& glyph   = get_glyph(*font, placement, px.phase_, py.phase_, scratch);
+		const auto& glyph{get_glyph(*font, placement, px.phase_, py.phase_, scratch)};
 		if(glyph.pixels_.empty())
 			continue;
-		const auto x = px.whole_ + glyph.left_ - min_x;
-		const auto y = py.whole_ - glyph.top_ - min_y;
+		const auto x{px.whole_ + glyph.left_ - min_x};
+		const auto y{py.whole_ - glyph.top_ - min_y};
 		for(unsigned row{}; row < glyph.height_; ++row) {
 			for(unsigned col{}; col < glyph.width_; ++col) {
-				const auto source = glyph.pixels_[static_cast<size_t>(row) * glyph.width_ + col];
-				auto&      target =
-					bitmap.pixels_[static_cast<size_t>(y + row) * bitmap.stride_ + static_cast<size_t>(x) + col];
+				const auto source{glyph.pixels_[static_cast<size_t>(row) * glyph.width_ + col]};
+				auto&      target{
+					bitmap.pixels_[static_cast<size_t>(y + row) * bitmap.stride_ + static_cast<size_t>(x) + col]};
 				target = static_cast<uint8_t>(source + (static_cast<unsigned>(target) * (255u - source) + 127u) / 255u);
 			}
 		}

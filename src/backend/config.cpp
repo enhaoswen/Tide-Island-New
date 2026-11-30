@@ -21,7 +21,7 @@ using namespace std;
 
 namespace {
 
-using Entries = vector<pair<string, glz::raw_json> >;
+using Entries = vector<pair<string, glz::raw_json>>;
 
 constexpr string_view k_default_config{R"({
    "island_width": 140,
@@ -84,8 +84,8 @@ void init() {
 		Entries file_entries{};
 		Entries own{};
 		string  json{};
-		if(!read(config) || glz::read_file_json<k_read_opts>(file_entries, get_path().string(), string{})
-			|| glz::write_json(config, json) || glz::read_json(own, json))
+		if(!read(config) || glz::read_file_json<k_read_opts>(file_entries, get_path().string(), string{}) ||
+			glz::write_json(config, json) || glz::read_json(own, json))
 			return;
 
 		const bool missing_key{ranges::any_of(own, [&](const auto& entry) {

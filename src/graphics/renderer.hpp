@@ -30,7 +30,7 @@ void end_frame();
 
 // Rasterization scale for text (physical pixels per logical pixel).
 /// @brief Returns the rasterization scale for text (physical pixels per logical pixel).
-[[nodiscard]] float text_scale();
+[[nodiscard]] float get_text_scale();
 
 /// @brief Rasterizes `text` in `font` at the current surface scale into a texture.
 [[nodiscard]] Texture prepare_text(std::string_view text, FontHandle font);

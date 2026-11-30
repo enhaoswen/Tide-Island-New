@@ -81,7 +81,7 @@ Http::~Http() {
 		curl_multi_cleanup(multi_);
 }
 
-int Http::socket_callback(CURL*, curl_socket_t socket, int action, void* user, void*) noexcept {
+int Http::socket_callback(CURL*, curl_socket_t socket, int action, void* user, void*) {
 	auto&      self{*static_cast<Http*>(user)};
 	const auto at =
 		find_if(self.sockets_.begin(), self.sockets_.end(), [&](const auto& fd) { return fd.fd == socket; });
@@ -108,7 +108,7 @@ int Http::socket_callback(CURL*, curl_socket_t socket, int action, void* user, v
 	return 0;
 }
 
-int Http::timer_callback(CURLM*, long timeout_ms, void* user) noexcept {
+int Http::timer_callback(CURLM*, long timeout_ms, void* user) {
 	auto& self{*static_cast<Http*>(user)};
 	if(timeout_ms < 0)
 		self.deadline_.reset();
@@ -117,7 +117,7 @@ int Http::timer_callback(CURLM*, long timeout_ms, void* user) noexcept {
 	return 0;
 }
 
-size_t Http::write_callback(char* data, size_t size, size_t count, void* user) noexcept {
+size_t Http::write_callback(char* data, size_t size, size_t count, void* user) {
 	auto& transfer{*static_cast<Transfer*>(user)};
 	if(size && count > numeric_limits<size_t>::max() / size)
 		return 0;

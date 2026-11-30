@@ -83,7 +83,7 @@ struct Buffer {
 	size_t size_{};
 
 	/// @brief Returns the current buffer contents.
-	[[nodiscard]] constexpr std::string_view view() const { return {data_, size_}; }
+	[[nodiscard]] constexpr std::string_view get_view() const { return {data_, size_}; }
 };
 
 /// @brief Applies one rewrite rule in place.
@@ -94,7 +94,7 @@ constexpr void replace_all(Buffer<N>& b, const Rule& r) {
 	Buffer<N>  out;
 	for(size_t i = 0; i < b.size_;) {
 		const size_t end{i + r.from_.size()};
-		const bool   is_hit = b.view().substr(i).starts_with(r.from_) &&
+		const bool   is_hit = b.get_view().substr(i).starts_with(r.from_) &&
 			!(needs_left && i > 0 && is_ident(b.data_[i - 1])) &&
 			!(needs_right && end < b.size_ && is_ident(b.data_[end]));
 
@@ -131,7 +131,7 @@ inline constexpr auto storage{normalize<T>()};
 /// @brief Returns a readable, normalized name for type T at compile time.
 template<class T>
 [[nodiscard]] consteval std::string_view type_name() {
-	return Detail::storage<T>.view();
+	return Detail::storage<T>.get_view();
 }
 
 /// @brief Returns a readable, normalized name for the type of value at compile time.

@@ -87,9 +87,9 @@ private:
 	void       reply(sd_bus_message* message, Pending& pending);
 	void       signal(sd_bus_message* message);
 	void       player_signal(sd_bus_message* message, Player& player);
-	static int reply_callback(sd_bus_message*, void*, sd_bus_error*) noexcept;
-	static int signal_callback(sd_bus_message*, void*, sd_bus_error*) noexcept;
-	static int install_callback(sd_bus_message*, void*, sd_bus_error*) noexcept;
+	static int reply_callback(sd_bus_message*, void*, sd_bus_error*);
+	static int signal_callback(sd_bus_message*, void*, sd_bus_error*);
+	static int install_callback(sd_bus_message*, void*, sd_bus_error*);
 
 	sd_bus*                               bus_{};
 	std::vector<sd_bus_slot*>             matches_{};

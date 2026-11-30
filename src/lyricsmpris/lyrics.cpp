@@ -56,9 +56,9 @@ optional<size_t> Lyrics::line_at(Milliseconds position) const {
 		return {};
 	if(!is_synced_)
 		return 0;
-	const auto after = upper_bound(lines_.begin(), lines_.end(), position.count(), [](auto time, const Entry& entry) {
+	const auto after{upper_bound(lines_.begin(), lines_.end(), position.count(), [](auto time, const Entry& entry) {
 		return time < entry.time_ms_;
-	});
+	})};
 	if(after == lines_.begin())
 		return {};
 	return static_cast<size_t>(after - lines_.begin() - 1);
@@ -101,7 +101,7 @@ expected<Lyrics, ParseError> parse_lyrics(string_view text, string_view provider
 			if(close == row.npos)
 				break;
 			const auto tag{row.substr(1, close - 1)};
-			if(const auto time = timestamp(tag)) {
+			if(const auto time{timestamp(tag)}) {
 				if(times.size() >= limits.max_lines_)
 					return unexpected(ParseError::TooManyLines);
 				times.push_back(*time);
@@ -111,7 +111,7 @@ expected<Lyrics, ParseError> parse_lyrics(string_view text, string_view provider
 				((tag.front() >= 'a' && tag.front() <= 'z') || (tag.front() >= 'A' && tag.front() <= 'Z')) &&
 				tag.find(':') != tag.npos) {
 				if(tag.starts_with("offset:")) {
-					if(auto offset = Detail::number<int64_t>(tag.substr(7)))
+					if(auto offset{Detail::number<int64_t>(tag.substr(7))})
 						offset_ms = *offset;
 				}
 				is_metadata = true;

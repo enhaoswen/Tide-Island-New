@@ -58,7 +58,7 @@ void shutdown();
 
 // Single epoll fd covering every source; add it to the main poll with POLLIN.
 /// @brief Returns the epoll fd to poll for readiness.
-[[nodiscard]] int fd();
+[[nodiscard]] int get_fd();
 
 /// @brief Processes ready sources and notifies the listener of changes.
 void process();

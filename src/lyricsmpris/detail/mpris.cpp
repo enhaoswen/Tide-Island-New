@@ -544,7 +544,7 @@ void Mpris::player_signal(sd_bus_message* message, Player& selected) {
 	}
 }
 
-int Mpris::reply_callback(sd_bus_message* message, void* user, sd_bus_error*) noexcept {
+int Mpris::reply_callback(sd_bus_message* message, void* user, sd_bus_error*) {
 	auto& pending{*static_cast<Pending*>(user)};
 	try {
 		pending.self_->reply(message, pending);
@@ -555,7 +555,7 @@ int Mpris::reply_callback(sd_bus_message* message, void* user, sd_bus_error*) no
 	return 0;
 }
 
-int Mpris::signal_callback(sd_bus_message* message, void* user, sd_bus_error*) noexcept {
+int Mpris::signal_callback(sd_bus_message* message, void* user, sd_bus_error*) {
 	try {
 		static_cast<Mpris*>(user)->signal(message);
 	} catch(...) {
@@ -564,7 +564,7 @@ int Mpris::signal_callback(sd_bus_message* message, void* user, sd_bus_error*) n
 	return 0;
 }
 
-int Mpris::install_callback(sd_bus_message* message, void* user, sd_bus_error*) noexcept {
+int Mpris::install_callback(sd_bus_message* message, void* user, sd_bus_error*) {
 	if(sd_bus_message_is_method_error(message, nullptr)) {
 		try {
 			static_cast<Mpris*>(user)->error_ =

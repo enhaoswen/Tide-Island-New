@@ -57,9 +57,9 @@ private:
 	struct Transfer;
 	explicit Http(const Options& options);
 	void          pump();
-	static int    socket_callback(CURL*, curl_socket_t, int, void*, void*) noexcept;
-	static int    timer_callback(CURLM*, long, void*) noexcept;
-	static size_t write_callback(char*, size_t, size_t, void*) noexcept;
+	static int    socket_callback(CURL*, curl_socket_t, int, void*, void*);
+	static int    timer_callback(CURLM*, long, void*);
+	static size_t write_callback(char*, size_t, size_t, void*);
 
 	CURLM*                                 multi_{};
 	std::vector<std::unique_ptr<Transfer>> active_{};

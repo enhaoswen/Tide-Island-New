@@ -65,7 +65,7 @@ void shutdown() {
 	epoll_fd = -1;
 }
 
-int fd() {
+int get_fd() {
 	return epoll_fd;
 }
 

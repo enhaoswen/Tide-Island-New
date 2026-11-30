@@ -68,7 +68,7 @@ void Context::measure(uint16_t i) {
 
 	float    main{0.f};
 	float    cross{0.f};
-	unsigned count = 0;
+	unsigned count{0};
 
 	for(uint16_t c = n.first_; c != k_none; c = nodes_[c].next_) {
 		if(!(nodes_[c].flags_ & Flag::k_visible))
@@ -106,7 +106,7 @@ float Context::resolve_grow(Node& n, Axis axis, float space) {
 		return (ch.flags_ & Flag::k_visible) && size_mode(ch.flags_, axis) == SizeMode::Grow;
 	};
 
-	unsigned remaining = 0;
+	unsigned remaining{0};
 	for(uint16_t c = n.first_; c != k_none; c = nodes_[c].next_)
 		if(is_grow(nodes_[c]))
 			++remaining;
@@ -180,8 +180,8 @@ void Context::arrange_children(Node& n) {
 	const float avail_cross{max(0.f, extent(n.frame_, cross_axis) - pad_cross_total)};
 
 	float    used{0.f};
-	unsigned count = 0;
-	unsigned grow  = 0;
+	unsigned count{0};
+	unsigned grow{0};
 	for(uint16_t c = n.first_; c != k_none; c = nodes_[c].next_) {
 		const Node& ch{nodes_[c]};
 		if(!(ch.flags_ & Flag::k_visible))

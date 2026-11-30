@@ -359,7 +359,7 @@ public:
 	void set_pivot(Handle h, float x, float y);
 
 	/// @brief Returns the visual scale of the node.
-	[[nodiscard]] float scale(Handle h) const;
+	[[nodiscard]] float get_scale(Handle h) const;
 
 	/// @brief Enables or disables clipping to the node bounds.
 	void set_clip(Handle h, bool is_enabled);
@@ -383,13 +383,13 @@ public:
 	void clear_layout(Handle h);
 
 	/// @brief Returns the local frame of the node.
-	[[nodiscard]] Frame frame(Handle h) const;
+	[[nodiscard]] Frame get_frame(Handle h) const;
 
 	/// @brief Returns the frame after applying parent scaling.
-	[[nodiscard]] Frame absolute_frame(Handle h) const; // after scaling
+	[[nodiscard]] Frame get_absolute_frame(Handle h) const; // after scaling
 
 	/// @brief Returns the caller tag of the node.
-	[[nodiscard]] uint32_t tag(Handle h) const;
+	[[nodiscard]] uint32_t get_tag(Handle h) const;
 
 	/// @brief Reads an animatable property, if supported.
 	[[nodiscard]] std::optional<float> get_prop(Handle h, Prop p) const;
@@ -550,7 +550,7 @@ private:
 
 	std::vector<Node>   nodes_;
 	uint16_t            free_head_{k_none};
-	size_t              live_ = 0;
+	size_t              live_{0};
 	std::vector<Handle> roots_; // back-to-front
 
 	SlotVec<RectData>                      rects_;
@@ -565,7 +565,7 @@ private:
 	Animator anim_;
 
 	std::vector<Event> events_;
-	size_t             event_head_ = 0;
+	size_t             event_head_{0};
 	Handle             hovered_{};
 	Handle             pressed_{};
 	Button             pressed_button_{Button::None};

@@ -48,7 +48,7 @@ bool wait(bool is_animating, nanoseconds frame_delay) {
 	fds.push_back({.fd = Timer::get_timer_fd(), .events = POLLIN, .revents = 0});
 	// A negative fd is ignored by poll and keeps the slot layout fixed.
 	fds.push_back({.fd = is_stdin_open ? STDIN_FILENO : -1, .events = POLLIN, .revents = 0});
-	fds.push_back({.fd = SysInfo::fd(), .events = POLLIN, .revents = 0});
+	fds.push_back({.fd = SysInfo::get_fd(), .events = POLLIN, .revents = 0});
 	Media::append_poll_fds(fds);
 	const size_t media_end{fds.size()};
 	SpotifyBridge::append_poll_fds(fds);
@@ -56,14 +56,14 @@ bool wait(bool is_animating, nanoseconds frame_delay) {
 	optional<nanoseconds> timeout{};
 	if(is_animating)
 		timeout = frame_delay > 0ns ? frame_delay : nanoseconds{16ms};
-	const auto media_deadline{Media::next_deadline()};
+	const auto media_deadline{Media::get_next_deadline()};
 	if(media_deadline) {
 		const nanoseconds left{max(nanoseconds{*media_deadline - steady_clock::now()}, 0ns)};
 		timeout = timeout ? min(*timeout, left) : left;
 	}
 
-	timespec  ts{};
-	timespec const* ts_ptr{};
+	timespec        ts{};
+	const timespec* ts_ptr{};
 	if(timeout) {
 		const auto secs{duration_cast<seconds>(*timeout)};
 		ts     = {.tv_sec = secs.count(), .tv_nsec = (*timeout - secs).count()};
@@ -87,7 +87,7 @@ bool wait(bool is_animating, nanoseconds frame_delay) {
 	}
 
 	{
-		constexpr size_t         k_fixed = 4;
+		constexpr size_t         k_fixed{4};
 		const span<const pollfd> media_fds{fds.begin() + k_fixed, fds.begin() + static_cast<ptrdiff_t>(media_end)};
 		if(const bool is_ready{ranges::any_of(media_fds, [](const pollfd& p) { return p.revents != 0; })};
 			is_ready || (media_deadline && steady_clock::now() >= *media_deadline))

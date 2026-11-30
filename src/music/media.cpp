@@ -248,7 +248,7 @@ void append_poll_fds(vector<pollfd>& out) {
 	}
 }
 
-optional<steady_clock::time_point> next_deadline() {
+optional<steady_clock::time_point> get_next_deadline() {
 	if(!client)
 		return nullopt;
 	auto deadline{client->get_next_deadline()};

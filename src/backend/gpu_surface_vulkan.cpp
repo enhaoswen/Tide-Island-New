@@ -264,7 +264,7 @@ void choose_surface_properties() {
 	vkGetPhysicalDeviceSurfaceFormatsKHR(physical_device, vk_surface, &count, formats.data());
 	// UNORM, not SRGB: blending must match the GLES backend, which writes unconverted values.
 	for(const auto& [format, pixel_format] :
-		{pair{VK_FORMAT_B8G8R8A8_UNORM, SG_PIXELFORMAT_BGRA8}, pair{VK_FORMAT_R8G8B8A8_UNORM, SG_PIXELFORMAT_RGBA8}}) {
+	    {pair{VK_FORMAT_B8G8R8A8_UNORM, SG_PIXELFORMAT_BGRA8}, pair{VK_FORMAT_R8G8B8A8_UNORM, SG_PIXELFORMAT_RGBA8}}) {
 		const auto found{ranges::find_if(formats,
 			[&](const auto& f) { return f.format == format && f.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR; })};
 		if(found != formats.end()) {
@@ -306,8 +306,8 @@ void choose_surface_properties() {
 		"vkGetPhysicalDeviceSurfaceCapabilitiesKHR");
 	// Wayland buffers are premultiplied, which is what the blend state produces.
 	for(const auto alpha : {VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR,
-			VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR,
-			VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR}) {
+	                        VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR,
+	                        VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR}) {
 		if(capabilities.supportedCompositeAlpha & alpha) {
 			composite_alpha = alpha;
 			break;
@@ -418,14 +418,15 @@ wl_compositor* bind_compositor(wl_display* display) {
 	wl_compositor*                 compositor{};
 	constexpr wl_registry_listener k_listener{
 		.global =
-			[](void* data, wl_registry* r, uint32_t name, const char* interface, uint32_t version) {
-				auto& out{*static_cast<wl_compositor**>(data)};
-				if(!out && string_view(interface) == wl_compositor_interface.name) {
-					out = static_cast<wl_compositor*>(
-						wl_registry_bind(r, name, &wl_compositor_interface, min(version, 1U)));
-				}
-			},
-		.global_remove = [](void*, wl_registry*, uint32_t) {},
+		[](void* data, wl_registry* r, uint32_t name, const char* interface, uint32_t version) {
+			auto& out{*static_cast<wl_compositor**>(data)};
+			if(!out && string_view(interface) == wl_compositor_interface.name) {
+				out = static_cast<wl_compositor*>(
+					wl_registry_bind(r, name, &wl_compositor_interface, min(version, 1U)));
+			}
+		},
+		.global_remove = [](void*, wl_registry*, uint32_t) {
+		},
 	};
 	if(wl_registry_add_listener(registry, &k_listener, &compositor) < 0 || wl_display_roundtrip(display) < 0) {
 		return nullptr;
@@ -713,7 +714,7 @@ sg_swapchain acquire(uint32_t buffer_width, uint32_t buffer_height) {
 		recreate_swapchain(buffer_width, buffer_height);
 	}
 	if(status == VK_TIMEOUT || status == VK_NOT_READY || status == VK_ERROR_OUT_OF_DATE_KHR) {
-		Log::logger(Log::LogLevel::Debug, "Vulkan acquire skipped a frame ({})", static_cast<int>(status));
+		Log::logger(Log::LogLevel::Debug, "Vulkan acquire skipped a frame({})", static_cast<int>(status));
 		return result;
 	}
 	if(status == VK_SUBOPTIMAL_KHR) {

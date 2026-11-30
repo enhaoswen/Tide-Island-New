@@ -60,7 +60,7 @@ constexpr float           k_slot_step{0.225f};
 constexpr array<float, 3> k_slot_center{0.5f - k_slot_step, 0.5f, 0.5f + k_slot_step};
 constexpr float           k_favorite_slot{1.f - 20.f * k_icon_scale * 0.5f / k_content_w};
 
-constexpr auto k_tick = milliseconds{64};
+constexpr auto k_tick{milliseconds{64}};
 
 constexpr Timing k_reveal_fade{260.f, Ease::OutCubic};
 constexpr float  k_reveal_delay{70.f};
@@ -108,7 +108,7 @@ bool               is_shown_pause{};
 // Optimistic play/pause: the UI flips on click and holds that until the player
 // confirms (Spotify reports "Paused" ~265 ms after the command) or the timeout
 // gives up and shows the real state again.
-constexpr auto     k_predict_timeout = milliseconds{1500};
+constexpr auto     k_predict_timeout{milliseconds{1500}};
 optional<bool>     predicted_playing{};
 milliseconds       predicted_position{}; // frozen progress while predicting a pause
 Timer::EventHandle predict_timer{};
@@ -119,7 +119,7 @@ bool   is_shown_liked{};
 
 Object::Context* context{};
 
-Object::Context& ctx() {
+Object::Context& get_context() {
 	return *context;
 }
 
@@ -127,7 +127,7 @@ void set_text_cached(Handle h, string& cache, const string& s) {
 	if(cache == s)
 		return;
 	cache = s;
-	ctx().text(h).set_text(s);
+	get_context().text(h).set_text(s);
 }
 
 [[nodiscard]] string format_time(milliseconds t) {
@@ -151,7 +151,7 @@ void set_text_cached(Handle h, string& cache, const string& s) {
 }
 
 void set_bars(bool should_use_playing) {
-	auto& c{ctx()};
+	auto& c{get_context()};
 	for(int i{0}; i < k_bar_count; ++i) {
 		const Handle bar{n.bars_[static_cast<size_t>(i)]};
 		const float  level{should_use_playing ? playing_level(i) : paused_level(i)};
@@ -180,9 +180,9 @@ void fit_time_boxes(const string& longest) {
 	}
 	w = ceil(w) + 1.f;
 
-	auto& c{ctx()};
-	c.set_size(n.time_l_box_, w, c.frame(n.time_l_box_).height_);
-	c.set_size(n.time_r_box_, w, c.frame(n.time_r_box_).height_);
+	auto& c{get_context()};
+	c.set_size(n.time_l_box_, w, c.get_frame(n.time_l_box_).height_);
+	c.set_size(n.time_r_box_, w, c.get_frame(n.time_r_box_).height_);
 }
 
 void update_progress() {
@@ -201,7 +201,7 @@ void update_progress() {
 	// The fill and a spacer split the track by weight, so the fill follows the
 	// track's width on every layout (e.g. while the island is still expanding),
 	// not only when this runs.
-	auto&       c{ctx()};
+	auto&       c{get_context()};
 	const float fraction{
 		len.count() > 0 ? clamp(static_cast<float>(pos.count()) / static_cast<float>(len.count()), 0.f, 1.f) : 0.f};
 	c.set_grow(n.fill_, Object::Axis::Horizontal, {.weight_ = fraction});
@@ -232,12 +232,12 @@ void schedule_tick() {
 }
 
 void set_enabled(Handle button, bool is_enabled) {
-	ctx().set_opacity(button, is_enabled ? 1.f : k_dim_opacity);
+	get_context().set_opacity(button, is_enabled ? 1.f : k_dim_opacity);
 }
 
 // ---- Favorite (Spotify Liked Songs) ------------------------------------------
 
-[[nodiscard]] string current_spotify_uri() {
+[[nodiscard]] string get_current_spotify_uri() {
 	const auto* s{Media::get_state()};
 	if(!s || !s->has_player_)
 		return {};
@@ -250,7 +250,7 @@ void set_enabled(Handle button, bool is_enabled) {
 }
 
 void set_heart_scale(Handle h, float scale) {
-	auto&       c{ctx()};
+	auto&       c{get_context()};
 	const float sz{k_heart_size * scale};
 	const float off{(k_heart_size - sz) * 0.5f};
 	for(const Prop p : {Prop::X, Prop::Y, Prop::W, Prop::H})
@@ -260,7 +260,7 @@ void set_heart_scale(Handle h, float scale) {
 }
 
 void animate_heart_scale(Handle h, float scale, float ms, float delay, AnimCallback done = {}) {
-	auto&        c{ctx()};
+	auto&        c{get_context()};
 	const float  sz{k_heart_size * scale};
 	const float  off{(k_heart_size - sz) * 0.5f};
 	const Timing t{ms, Ease::InOutQuad};
@@ -272,7 +272,7 @@ void animate_heart_scale(Handle h, float scale, float ms, float delay, AnimCallb
 }
 
 void settle_heart(bool is_liked) {
-	auto& c{ctx()};
+	auto& c{get_context()};
 	for(const Handle h : {n.heart_outline_, n.heart_fill_}) {
 		c.cancel_animation(h, Prop::Opacity);
 		set_heart_scale(h, 1.f);
@@ -284,7 +284,7 @@ void settle_heart(bool is_liked) {
 // Same choreography as the original FavoriteHeart.qml: the outline pulses
 // 100% -> 90% -> 100% while the fill grows in from 50% (or shrinks out).
 void play_heart(bool is_liked) {
-	auto& c{ctx()};
+	auto& c{get_context()};
 	settle_heart(!is_liked);
 	c.set_opacity(n.heart_outline_, 1.f);
 	animate_heart_scale(n.heart_outline_, 0.9f, 167.f, 0.f, [] {
@@ -318,7 +318,7 @@ void play_heart(bool is_liked) {
 }
 
 void refresh_favorite() {
-	auto&      c{ctx()};
+	auto&      c{get_context()};
 	const bool is_visible{is_spotify_player()};
 	c.set_visible(n.fav_, is_visible);
 	if(!is_visible) {
@@ -326,7 +326,7 @@ void refresh_favorite() {
 		return;
 	}
 
-	const string uri{current_spotify_uri()};
+	const string uri{get_current_spotify_uri()};
 	const auto&  b{SpotifyBridge::get_state()};
 	const bool   is_available{b.is_connected_ && b.is_known_ && !uri.empty() && b.track_uri_ == uri};
 	const bool   is_liked{is_available && b.is_liked_};
@@ -353,7 +353,7 @@ void on_bridge() {
 }
 
 void toggle_favorite() {
-	const string uri{current_spotify_uri()};
+	const string uri{get_current_spotify_uri()};
 	const auto&  b{SpotifyBridge::get_state()};
 	if(b.is_connected_ && b.is_known_ && !b.is_busy_ && b.track_uri_ == uri)
 		SpotifyBridge::set_favorite(uri, !b.is_liked_);
@@ -395,7 +395,7 @@ void toggle_play() {
 }
 
 void refresh() {
-	auto&       c{ctx()};
+	auto&       c{get_context()};
 	const auto* s{Media::get_state()};
 	const bool  has_player{s && s->has_player_};
 	const bool  is_actual{has_player && s->playback_ == LyricsMpris::Playback::Playing};
@@ -444,8 +444,8 @@ void refresh_artwork() {
 	if(const Image::Pixels* p{Media::get_artwork()})
 		tex.upload(p->width_, p->height_, Texture::Format::RGBA8, p->rgba_);
 	const bool is_valid{tex.is_valid()};
-	ctx().image(n.art_).set_texture(std::move(tex));
-	ctx().set_visible(n.art_, is_valid);
+	get_context().image(n.art_).set_texture(std::move(tex));
+	get_context().set_visible(n.art_, is_valid);
 }
 
 void on_media(Media::Update u) {
@@ -467,7 +467,7 @@ void on_media(Media::Update u) {
 // ---- Buttons ----------------------------------------------------------------
 
 void animate_tone(Handle icon, float tone, const Timing& t) {
-	auto& c{ctx()};
+	auto& c{get_context()};
 	for(const Prop p : {Prop::ColorR, Prop::ColorG, Prop::ColorB})
 		c.animate(Object::TAnimDesc{.h_ = icon, .to_ = tone, .t_ = t, .delay_ = 0, .p_ = p});
 }
@@ -482,7 +482,7 @@ void animate_tone(Handle icon, float tone, const Timing& t) {
 // Scales a glyph about its center. Layout-placed icons only change size (their
 // row re-centers them); the hearts sit in a fixed box, so they move too.
 void spring_icon_scale(Handle icon, float s, const Spring& sp) {
-	auto& c{ctx()};
+	auto& c{get_context()};
 	if(icon == n.heart_outline_ || icon == n.heart_fill_) {
 		const float sz{k_heart_size * s}, off{(k_heart_size - sz) * 0.5f};
 		c.animate(Object::SAnimDesc{.h_ = icon, .to_ = off, .s_ = sp, .delay_ = 0, .p_ = Prop::X});
@@ -499,7 +499,7 @@ void spring_icon_scale(Handle icon, float s, const Spring& sp) {
 
 // Play <-> pause swap: the incoming glyph pops in from 70% and fades up.
 void pop_in(Handle icon) {
-	auto& c{ctx()};
+	auto& c{get_context()};
 	if(const IconBase* b{base_of(icon)}) {
 		c.cancel_animation(icon, Prop::W);
 		c.cancel_animation(icon, Prop::H);
@@ -749,7 +749,7 @@ Object::LayoutData row(float spacing,
 }
 
 Handle make_button(Handle parent, float slot_center) {
-	auto&        c{ctx()};
+	auto&        c{get_context()};
 	const Handle b{c.create_group(parent,
 		Frame{
 			.x_      = k_content_w * slot_center - k_button_w * 0.5f,
@@ -763,7 +763,7 @@ Handle make_button(Handle parent, float slot_center) {
 }
 
 Handle make_icon(Handle parent, Glyph glyph) {
-	auto&        c{ctx()};
+	auto&        c{get_context()};
 	const Handle t{c.create_text(parent, {})};
 	// Redrawn by the scene when the output scale changes, so edges stay crisp.
 	c.text(t)
@@ -784,7 +784,7 @@ Handle make_icon(Handle parent, Glyph glyph) {
 }
 
 void build(const MusicPlayerView::Fonts& f) {
-	auto& c{ctx()};
+	auto& c{get_context()};
 	icon_count     = 0;
 	is_shown_pause = false;
 
@@ -923,11 +923,11 @@ void start(Object::Context& arg_ctx, Handle arg_bg, const Fonts& fonts) {
 	shown_time_r.clear();
 	shown_time_shape.clear();
 
-	ctx().layout();
+	get_context().layout();
 	refresh();
 	refresh_artwork();
 
-	auto& c{ctx()};
+	auto& c{get_context()};
 	c.set_opacity(content, 0.f);
 	c.animate(Object::TAnimDesc{.h_ = content,
 		.to_                        = 1.f,
@@ -950,7 +950,7 @@ void stop() {
 	Api::cancel_event(ticker);
 	ticker = {};
 
-	auto&          c{ctx()};
+	auto&          c{get_context()};
 	vector<Handle> kids{};
 	for(const Handle h : c.children(bg))
 		kids.push_back(h);
