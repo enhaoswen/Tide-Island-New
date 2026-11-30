@@ -8,7 +8,6 @@
   gif in the future
 -->
 
----
 
 ## What is Tide Island?
 
