@@ -171,7 +171,7 @@ tested by you before it's submitted.
 
 Tide Island stands on the work of these projects and people. Thank you to everyone who helped.
 
-- [ElhamSadiqi](https://github.com/ElhamSadiqi): for finding bugs, sharing thoughtful suggestions, and contributing two pull requests
+- [ElhamSadiqi](https://github.com/ElhamSadiqi): for finding bugs, sharing thoughtful suggestions, and contributing PRs 
 - [sokol](https://github.com/floooh/sokol): lightweight cross-platform graphics
 - [Wayland](https://wayland.freedesktop.org/): the display protocol that makes this possible
 - [Glaze](https://github.com/stephenberry/glaze): fast JSON serialization and deserialization
