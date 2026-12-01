@@ -1,5 +1,4 @@
 add_library(tide_gfx STATIC
-        driver_memory.cpp
         image.cpp
         renderer.cpp
         text.cpp

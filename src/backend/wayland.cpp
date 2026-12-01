@@ -24,9 +24,9 @@
 #include <wayland-client-protocol.h>
 #include <wayland-client.h>
 
-#include "backend/gpu_surface.hpp"
 #include "ext-background-effect-v1-client-protocol.h"
 #include "fractional-scale-v1-client-protocol.h"
+#include "gpu/gpu_surface.hpp"
 #include "utils/log.hpp"
 #include "viewporter-client-protocol.h"
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"

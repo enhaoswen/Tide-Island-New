@@ -22,8 +22,8 @@
 #include <vulkan/vulkan.h>
 #include <wayland-client.h>
 
-#include "backend/gpu_select.hpp"
-#include "backend/gpu_surface.hpp"
+#include "gpu/gpu_select.hpp"
+#include "gpu/gpu_surface.hpp"
 #include "utils/log.hpp"
 
 using namespace std;

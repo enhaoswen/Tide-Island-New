@@ -1,4 +1,4 @@
-#include "backend/egl_vendor.hpp"
+#include "gpu/egl_vendor.hpp"
 
 #include <algorithm>
 #include <array>

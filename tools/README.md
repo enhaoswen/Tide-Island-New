@@ -86,7 +86,7 @@ This feature is disabled by default. The program does not call it automatically.
 The API is still available if you want to call it yourself on Linux with NVIDIA:
 
 ```cpp
-#include "graphics/driver_memory.hpp"
+#include "gpu/driver_memory.hpp"
 
 // Call on the rendering thread, after shader warmup and a successful swap.
 DriverMemory::release_idle_compiler_pages();

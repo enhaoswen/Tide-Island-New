@@ -9,6 +9,7 @@
 #include "app/views/sysinfo.hpp"
 #include "backend/wayland.hpp"
 #include "scene/animation.hpp"
+#include "utils/log.hpp"
 
 using namespace std;
 
@@ -65,6 +66,27 @@ Object::Handle          root{};
 Object::Handle          bg{};
 
 constexpr float k_hover_scale{1.03f};
+constexpr float k_swipe_threshold{20.f};
+
+float swipe_start_x{};
+
+void on_swipe(int direction) {
+	// -1: left, +1: right
+	Log::logger(Log::LogLevel::Debug, "swipe {}", direction);
+}
+
+void on_bg_drag(const Object::Event& e) {
+	if(e.button_ != Object::Button::Left)
+		return;
+
+	if(e.type_ == Object::EventType::DragStart) {
+		swipe_start_x = e.x_ - e.dx_;
+	} else if(e.type_ == Object::EventType::DragEnd) {
+		const float total{e.x_ - swipe_start_x};
+		if(abs(total) >= k_swipe_threshold)
+			on_swipe(total < 0.f ? -1 : 1);
+	}
+}
 
 bool is_expended(StateType type) {
 	switch(type) {
@@ -212,6 +234,7 @@ void init(const Resources& arg_resources) {
 	ctx.on_click(bg, on_bg_click);
 	ctx.set_pivot(bg, .5f, 0.f);
 	ctx.on(bg, Object::EventType::HoverEnter | Object::EventType::HoverLeave, on_hovered);
+	ctx.on(bg, Object::EventType::DragStart | Object::EventType::DragEnd, on_bg_drag);
 
 	SysInfoView::init(ctx, {.value_ = resources.main_font_, .label_ = resources.title_}, StateManager::switch_state);
 }

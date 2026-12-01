@@ -12,8 +12,8 @@
 
 #include <sokol_gfx.h>
 
-#include "backend/gpu_surface.hpp"
 #include "backend/wayland.hpp"
+#include "gpu/gpu_surface.hpp"
 #include "graphics/shaders/basic.glsl.h"
 #include "graphics/text.hpp"
 #include "graphics/texture.hpp"

@@ -9,8 +9,8 @@
 #include <wayland-client.h>
 #include <wayland-egl.h>
 
-#include "backend/egl_vendor.hpp"
-#include "backend/gpu_surface.hpp"
+#include "gpu/egl_vendor.hpp"
+#include "gpu/gpu_surface.hpp"
 #include "utils/log.hpp"
 
 using namespace std;

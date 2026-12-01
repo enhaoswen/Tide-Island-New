@@ -1,4 +1,4 @@
-#include "graphics/driver_memory.hpp"
+#include "gpu/driver_memory.hpp"
 
 #include <array>
 #include <cerrno>
@@ -15,7 +15,7 @@
 
 #include <sys/mman.h>
 
-#include "backend/gpu_surface.hpp"
+#include "gpu/gpu_surface.hpp"
 #include "utils/log.hpp"
 
 using namespace std;

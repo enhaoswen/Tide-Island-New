@@ -2,7 +2,7 @@
 
 #include <string_view>
 
-#include "backend/gpu_surface.hpp"
+#include "gpu/gpu_surface.hpp"
 
 // sokol_gfx compiles a single graphics API into a binary, so each backend ships as its own
 // executable. GpuSelect picks the one that suits the GPU and re-executes it when needed.
