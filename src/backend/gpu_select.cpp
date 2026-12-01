@@ -13,6 +13,7 @@
 #include <string_view>
 #include <system_error>
 
+#include <dlfcn.h>
 #include <unistd.h>
 
 #include "utils/log.hpp"
@@ -23,6 +24,8 @@ using GpuSurface::Backend;
 namespace {
 
 constexpr const char* k_backend_env{"TIDE_GFX_BACKEND"};
+
+char** saved_argv{};
 
 enum class Vendor : uint8_t {
 	Unknown,
@@ -121,8 +124,23 @@ optional<Backend> parse_backend(string_view value) {
 }
 
 Backend backend_for(Vendor vendor) {
-	// Intel stays on GLES until Vulkan is validated there.
-	return vendor == Vendor::Amd ? Backend::Vulkan : Backend::Gles;
+	// NVIDIA's Vulkan driver costs more memory than its GLES one.
+	return vendor == Vendor::Amd || vendor == Vendor::Intel ? Backend::Vulkan : Backend::Gles;
+}
+
+filesystem::path sibling(Backend backend) {
+	error_code ec;
+	const auto self{filesystem::read_symlink("/proc/self/exe", ec)};
+	if(ec) {
+		return {};
+	}
+	return self.parent_path() / (backend == Backend::Vulkan ? TIDE_EXE_VULKAN : TIDE_EXE_GLES);
+}
+
+// The Vulkan executable links libvulkan, so without the loader execv would leave a process that
+// dies in the dynamic linker. The handle is never closed; execv discards it.
+bool has_vulkan_loader() {
+	return dlopen("libvulkan.so.1", RTLD_LAZY | RTLD_LOCAL) != nullptr;
 }
 
 }
@@ -130,6 +148,7 @@ Backend backend_for(Vendor vendor) {
 namespace GpuSelect {
 
 void exec_preferred(Backend current, char** argv) {
+	saved_argv = argv;
 	const char* const requested{getenv(k_backend_env)};
 	auto              wanted{requested ? parse_backend(requested) : nullopt};
 	if(!wanted) {
@@ -144,22 +163,17 @@ void exec_preferred(Backend current, char** argv) {
 		return;
 	}
 
-	error_code ec;
-	const auto self{filesystem::read_symlink("/proc/self/exe", ec)};
-	if(ec) {
-		Log::logger(Log::LogLevel::Warning,
-			"Cannot resolve /proc/self/exe ({}); staying on {}",
-			ec.message(),
-			backend_name(current));
-		return;
-	}
-	const auto target{self.parent_path() / (*wanted == Backend::Vulkan ? TIDE_EXE_VULKAN : TIDE_EXE_GLES)};
-	if(access(target.c_str(), X_OK) != 0) {
+	const auto target{sibling(*wanted)};
+	if(target.empty() || access(target.c_str(), X_OK) != 0) {
 		Log::logger(Log::LogLevel::Warning,
 			R"_({} backend unavailable ("{}" not found); staying on {})_",
 			backend_name(*wanted),
 			target.string(),
 			backend_name(current));
+		return;
+	}
+	if(*wanted == Backend::Vulkan && !has_vulkan_loader()) {
+		Log::logger(Log::LogLevel::Warning, "libvulkan.so.1 not found; staying on {}", backend_name(current));
 		return;
 	}
 
@@ -176,6 +190,19 @@ void exec_preferred(Backend current, char** argv) {
 	} else {
 		unsetenv(k_backend_env);
 	}
+}
+
+void fall_back_to_gles(string_view reason) {
+	const auto target{sibling(Backend::Gles)};
+	if(saved_argv == nullptr || target.empty() || access(target.c_str(), X_OK) != 0) {
+		Log::fatal("{}", reason);
+	}
+
+	Log::logger(Log::LogLevel::Warning, "{}; falling back to the gles backend", reason);
+	setenv(k_backend_env, "gles", 1);
+	static_cast<void>(fflush(nullptr));
+	execv(target.c_str(), saved_argv);
+	Log::fatal(R"_({}; execv("{}") failed: {})_", reason, target.string(), strerror(errno));
 }
 
 }

@@ -15,7 +15,7 @@ endif()
 
 find_package(PkgConfig REQUIRED)
 
-option(TIDE_BUILD_VULKAN "Also build Tide-island-vulkan, which Tide-island switches to on AMD GPUs" ON)
+option(TIDE_BUILD_VULKAN "Also build Tide-island-vulkan, which Tide-island switches to on AMD and Intel GPUs" ON)
 
 # sokol_gfx compiles one graphics API per binary, so each backend is its own executable.
 set(TIDE_EXE_GLES Tide-island)

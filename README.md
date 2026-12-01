@@ -8,7 +8,6 @@
   gif in the future
 -->
 
-
 ## What is Tide Island?
 
 Tide Island is a Dynamic Island for Linux desktops running Wayland: a small, living bar that shows what's
@@ -83,13 +82,13 @@ python3 scripts/spotify-setup.py --remove  # uninstall it
 
 Tide Island supports two backends, **Vulkan** and **OpenGL ES**, and picks one automatically based on your GPU:
 
-| GPU                         | Default backend           |
-|-----------------------------|---------------------------|
-| AMD                         | Vulkan                    |
-| NVIDIA                      | OpenGL ES                 |
-| Intel                       | Not tested yet            |
-| Hybrid graphics             | Not tested yet            |
-| Unknown / VM / no DRM card  | OpenGL ES                 |
+| GPU                        | Default backend |
+|----------------------------|-----------------|
+| AMD                        | Vulkan          |
+| NVIDIA                     | OpenGL ES       |
+| Intel                      | Vulkan  |
+| Hybrid graphics            | Not tested yet  |
+| Unknown / VM / no DRM card | OpenGL ES       |
 
 If the automatic choice doesn't suit your setup, you can override it.
 
@@ -129,7 +128,8 @@ the [live RAM monitor](tools/README.md).
 Why does the toolbar flicker when closing media controls on Hyprland?
 </b></summary>
 
-This can be fixed by disabling Hyprland's layer animations for Tide-Island while keeping its internal animations working normally.
+This can be fixed by disabling Hyprland's layer animations for Tide-Island while keeping its internal animations working
+normally.
 
 ```
 hl.layer_rule({
@@ -138,6 +138,7 @@ hl.layer_rule({
     no_anim = true,
 })
 ```
+
 </details>
 
 <details>
@@ -145,7 +146,7 @@ hl.layer_rule({
 
 Whatever you can share helps, but these are the most useful:
 
-- Your GPU, and graphic backend that you are using
+- Your GPU and graphic backend that you are using
 - Your compositor or window manager
 - What you expected, and what happened instead
 - Terminal output (run the debug version in terminal)
@@ -159,21 +160,22 @@ or a pull request.
 
 A few things that make collaboration easier:
 
-- **One topic per issue or PR.** 
+- **One topic per issue or PR.**
 - **Talk before you build.**
 
 **About AI-assisted code:** AI tools are welcome for small coding tasks. Please don't use them to build large
 parts of the project or to make major design decisions. Any AI-generated code must be reviewed, understood, and
 tested by you before it's submitted.
+
 ## Acknowledgements
 
-Tide Island stands on the work of these projects. Thank you to their developers.
+Tide Island stands on the work of these projects and people. Thank you to everyone who helped.
 
+- [ElhamSadiqi](https://github.com/ElhamSadiqi): for finding bugs, sharing thoughtful suggestions, and contributing two pull requests
 - [sokol](https://github.com/floooh/sokol): lightweight cross-platform graphics
 - [Wayland](https://wayland.freedesktop.org/): the display protocol that makes this possible
 - [Glaze](https://github.com/stephenberry/glaze): fast JSON serialization and deserialization
 - [stb](https://github.com/nothings/stb): small, dependable image loading and decoding
-
 ---
 
 <p align="center">

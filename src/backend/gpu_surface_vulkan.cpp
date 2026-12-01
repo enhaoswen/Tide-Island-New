@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <format>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -21,6 +22,7 @@
 #include <vulkan/vulkan.h>
 #include <wayland-client.h>
 
+#include "backend/gpu_select.hpp"
 #include "backend/gpu_surface.hpp"
 #include "utils/log.hpp"
 
@@ -199,7 +201,8 @@ VkInstance create_instance(bool is_probe) {
 		if(is_probe) {
 			return VK_NULL_HANDLE;
 		}
-		Log::fatal("vkCreateInstance failed ({}); is a Vulkan 1.3 driver installed?", static_cast<int>(status));
+		GpuSelect::fall_back_to_gles(
+			format("vkCreateInstance failed ({}); is a Vulkan 1.3 driver installed?", static_cast<int>(status)));
 	}
 	return result;
 }
@@ -274,7 +277,7 @@ void choose_surface_properties() {
 		}
 	}
 	if(sg_format == SG_PIXELFORMAT_NONE) {
-		Log::fatal("Vulkan surface offers no 8-bit BGRA/RGBA UNORM format");
+		GpuSelect::fall_back_to_gles("Vulkan surface offers no 8-bit BGRA/RGBA UNORM format");
 	}
 
 	vkGetPhysicalDeviceSurfacePresentModesKHR(physical_device, vk_surface, &count, nullptr);
@@ -624,12 +627,12 @@ void init(wl_display* display, wl_surface* surface, uint32_t buffer_width, uint3
 	instance   = create_instance(false);
 	vk_surface = create_surface(instance, display, surface);
 	if(!vk_surface) {
-		Log::fatal("vkCreateWaylandSurfaceKHR failed");
+		GpuSelect::fall_back_to_gles("vkCreateWaylandSurfaceKHR failed");
 	}
 
 	const auto choice{pick_device(instance, vk_surface)};
 	if(!choice) {
-		Log::fatal("No Vulkan 1.3 device with VK_EXT_descriptor_buffer can present to this Wayland surface");
+		GpuSelect::fall_back_to_gles("No Vulkan 1.3 device with VK_EXT_descriptor_buffer can present to this Wayland surface");
 	}
 	physical_device = choice->device_;
 	queue_family    = choice->queue_family_;
