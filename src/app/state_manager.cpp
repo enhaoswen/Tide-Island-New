@@ -164,10 +164,11 @@ void hover(const bool is_on) {
 		Wayland::request_resize(grown(size.width_), grown(size.height_));
 		scale_bg(k_hover_scale);
 	} else {
-		scale_bg(1.f, [size] {
-			Wayland::request_resize(size.width_, size.height_);
-			Island::request_redraw(true);
-		});
+		scale_bg(1.f,
+			[size] {
+				Wayland::request_resize(size.width_, size.height_);
+				Island::request_redraw(true);
+			});
 	}
 }
 
@@ -189,12 +190,12 @@ void init(const Resources& arg_resources) {
 	bg = ctx.create_rect(root,
 		Object::RectDesc{
 			.frame_ =
-				Frame{
-					.x_      = 0.f,
-					.y_      = 0.f,
-					.width_  = static_cast<float>(island_state.island_width_),
-					.height_ = static_cast<float>(island_state.island_height_),
-				},
+			Frame{
+				.x_      = 0.f,
+				.y_      = 0.f,
+				.width_  = static_cast<float>(island_state.island_width_),
+				.height_ = static_cast<float>(island_state.island_height_),
+			},
 
 			.color_  = island_state.color_,
 			.radius_ = island_state.radius_,

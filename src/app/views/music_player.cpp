@@ -74,11 +74,11 @@ struct Nodes {
 	Handle                     art_{};
 	Handle                     title_{}, artist_{};
 	array<Handle, k_bar_count> bars_{};
-	Handle                     time_l_{}, time_r_{};
+	Handle                     time_l_{},     time_r_{};
 	Handle                     time_l_box_{}, time_r_box_{};
-	Handle                     track_{}, fill_{}, fill_rest_{};
-	Handle                     prev_{}, play_{}, next_{};
-	Handle                     prev_icon_{}, play_icon_{}, next_icon_{};
+	Handle                     track_{},      fill_{},      fill_rest_{};
+	Handle                     prev_{},       play_{},      next_{};
+	Handle                     prev_icon_{},  play_icon_{}, next_icon_{};
 	Handle                     pause_icon_{};
 	Handle                     fav_{}, heart_box_{}, heart_outline_{}, heart_fill_{};
 };
@@ -287,10 +287,14 @@ void play_heart(bool is_liked) {
 	auto& c{get_context()};
 	settle_heart(!is_liked);
 	c.set_opacity(n.heart_outline_, 1.f);
-	animate_heart_scale(n.heart_outline_, 0.9f, 167.f, 0.f, [] {
-		if(is_running)
-			animate_heart_scale(n.heart_outline_, 1.f, 166.f, 0.f);
-	});
+	animate_heart_scale(n.heart_outline_,
+		0.9f,
+		167.f,
+		0.f,
+		[] {
+			if(is_running)
+				animate_heart_scale(n.heart_outline_, 1.f, 166.f, 0.f);
+		});
 
 	const auto done = [is_liked] {
 		if(is_running)
@@ -300,20 +304,20 @@ void play_heart(bool is_liked) {
 		set_heart_scale(n.heart_fill_, 0.5f);
 		c.set_opacity(n.heart_fill_, 0.f);
 		animate_heart_scale(n.heart_fill_, 1.f, 267.f, 66.f, done);
-		c.animate(Object::TAnimDesc{.h_ = n.heart_fill_,
-			.to_                        = 1.f,
-			.t_                         = {167.f, Ease::Linear},
-			.delay_                     = 66.f,
-			.p_                         = Prop::Opacity});
+		c.animate(Object::TAnimDesc{.h_     = n.heart_fill_,
+		                            .to_    = 1.f,
+		                            .t_     = {167.f, Ease::Linear},
+		                            .delay_ = 66.f,
+		                            .p_     = Prop::Opacity});
 	} else {
 		c.set_opacity(n.heart_fill_, 1.f);
 		animate_heart_scale(n.heart_fill_, 0.5f, 267.f, 0.f);
-		c.animate(Object::TAnimDesc{.h_ = n.heart_fill_,
-			.to_                        = 0.f,
-			.t_                         = {167.f, Ease::Linear},
-			.delay_                     = 100.f,
-			.p_                         = Prop::Opacity,
-			.on_done_                   = done});
+		c.animate(Object::TAnimDesc{.h_       = n.heart_fill_,
+		                            .to_      = 0.f,
+		                            .t_       = {167.f, Ease::Linear},
+		                            .delay_   = 100.f,
+		                            .p_       = Prop::Opacity,
+		                            .on_done_ = done});
 	}
 }
 
@@ -651,7 +655,7 @@ enum class Glyph : uint8_t {
 	Forward,
 	Backward,
 	Heart,
-	HeartFilled
+	HeartFilled,
 };
 
 // Heart in unit space: tip at the origin, lobes up to y ~= 1.1, |x| <= ~0.6 (Inigo Quilez).
@@ -673,23 +677,33 @@ enum class Glyph : uint8_t {
 			constexpr float k_radius{2.6f * k_icon_scale};
 			constexpr float k_nudge{2.f * k_icon_scale};
 			constexpr float k_x0{k_aa + k_nudge};
-			return rasterize(scale, sub_x, sub_y, k_width + k_nudge + 2 * k_aa, k_height + 2 * k_aa, [=](V2 p) {
-				return sd_round_triangle(p,
-					{k_x0, k_aa},
-					{k_x0, k_aa + k_height},
-					{k_x0 + k_width, k_aa + k_height * 0.5f},
-					k_radius);
-			});
+			return rasterize(scale,
+				sub_x,
+				sub_y,
+				k_width + k_nudge + 2 * k_aa,
+				k_height + 2 * k_aa,
+				[=](V2 p) {
+					return sd_round_triangle(p,
+						{k_x0, k_aa},
+						{k_x0, k_aa + k_height},
+						{k_x0 + k_width, k_aa + k_height * 0.5f},
+						k_radius);
+				});
 		}
 		case Glyph::Pause: {
 			constexpr float k_height{21.f * k_icon_scale};
 			constexpr float k_bar{6.f * k_icon_scale};
 			constexpr float k_gap{6.f * k_icon_scale};
 			constexpr float k_radius{1.8f * k_icon_scale};
-			return rasterize(scale, sub_x, sub_y, 2 * k_bar + k_gap + 2 * k_aa, k_height + 2 * k_aa, [=](V2 p) {
-				return min(sd_round_rect(p, {k_aa, k_aa}, {k_bar, k_height}, k_radius),
-					sd_round_rect(p, {k_aa + k_bar + k_gap, k_aa}, {k_bar, k_height}, k_radius));
-			});
+			return rasterize(scale,
+				sub_x,
+				sub_y,
+				2 * k_bar + k_gap + 2 * k_aa,
+				k_height + 2 * k_aa,
+				[=](V2 p) {
+					return min(sd_round_rect(p, {k_aa, k_aa}, {k_bar, k_height}, k_radius),
+						sd_round_rect(p, {k_aa + k_bar + k_gap, k_aa}, {k_bar, k_height}, k_radius));
+				});
 		}
 		case Glyph::Forward:
 		case Glyph::Backward: {
@@ -699,19 +713,24 @@ enum class Glyph : uint8_t {
 			constexpr float k_radius{2.f * k_icon_scale};
 			constexpr float k_total{k_step + k_width};
 			const bool      is_flipped{g == Glyph::Backward};
-			return rasterize(scale, sub_x, sub_y, k_total + 2 * k_aa, k_height + 2 * k_aa, [=](V2 p) {
-				if(is_flipped)
-					p.x_ = k_total + 2 * k_aa - p.x_;
-				float d{1e9f};
-				for(const float x_pos : {k_aa, k_aa + k_step})
-					d = min(d,
-						sd_round_triangle(p,
-							{x_pos, k_aa},
-							{x_pos, k_aa + k_height},
-							{x_pos + k_width, k_aa + k_height * 0.5f},
-							k_radius));
-				return d;
-			});
+			return rasterize(scale,
+				sub_x,
+				sub_y,
+				k_total + 2 * k_aa,
+				k_height + 2 * k_aa,
+				[=](V2 p) {
+					if(is_flipped)
+						p.x_ = k_total + 2 * k_aa - p.x_;
+					float d{1e9f};
+					for(const float x_pos : {k_aa, k_aa + k_step})
+						d = min(d,
+							sd_round_triangle(p,
+								{x_pos, k_aa},
+								{x_pos, k_aa + k_height},
+								{x_pos + k_width, k_aa + k_height * 0.5f},
+								k_radius));
+					return d;
+				});
 		}
 		case Glyph::Heart:
 		case Glyph::HeartFilled: {
@@ -724,12 +743,17 @@ enum class Glyph : uint8_t {
 			constexpr float k_height{1.1036f * k_factor + 2 * k_radius};
 			constexpr float k_bottom{(k_heart_size + k_height) * 0.5f - k_radius};
 			const bool      is_filled{g == Glyph::HeartFilled};
-			return rasterize(scale, sub_x, sub_y, k_heart_size, k_heart_size, [=](V2 p) {
-				const float d{
-					sd_heart({(p.x_ - k_heart_size * 0.5f) / k_factor, (k_bottom - p.y_) / k_factor}) * k_factor -
-					k_radius};
-				return is_filled ? d : abs(d + k_stroke * 0.5f) - k_stroke * 0.5f;
-			});
+			return rasterize(scale,
+				sub_x,
+				sub_y,
+				k_heart_size,
+				k_heart_size,
+				[=](V2 p) {
+					const float d{
+						sd_heart({(p.x_ - k_heart_size * 0.5f) / k_factor, (k_bottom - p.y_) / k_factor}) * k_factor -
+						k_radius};
+					return is_filled ? d : abs(d + k_stroke * 0.5f) - k_stroke * 0.5f;
+				});
 		}
 	}
 	return {};
@@ -929,11 +953,11 @@ void start(Object::Context& arg_ctx, Handle arg_bg, const Fonts& fonts) {
 
 	auto& c{get_context()};
 	c.set_opacity(content, 0.f);
-	c.animate(Object::TAnimDesc{.h_ = content,
-		.to_                        = 1.f,
-		.t_                         = k_reveal_fade,
-		.delay_                     = k_reveal_delay,
-		.p_                         = Prop::Opacity});
+	c.animate(Object::TAnimDesc{.h_     = content,
+	                            .to_    = 1.f,
+	                            .t_     = k_reveal_fade,
+	                            .delay_ = k_reveal_delay,
+	                            .p_     = Prop::Opacity});
 	Media::set_listener(on_media);
 	SpotifyBridge::set_listener(on_bridge);
 	Media::resync_position(); // the local estimate may have drifted while hidden

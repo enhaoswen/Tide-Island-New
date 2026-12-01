@@ -90,9 +90,9 @@ public:
 private:
 	friend class Context;
 
-	RectView(Context* c, Handle h) :
-		ctx_(c),
-		h_(h) {}
+	RectView(Context* c, Handle h) : ctx_(c),
+	                                 h_(h) {
+	}
 
 	[[nodiscard]] RectData* data() const;
 
@@ -109,11 +109,12 @@ public:
 	[[nodiscard]] explicit operator bool() const;
 
 	/// @brief Replaces the image texture and re-lays out.
-	ImageView& set_texture(Texture t); // may change the Fit size -> re-layout
+	ImageView& set_texture(Texture t);           // may change the Fit size -> re-layout
 	/// @brief Loads an image from path.
 	ImageView& set_image(std::string_view path); // loads then set_texture; no path stored
 	/// @brief Sets the corner radius in pixels.
 	ImageView& set_radius(float r);
+
 	/// @brief Sets the source rectangle of the texture.
 	ImageView& set_uv(const UvRect& uv); // e.g. one frame of a sprite strip
 
@@ -123,9 +124,9 @@ public:
 private:
 	friend class Context;
 
-	ImageView(Context* c, Handle h) :
-		ctx_(c),
-		h_(h) {}
+	ImageView(Context* c, Handle h) : ctx_(c),
+	                                  h_(h) {
+	}
 
 	[[nodiscard]] ImageData* data() const;
 
@@ -167,9 +168,7 @@ public:
 private:
 	friend class Context;
 
-	RingView(Context* c, Handle h) :
-		ctx_(c),
-		h_(h) {}
+	RingView(Context* c, Handle h) : ctx_(c), h_(h) {}
 
 	[[nodiscard]] RingData* data() const;
 
@@ -212,9 +211,7 @@ public:
 private:
 	friend class Context;
 
-	TextView(Context* c, Handle h) :
-		ctx_(c),
-		h_(h) {}
+	TextView(Context* c, Handle h) : ctx_(c), h_(h) {}
 
 	[[nodiscard]] TextData* data() const;
 
@@ -261,7 +258,7 @@ public:
 	/// @brief Destroys a node and its whole subtree.
 	void destroy(Handle h); // whole subtree; stale handles become invalid
 	/// @brief Destroys every root node.
-	void clear(); // destroy every root
+	void clear();           // destroy every root
 
 	/// @brief Returns true if the handle refers to a live node.
 	[[nodiscard]] bool is_alive(Handle h) const { return node(h) != nullptr; }
@@ -303,9 +300,7 @@ public:
 		private:
 			friend class ChildRange;
 
-			iterator(const Context* c, uint16_t i) :
-				ctx_(c),
-				i_(i) {}
+			iterator(const Context* c, uint16_t i) : ctx_(c), i_(i) {}
 
 			const Context* ctx_;
 			uint16_t       i_;
@@ -320,9 +315,7 @@ public:
 	private:
 		friend class Context;
 
-		ChildRange(const Context* c, uint16_t f) :
-			ctx_(c),
-			first_(f) {}
+		ChildRange(const Context* c, uint16_t f) : ctx_(c), first_(f) {}
 
 		const Context* ctx_;
 		uint16_t       first_;
@@ -461,7 +454,7 @@ public:
 	void pointer_button(Button b, bool is_down);
 
 	/// @brief Cancels the current pointer interaction.
-	void pointer_cancel(); // pointer left the surface, focus lost etc.
+	void                 pointer_cancel();                 // pointer left the surface, focus lost etc.
 	/// @brief Returns the top-most interactive node at a point.
 	[[nodiscard]] Handle hit_test(float x, float y) const; // top-most interactive node
 
@@ -569,7 +562,7 @@ private:
 	Handle             hovered_{};
 	Handle             pressed_{};
 	Button             pressed_button_{Button::None};
-	float              px_{}, py_{};
+	float              px_{},      py_{};
 	float              press_x_{}, press_y_{};
 	float              drag_threshold_{4.f};
 	bool               has_pointer_{false};
@@ -609,12 +602,12 @@ inline Placed Context::place(const Node& n, const Placed& parent) const {
 
 	return {
 		.frame_ =
-			{
-				.x_      = px - w * t.pivot_x_,
-				.y_      = py - h * t.pivot_y_,
-				.width_  = w,
-				.height_ = h,
-			},
+		{
+			.x_      = px - w * t.pivot_x_,
+			.y_      = py - h * t.pivot_y_,
+			.width_  = w,
+			.height_ = h,
+		},
 		.scale_ = s,
 	};
 }

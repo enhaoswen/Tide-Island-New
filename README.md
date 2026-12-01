@@ -86,7 +86,7 @@ Tide Island supports two backends, **Vulkan** and **OpenGL ES**, and picks one a
 |----------------------------|-----------------|
 | AMD                        | Vulkan          |
 | NVIDIA                     | OpenGL ES       |
-| Intel                      | Vulkan  |
+| Intel                      | Vulkan          |
 | Hybrid graphics            | Not tested yet  |
 | Unknown / VM / no DRM card | OpenGL ES       |
 
@@ -167,15 +167,21 @@ A few things that make collaboration easier:
 parts of the project or to make major design decisions. Any AI-generated code must be reviewed, understood, and
 tested by you before it's submitted.
 
+## Community
+
+- Discord: https://discord.gg/Rcj3uPtKwD
+- Email: enhaoswen@gmail.com
+
 ## Acknowledgements
 
 Tide Island stands on the work of these projects and people. Thank you to everyone who helped.
 
-- [ElhamSadiqi](https://github.com/ElhamSadiqi): for finding bugs, sharing thoughtful suggestions, and contributing PRs 
+- [ElhamSadiqi](https://github.com/ElhamSadiqi): for finding bugs, sharing thoughtful suggestions, and contributing PRs
 - [sokol](https://github.com/floooh/sokol): lightweight cross-platform graphics
 - [Wayland](https://wayland.freedesktop.org/): the display protocol that makes this possible
 - [Glaze](https://github.com/stephenberry/glaze): fast JSON serialization and deserialization
 - [stb](https://github.com/nothings/stb): small, dependable image loading and decoding
+
 ---
 
 <p align="center">

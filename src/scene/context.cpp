@@ -117,7 +117,7 @@ Handle Context::create_root(float width, float height) {
 		return {};
 
 	Node& n{nodes_[i]};
-	n.flags_ |= Flag::k_root;
+	n.flags_         |= Flag::k_root;
 	n.frame_.width_  = width;
 	n.frame_.height_ = height;
 
@@ -260,7 +260,7 @@ void Context::mark_dirty(uint16_t i) {
 		if(n.flags_ & Flag::k_dirty)
 			return;
 		n.flags_ |= Flag::k_dirty;
-		i = n.parent_;
+		i        = n.parent_;
 	}
 }
 

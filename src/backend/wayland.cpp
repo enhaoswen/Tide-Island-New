@@ -1,4 +1,3 @@
-
 // Tide Island Wayland backend
 
 //
@@ -45,22 +44,23 @@ struct DeleteWayland {
 	}
 };
 
-unique_ptr<wl_display, DeleteWayland<wl_display_disconnect>>                display{nullptr};
-unique_ptr<wl_registry, DeleteWayland<wl_registry_destroy>>                 registry{nullptr};
-unique_ptr<wl_compositor, DeleteWayland<wl_compositor_destroy>>             compositor{nullptr};
-unique_ptr<zwlr_layer_shell_v1, DeleteWayland<zwlr_layer_shell_v1_destroy>> layer_shell{nullptr};
-unique_ptr<wp_fractional_scale_manager_v1, DeleteWayland<wp_fractional_scale_manager_v1_destroy>>
-																				  fractional_scale_manager{nullptr};
-unique_ptr<wp_viewporter, DeleteWayland<wp_viewporter_destroy>>                   viewporter{nullptr};
-unique_ptr<wl_surface, DeleteWayland<wl_surface_destroy>>                         surface{nullptr};
-unique_ptr<wp_fractional_scale_v1, DeleteWayland<wp_fractional_scale_v1_destroy>> fractional_scale{nullptr};
-unique_ptr<wp_viewport, DeleteWayland<wp_viewport_destroy>>                       viewport{nullptr};
-unique_ptr<zwlr_layer_surface_v1, DeleteWayland<zwlr_layer_surface_v1_destroy>>   layer_surface{nullptr};
-unique_ptr<wl_seat, DeleteWayland<wl_seat_release>>                               seat{nullptr};
-unique_ptr<wl_pointer, DeleteWayland<wl_pointer_release>>                         pointer{nullptr};
-unique_ptr<ext_background_effect_manager_v1, DeleteWayland<ext_background_effect_manager_v1_destroy>> effect_manager{
+unique_ptr<wl_display, DeleteWayland<wl_display_disconnect> >                display{nullptr};
+unique_ptr<wl_registry, DeleteWayland<wl_registry_destroy> >                 registry{nullptr};
+unique_ptr<wl_compositor, DeleteWayland<wl_compositor_destroy> >             compositor{nullptr};
+unique_ptr<zwlr_layer_shell_v1, DeleteWayland<zwlr_layer_shell_v1_destroy> > layer_shell{nullptr};
+unique_ptr<wp_fractional_scale_manager_v1, DeleteWayland<wp_fractional_scale_manager_v1_destroy> >
+fractional_scale_manager{nullptr};
+unique_ptr<wp_viewporter, DeleteWayland<wp_viewporter_destroy> > viewporter{nullptr};
+unique_ptr<wl_surface, DeleteWayland<wl_surface_destroy> > surface{nullptr};
+unique_ptr<wp_fractional_scale_v1, DeleteWayland<wp_fractional_scale_v1_destroy> > fractional_scale{nullptr};
+unique_ptr<wp_viewport, DeleteWayland<wp_viewport_destroy> > viewport{nullptr};
+unique_ptr<zwlr_layer_surface_v1, DeleteWayland<zwlr_layer_surface_v1_destroy> > layer_surface{nullptr};
+unique_ptr<wl_seat, DeleteWayland<wl_seat_release> > seat{nullptr};
+unique_ptr<wl_pointer, DeleteWayland<wl_pointer_release> > pointer{nullptr};
+unique_ptr<ext_background_effect_manager_v1, DeleteWayland<ext_background_effect_manager_v1_destroy> > effect_manager{
 	nullptr};
-unique_ptr<ext_background_effect_surface_v1, DeleteWayland<ext_background_effect_surface_v1_destroy>> background_effect{
+unique_ptr<ext_background_effect_surface_v1, DeleteWayland<ext_background_effect_surface_v1_destroy> > background_effect
+{
 	nullptr};
 
 uint32_t current_width{};
@@ -100,12 +100,12 @@ struct BlurShape {
 	float x_{}, y_{}, width_{}, height_{}, radius_{};
 };
 
-bool                      is_blur_capable{false};
-bool                      is_blur_enabled{false};
-bool                      has_blur_warned{false};
-BlurShape                 blur_shape{};
-vector<array<int32_t, 4>> blur_sent{};
-vector<array<int32_t, 4>> blur_scratch{};
+bool                       is_blur_capable{false};
+bool                       is_blur_enabled{false};
+bool                       has_blur_warned{false};
+BlurShape                  blur_shape{};
+vector<array<int32_t, 4> > blur_sent{};
+vector<array<int32_t, 4> > blur_scratch{};
 
 void effect_capabilities(void*, ext_background_effect_manager_v1*, uint32_t flags) {
 	const bool is_capable{(flags & EXT_BACKGROUND_EFFECT_MANAGER_V1_CAPABILITY_BLUR) != 0};
@@ -121,7 +121,7 @@ constexpr ext_background_effect_manager_v1_listener k_effect_manager_listener{
 	.capabilities = effect_capabilities,
 };
 
-void build_blur_rects(const BlurShape& shape, vector<array<int32_t, 4>>& out) {
+void build_blur_rects(const BlurShape& shape, vector<array<int32_t, 4> >& out) {
 	out.clear();
 	if(!(shape.width_ > 0.f) || !(shape.height_ > 0.f))
 		return;
@@ -330,9 +330,7 @@ void registry_global(void*, wl_registry* registry, uint32_t name, const char* in
 	} else if(interface_name == zwlr_layer_shell_v1_interface.name) {
 		layer_shell.reset(static_cast<zwlr_layer_shell_v1*>(
 			wl_registry_bind(registry, name, &zwlr_layer_shell_v1_interface, min(version, 4u))));
-	}
-
-	else if(interface_name == wp_fractional_scale_manager_v1_interface.name) {
+	} else if(interface_name == wp_fractional_scale_manager_v1_interface.name) {
 		fractional_scale_manager.reset(static_cast<wp_fractional_scale_manager_v1*>(
 			wl_registry_bind(registry, name, &wp_fractional_scale_manager_v1_interface, min(version, 1u))));
 
