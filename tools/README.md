@@ -1,130 +1,118 @@
-## Live RAM Monitor
+# Live RAM Monitor
 
-Use this tool to check the RAM usage of Tide Island while it is running.
+A small tool for watching how much memory Tide Island uses while it runs, and finding out where that memory goes.
 
-You need Python 3.10 or newer.
+We built it because we care about keeping Tide Island light, and we'd rather show you real numbers from your own
+machine than make promises in a README.
 
-### Usage
+## Quick start
 
-```sh
-python3 tools/memory_monitor.py -- ./build/Tide-island
-```
-
-You can see:
-
-* RSS, PSS and USS memory usage
-* Highest RAM usage during the run
-* RAM history graph
-* Where the RAM is used
-
-**Controls:**
-
-* `r` / `p` / `u` - Sort by RSS, PSS or USS
-* `↑` / `↓` - Select a memory source
-* `Enter` - Show mapped files
-* `q` or `Ctrl+C` - Stop and save the report
-
-It updates every second by default. To change this:
+You'll need **Python 3.10 or newer**.
 
 ```sh
-python3 tools/memory_monitor.py --interval 2 -- ./build/Tide-island
+python3 tools/memory_monitor.py -- ./build/release-gcc/Tide-Island
 ```
 
-Use `--plain` for text output without the dashboard.
+Everything after `--` is the command used to launch Tide Island, so you can point it at any build.
 
-### Deep Analysis
+When you're done, press `q` (or `Ctrl+C`). The monitor stops and saves a full report
+([see below](#where-the-results-go)).
 
-To check which parts of the code allocate memory, use Heaptrack:
+## What you'll see
+
+The dashboard updates every second and shows:
+
+- **Current memory usage** as RSS, PSS, and USS ([what these mean](#understanding-the-numbers))
+- **Peak usage**: the highest point reached during the run
+- **A history graph** of usage over time
+- **A breakdown by source**: which libraries, files, and regions the memory belongs to
+
+### Controls
+
+| Key              | Action                                   |
+|------------------|------------------------------------------|
+| `r` / `p` / `u`  | Sort by RSS, PSS, or USS                 |
+| `↑` / `↓`        | Select a memory source                   |
+| `Enter`          | Show the files mapped by that source     |
+| `q` / `Ctrl+C`   | Stop and save the report                 |
+
+### Options
+
+| Option            | What it does                                              |
+|-------------------|-----------------------------------------------------------|
+| `--interval <s>`  | Seconds between updates (default: `1`)                    |
+| `--plain`         | Plain text output instead of the dashboard (handy for logs or SSH) |
+| `--deep`          | Also record heap allocations with Heaptrack ([see below](#deep-analysis)) |
+
+For example, to update every two seconds:
 
 ```sh
-python3 tools/memory_monitor.py --deep -- ./build/Tide-island
+python3 tools/memory_monitor.py --interval 2 -- ./build/release-gcc/Tide-Island
 ```
 
-You need to install `heaptrack` and `heaptrack_print` first.
+## Deep analysis
 
-Deep mode records heap allocations. It shows which code allocated the memory
-that was still in use at the heap peak.
+The normal mode tells you **how much** memory is used. Deep mode helps you find out **which code** allocated it.
 
-Build Tide Island with debug symbols (`RelWithDebInfo`) to get more useful results.
+```sh
+python3 tools/memory_monitor.py --deep -- ./build/release-gcc/Tide-Island
+```
 
-Deep mode uses extra RAM and CPU. Use normal mode to measure RAM usage, and deep
-mode to look for memory problems.
+It uses [Heaptrack](https://github.com/KDE/heaptrack) to record heap allocations, then shows which parts of the code
+were holding memory at the heap's peak.
 
-### Results
+Before you start:
 
-Reports are saved in:
+- Install `heaptrack` and `heaptrack_print` (usually both come in your distro's `heaptrack` package).
+- Build with debug symbols (`RelWithDebInfo`). Without them, the results show raw addresses instead of function
+  names, which aren't much use.
+
+> [!NOTE]
+> Deep mode adds noticeable RAM and CPU overhead of its own. Use **normal mode to measure** memory usage, and
+> **deep mode to investigate** where it comes from. Numbers taken in deep mode won't reflect normal usage.
+
+## Where the results go
+
+Each run saves its report in its own folder:
 
 ```
 build/memory-monitor/<timestamp>-<monitor-pid>/
 ```
 
-Main files:
+| File               | Contents                                  |
+|--------------------|-------------------------------------------|
+| `report.txt`       | Readable summary: usage and memory sources |
+| `summary.json`     | The same results, as JSON                 |
+| `samples.csv`      | Memory usage over time                    |
+| `categories.csv`   | Memory usage by category                  |
+| `application.log`  | Everything Tide Island printed during the run |
 
-* `report.txt` - RAM usage and memory sources
-* `summary.json` - Results in JSON
-* `samples.csv` - RAM usage over time
-* `categories.csv` - RAM usage by category
-* `application.log` - Tide Island's output
+Deep mode also saves the Heaptrack data in the same folder.
 
-Deep mode also saves the Heaptrack data.
+If you're reporting a memory problem, attaching `report.txt` (and `samples.csv` if the problem builds up over time)
+helps a lot.
 
-### About RAM Usage
+## Understanding the numbers
 
-* **RSS:** Total RAM used by the process, including shared memory.
-* **PSS:** Shared pages are divided between the processes using them.
-* **USS:** Private resident pages of this process.
+Linux reports memory in a few different ways, because some memory, like shared libraries, is used by several
+processes at once.
 
-This tool only checks RAM in the Tide Island process. It does not measure VRAM,
-Hyprland memory, or driver memory outside this process.
+| Metric  | What it counts | When it's useful |
+|---------|----------------|------------------|
+| **RSS** | All RAM the process is using, including memory shared with other processes | The number most tools show; tends to overstate |
+| **PSS** | Like RSS, but shared memory is split fairly between the processes that share it | The fairest "how much does this cost my system" number |
+| **USS** | Only memory that belongs to this process alone | How much RAM you'd get back if you closed it |
 
-Heaptrack results and RSS measure different things. Don't add them together.
-High RAM usage alone does not mean there is a memory leak.
+### What this tool doesn't measure
 
-### NVIDIA compiler file pages
+It only looks at the Tide Island process itself. It does **not** include:
 
-This feature is disabled by default. The program does not call it automatically.
-The API is still available if you want to call it yourself on Linux with NVIDIA:
+- GPU memory (VRAM)
+- Memory used by your compositor (e.g. Hyprland)
+- Driver memory that lives outside the process
 
-```cpp
-#include "gpu/driver_memory.hpp"
+### A few things that are easy to misread
 
-// Call on the rendering thread, after shader warmup and a successful swap.
-DriverMemory::release_idle_compiler_pages();
-```
-
-Call it after the shaders are ready and at least one frame has been drawn and
-swapped. The driver may still do some work when a shader is first used. The GL
-context must be current, and no other thread should be compiling shaders at the
-same time.
-
-The function calls `glFinish()` to wait for earlier GL commands, then calls
-`glReleaseShaderCompiler()`. It reads `/proc/self/smaps` and looks for clean,
-read-only file pages from `libnvidia-gpucomp`. Writable, relocated, anonymous,
-dirty, swapped and locked memory is skipped.
-
-It uses `MADV_NOHUGEPAGE` and `MADV_DONTNEED` on those file pages. The library stays
-mapped, and existing shaders and textures are kept. It still uses GPU rendering.
-If the renderer is not NVIDIA or the memory check fails, it skips the work. Failed
-system calls are logged in debug builds, and rendering continues.
-
-Each call waits and checks the memory mappings again. Don't call it every frame
-or every time you switch state.
-
-You can also block manual calls with:
-
-```sh
-TIDE_NVIDIA_RECLAIM_COMPILER=0 ./build/Tide-island
-```
-
-Setting it to `1` does not make the program call the API automatically.
-
-Debug builds print how many memory ranges were processed and their RSS before
-the call. This does not mean the system gets the same amount of free RAM. Other
-processes may still use those pages, or the pages may stay in the file cache.
-
-It mainly reduces this process's RSS and PSS. It does not free textures, VRAM, or
-the driver's private allocations. Compiling new shaders may load the file pages
-again and take extra time.
-
-This uses Linux memory APIs, not an official NVIDIA API for unloading the
-compiler. Test it again after updating the driver.
+- **Don't add Heaptrack results to RSS.** They measure different things and overlap, so the sum means nothing.
+- **High usage is not the same as a leak.** A leak shows up as memory that keeps climbing over time and never comes
+  back down. Check the history graph or `samples.csv` for that pattern before drawing conclusions.
