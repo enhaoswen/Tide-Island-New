@@ -84,7 +84,7 @@ struct Clip {
 // so this has to live at file scope.
 struct Osd {
 	Object::Handle     content_{}, value_{}, ring_{};
-	Clip               icon_{}, sign_{};
+	Clip               icon_{},    sign_{};
 	Level              shown_{};
 	bool               is_shown_plugged_{};
 	int                sign_dir_{};
@@ -104,10 +104,6 @@ optional<SysInfo::Power>  last_power{};
 Object::Context* context{};
 
 void (*switch_state)(StateType){};
-
-Object::Context& get_context() {
-	return *context;
-}
 
 bool is_open() {
 	return static_cast<bool>(osd.content_);
@@ -168,17 +164,17 @@ bool load(Clip& c, const string& sprite, int frames) {
 	Texture t{};
 	t.upload(px->width_, px->height_, Texture::Format::RGBA8, px->rgba_);
 	t.set_scale(scale);
-	get_context().image(c.node_).set_texture(std::move(t));
+	context->image(c.node_).set_texture(std::move(t));
 	c.strip_ = sprite;
 	return true;
 }
 
 void show_frame(const Clip& c) {
 	constexpr float k_frame_width{1.f / k_frames};
-	get_context().image(c.node_).set_uv({.u0_ = static_cast<float>(c.frame_) * k_frame_width,
-		.v0_                                  = 0.f,
-		.u1_                                  = static_cast<float>(c.frame_ + 1) * k_frame_width,
-		.v1_                                  = 1.f});
+	context->image(c.node_).set_uv({.u0_ = static_cast<float>(c.frame_) * k_frame_width,
+	                                .v0_ = 0.f,
+	                                .u1_ = static_cast<float>(c.frame_ + 1) * k_frame_width,
+	                                .v1_ = 1.f});
 }
 
 void on_frame();
@@ -202,7 +198,7 @@ void play(Clip& c, const string& sprite, int from, int to) {
 void rest(const string& sprite) {
 	osd.icon_.is_active_ = false;
 	if(load(osd.icon_, sprite, 1))
-		get_context().image(osd.icon_.node_).set_uv({});
+		context->image(osd.icon_.node_).set_uv({});
 }
 
 void rest_muted() {
@@ -276,17 +272,17 @@ void step_icon() {
 
 void fade_sign(float to) {
 	const Object::Handle h{osd.sign_.node_};
-	get_context().animate(Object::TAnimDesc{
-		.h_     = h,
-		.to_    = to,
-		.t_     = Timings::k_quick,
-		.delay_ = 0.f,
-		.p_     = Prop::Opacity,
+	context->animate(Object::TAnimDesc{
+		.h_       = h,
+		.to_      = to,
+		.t_       = Timings::k_quick,
+		.delay_   = 0.f,
+		.p_       = Prop::Opacity,
 		.on_done_ =
-			[h, to] {
-				if(to == 0.f && !osd.sign_.is_active_ && get_context().is_alive(h))
-					get_context().set_visible(h, false);
-			},
+		[h, to] {
+			if(to == 0.f && !osd.sign_.is_active_ && context->is_alive(h))
+				context->set_visible(h, false);
+		},
 	});
 }
 
@@ -295,13 +291,13 @@ void play_sign(int dir) {
 		osd.is_sign_again_ = true;
 		return;
 	}
-	const bool is_visible{osd.sign_.is_active_ || get_context().is_animating(osd.sign_.node_, Prop::Opacity)};
+	const bool is_visible{osd.sign_.is_active_ || context->is_animating(osd.sign_.node_, Prop::Opacity)};
 	osd.sign_dir_      = dir;
 	osd.is_sign_again_ = false;
 	play(osd.sign_, format("sign-icons/sign-{}.png", dir > 0 ? "plus" : "minus"), 0, k_frames - 1);
-	get_context().set_visible(osd.sign_.node_, true);
+	context->set_visible(osd.sign_.node_, true);
 	if(!is_visible)
-		get_context().set_opacity(osd.sign_.node_, 0.f);
+		context->set_opacity(osd.sign_.node_, 0.f);
 	fade_sign(1.f);
 }
 
@@ -338,44 +334,42 @@ void on_frame() {
 // ---- Content ----------------------------------------------------------------
 
 Object::Handle make_text(Object::Handle parent, FontHandle font, const Color& color) {
-	const Object::Handle t{get_context().create_text(parent, {})};
-	get_context().text(t).set_font(font).set_color(color);
+	const Object::Handle t{context->create_text(parent, {})};
+	context->text(t).set_font(font).set_color(color);
 	return t;
 }
 
 Object::Handle make_icon(Object::Handle box, const Art& art, float dx = 0.f) {
-	auto&                c{get_context()};
-	const Object::Handle h{c.create_image(box,
+	const Object::Handle h{context->create_image(box,
 		Object::ImageDesc{
 			.frame_ = {-art.left_ * k_icon + dx, (.5f - art.center_y_) * k_icon, k_icon, k_icon},
 		})};
-	c.set_size_mode(h, Object::Axis::Horizontal, Object::SizeMode::Fixed);
-	c.set_size_mode(h, Object::Axis::Vertical, Object::SizeMode::Fixed);
+	context->set_size_mode(h, Object::Axis::Horizontal, Object::SizeMode::Fixed);
+	context->set_size_mode(h, Object::Axis::Vertical, Object::SizeMode::Fixed);
 	return h;
 }
 
 // Sized to the drawing rather than the cell, so layout spacing is measured from the art.
 Object::Handle make_icon_box(Object::Handle parent, const Art& art, float shrink = 0.f) {
-	return get_context().create_group(parent, Frame{0.f, 0.f, (art.right_ - art.left_) * k_icon - shrink, k_icon});
+	return context->create_group(parent, Frame{0.f, 0.f, (art.right_ - art.left_) * k_icon - shrink, k_icon});
 }
 
 void build(Object::Handle bg) {
-	auto& c{get_context()};
 
 	Object::LayoutData centered{};
 	centered.align_   = Object::Alignment::Center;
 	centered.justify_ = Object::Justify::Center;
-	c.set_layout(bg, centered);
-	c.set_clip(bg, true);
+	context->set_layout(bg, centered);
+	context->set_clip(bg, true);
 
-	osd.content_ = c.create_group(bg, Frame{0.f, 0.f, static_cast<float>(SysInfoView::get_width()), k_height});
+	osd.content_ = context->create_group(bg, Frame{0.f, 0.f, static_cast<float>(SysInfoView::get_width()), k_height});
 
 	Object::LayoutData row{};
 	row.align_ = Object::Alignment::Center;
 
 	if(kind == Kind::Power) {
 		row.justify_ = Object::Justify::Center;
-		c.set_layout(osd.content_, row);
+		context->set_layout(osd.content_, row);
 		osd.icon_ = Clip{.node_ = make_icon(make_icon_box(osd.content_, k_battery_art), k_battery_art)};
 		return;
 	}
@@ -384,22 +378,22 @@ void build(Object::Handle bg) {
 	bar.align_   = Object::Alignment::Center;
 	bar.justify_ = Object::Justify::SpaceBetween;
 	bar.padding_ = {.left_ = 18.f, .top_ = 0.f, .right_ = 16.f, .bottom_ = 0.f};
-	c.set_layout(osd.content_, bar);
+	context->set_layout(osd.content_, bar);
 
-	const Object::Handle left{c.create_group(osd.content_, Frame{0.f, 0.f, 0.f, 0.f})};
-	c.set_size_mode(left, Object::Axis::Horizontal, Object::SizeMode::Fit);
-	c.set_size_mode(left, Object::Axis::Vertical, Object::SizeMode::Fit);
+	const Object::Handle left{context->create_group(osd.content_, Frame{0.f, 0.f, 0.f, 0.f})};
+	context->set_size_mode(left, Object::Axis::Horizontal, Object::SizeMode::Fit);
+	context->set_size_mode(left, Object::Axis::Vertical, Object::SizeMode::Fit);
 	row.spacing_ = 4.f;
-	c.set_layout(left, row);
+	context->set_layout(left, row);
 
 	const Art&           art{get_sprites().art_};
 	const Object::Handle box{make_icon_box(left, art, k_sign_shift)};
 	osd.icon_ = Clip{.node_ = make_icon(box, art)};
 	osd.sign_ = Clip{.node_ = make_icon(box, art, -k_sign_shift)};
-	c.set_visible(osd.sign_.node_, false);
+	context->set_visible(osd.sign_.node_, false);
 	osd.value_ = make_text(left, fonts.value_, Color::k_white);
 
-	osd.ring_ = c.create_ring(osd.content_,
+	osd.ring_ = context->create_ring(osd.content_,
 		Object::RingDesc{
 			.frame_     = {0.f, 0.f, k_ring, k_ring},
 			.color_     = Color::k_white,
@@ -410,14 +404,13 @@ void build(Object::Handle bg) {
 }
 
 void refresh(bool should_animate) {
-	auto& c{get_context()};
 	float progress{};
 	switch(kind) {
 		case Kind::Volume: {
 			const auto v{SysInfo::get_volume()};
 			if(!v)
 				return;
-			c.text(osd.value_).set_text(format("{}%", percent(v->level_)));
+			context->text(osd.value_).set_text(format("{}%", percent(v->level_)));
 			progress = v->level_;
 			break;
 		}
@@ -425,7 +418,7 @@ void refresh(bool should_animate) {
 			const auto b{SysInfo::get_brightness()};
 			if(!b)
 				return;
-			c.text(osd.value_).set_text(format("{}%", percent(*b)));
+			context->text(osd.value_).set_text(format("{}%", percent(*b)));
 			progress = *b;
 			break;
 		}
@@ -440,13 +433,13 @@ void refresh(bool should_animate) {
 
 	progress = clamp(progress, 0.f, 1.f);
 	if(should_animate)
-		c.animate(Object::TAnimDesc{.h_ = osd.ring_,
-			.to_                        = progress,
-			.t_                         = Timings::k_quick,
-			.delay_                     = 0.f,
-			.p_                         = Prop::Progress});
+		context->animate(Object::TAnimDesc{.h_     = osd.ring_,
+		                                   .to_    = progress,
+		                                   .t_     = Timings::k_quick,
+		                                   .delay_ = 0.f,
+		                                   .p_     = Prop::Progress});
 	else
-		c.ring(osd.ring_).set_progress(progress);
+		context->ring(osd.ring_).set_progress(progress);
 }
 
 void on_hide() {
@@ -564,11 +557,10 @@ void start(Object::Handle arg_bg) {
 		osd.shown_ = get_target();
 	refresh(false);
 
-	auto& c{get_context()};
-	c.set_opacity(osd.content_, 0.f);
+	context->set_opacity(osd.content_, 0.f);
 	// Power keeps the clock's size, so nothing to wait for: show it almost at once.
 	const Timing& fade{kind == Kind::Power ? Timings::k_instant : Timings::k_smooth};
-	c.animate(Object::TAnimDesc{.h_ = osd.content_, .to_ = 1.f, .t_ = fade, .delay_ = 0.f, .p_ = Prop::Opacity});
+	context->animate(Object::TAnimDesc{.h_ = osd.content_, .to_ = 1.f, .t_ = fade, .delay_ = 0.f, .p_ = Prop::Opacity});
 	restart_hide();
 }
 
@@ -576,9 +568,8 @@ void stop() {
 	Api::cancel_event(osd.hide_timer_);
 	Api::cancel_event(osd.frame_timer_);
 	if(osd.content_) {
-		auto& c{get_context()};
-		c.set_clip(c.parent(osd.content_), false);
-		c.destroy(osd.content_);
+		context->set_clip(context->parent(osd.content_), false);
+		context->destroy(osd.content_);
 	}
 	osd = {};
 }

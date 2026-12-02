@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <vector>
 
 #include <poll.h>
@@ -42,6 +43,9 @@ void shutdown();
 
 /// @brief Returns the current player state snapshot, or nullptr.
 [[nodiscard]] const LyricsMpris::State* get_state();
+
+/// @brief Returns the active lyric line, or an empty view. Valid until the next process().
+[[nodiscard]] std::string_view get_current_lyric();
 
 /// @brief Returns the estimated playback position.
 [[nodiscard]] LyricsMpris::Milliseconds get_position();

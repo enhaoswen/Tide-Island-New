@@ -69,6 +69,9 @@ set(SRC
         src/app/island.cpp
         src/app/settings.cpp
         src/app/views/clock_view.cpp
+        src/app/views/swipe_view.cpp
+        src/app/views/lyrics_view.cpp
+        src/app/views/widgets.cpp
         src/music/spotify_bridge.cpp
         src/command/command.cpp
         src/app/state_manager.cpp

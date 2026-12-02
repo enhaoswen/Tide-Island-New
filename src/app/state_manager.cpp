@@ -4,12 +4,11 @@
 
 #include "app/island.hpp"
 #include "app/settings.hpp"
-#include "app/views/clock_view.hpp"
 #include "app/views/music_player.hpp"
+#include "app/views/swipe_view.hpp"
 #include "app/views/sysinfo.hpp"
 #include "backend/wayland.hpp"
 #include "scene/animation.hpp"
-#include "utils/log.hpp"
 
 using namespace std;
 
@@ -46,9 +45,8 @@ struct StateSize {
 StateSize size_of(StateType t) {
 	switch(t) {
 		case StateType::Clock:
-			return {.width_ = 140, .height_ = 38, .radius_ = 19};
 		case StateType::Lyrics:
-			return {.width_ = 220, .height_ = 38, .radius_ = 19};
+			return {.width_ = SwipeView::get_width(t), .height_ = 38, .radius_ = 19};
 		case StateType::MusicPlayer:
 			return {.width_ = 410, .height_ = 165, .radius_ = 32};
 		case StateType::ControlCenter:
@@ -66,27 +64,9 @@ Object::Handle          root{};
 Object::Handle          bg{};
 
 constexpr float k_hover_scale{1.03f};
-constexpr float k_swipe_threshold{20.f};
+constexpr float k_drag_threshold{6.f};
 
-float swipe_start_x{};
-
-void on_swipe(int direction) {
-	// -1: left, +1: right
-	Log::logger(Log::LogLevel::Debug, "swipe {}", direction);
-}
-
-void on_bg_drag(const Object::Event& e) {
-	if(e.button_ != Object::Button::Left)
-		return;
-
-	if(e.type_ == Object::EventType::DragStart) {
-		swipe_start_x = e.x_ - e.dx_;
-	} else if(e.type_ == Object::EventType::DragEnd) {
-		const float total{e.x_ - swipe_start_x};
-		if(abs(total) >= k_swipe_threshold)
-			on_swipe(total < 0.f ? -1 : 1);
-	}
-}
+StateType resting_state{StateType::Clock}; // collapsed page to return to
 
 bool is_expended(StateType type) {
 	switch(type) {
@@ -105,7 +85,7 @@ bool is_expended(StateType type) {
 
 void on_bg_click(const Object::Event& e) {
 	if(e.button_ == Object::Button::Left) {
-		StateManager::switch_state(is_expended(Island::get_state()) ? StateType::Clock : StateType::MusicPlayer);
+		StateManager::switch_state(is_expended(Island::get_state()) ? resting_state : StateType::MusicPlayer);
 	}
 }
 
@@ -200,6 +180,16 @@ void on_hovered([[maybe_unused]] const Object::Event& event) {
 	hover(ctx.get_hovered() == bg);
 }
 
+void on_swipe_page(const StateType page) {
+	resting_state = page;
+	Island::set_state(page);
+	const StateSize size{size_of(page)};
+	resize(size.width_, size.height_, false, size.radius_);
+	// The hover-leave of a drag released outside is dropped during the transition.
+	if(ctx.get_hovered() != bg && (ctx.get_scale(bg) != 1.f || ctx.is_animating(bg, Prop::Scale)))
+		scale_bg(1.f);
+	Island::request_redraw(true);
+}
 }
 
 namespace StateManager {
@@ -232,11 +222,12 @@ void init(const Resources& arg_resources) {
 	ctx.set_size_mode(bg, Object::Axis::Horizontal, Object::SizeMode::Fixed);
 	ctx.set_size_mode(bg, Object::Axis::Vertical, Object::SizeMode::Fixed);
 	ctx.on_click(bg, on_bg_click);
+	ctx.set_drag_threshold(k_drag_threshold);
 	ctx.set_pivot(bg, .5f, 0.f);
 	ctx.on(bg, Object::EventType::HoverEnter | Object::EventType::HoverLeave, on_hovered);
-	ctx.on(bg, Object::EventType::DragStart | Object::EventType::DragEnd, on_bg_drag);
 
 	SysInfoView::init(ctx, {.value_ = resources.main_font_, .label_ = resources.title_}, StateManager::switch_state);
+	SwipeView::init(ctx, {.clock_ = resources.main_font_, .text_ = resources.title_}, on_swipe_page);
 }
 
 Object::Context& get_context() {
@@ -270,9 +261,9 @@ void switch_state(const StateType state) {
 	if(ctx.get_scale(bg) != 1.f || ctx.is_animating(bg, Prop::Scale))
 		scale_bg(1.f);
 
-	if(state == StateType::Clock) {
-		resize(140, 38, false, 19);
-		ClockView::start(ctx, bg, resources.main_font_);
+	if(state == StateType::Clock || state == StateType::Lyrics) {
+		SwipeView::start(bg, state);
+		resize(SwipeView::get_width(state), 38, false, 19);
 	} else if(state == StateType::MusicPlayer) {
 		resize(410, 165, true, 32);
 		MusicPlayerView::start(ctx,
@@ -294,7 +285,8 @@ void switch_state(const StateType state) {
 void stop() {
 	switch(Island::get_state()) {
 		case StateType::Clock:
-			ClockView::stop();
+		case StateType::Lyrics:
+			SwipeView::stop();
 			break;
 		case StateType::MusicPlayer:
 			MusicPlayerView::stop();

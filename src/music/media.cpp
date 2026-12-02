@@ -189,6 +189,10 @@ const LyricsMpris::State* get_state() {
 	return client ? &client->get_state() : nullptr;
 }
 
+string_view get_current_lyric() {
+	return client ? client->get_current_lyric() : string_view{};
+}
+
 LyricsMpris::Milliseconds get_position() {
 	return client ? client->position() : LyricsMpris::Milliseconds{};
 }

@@ -119,15 +119,11 @@ bool   is_shown_liked{};
 
 Object::Context* context{};
 
-Object::Context& get_context() {
-	return *context;
-}
-
 void set_text_cached(Handle h, string& cache, const string& s) {
 	if(cache == s)
 		return;
 	cache = s;
-	get_context().text(h).set_text(s);
+	context->text(h).set_text(s);
 }
 
 [[nodiscard]] string format_time(milliseconds t) {
@@ -151,12 +147,11 @@ void set_text_cached(Handle h, string& cache, const string& s) {
 }
 
 void set_bars(bool should_use_playing) {
-	auto& c{get_context()};
 	for(int i{0}; i < k_bar_count; ++i) {
 		const Handle bar{n.bars_[static_cast<size_t>(i)]};
 		const float  level{should_use_playing ? playing_level(i) : paused_level(i)};
-		c.set_size(bar, k_bar_w, k_bar_min_h + (k_bar_max_h - k_bar_min_h) * level);
-		c.rect(bar).set_color(should_use_playing ? k_bar_playing : k_bar_paused);
+		context->set_size(bar, k_bar_w, k_bar_min_h + (k_bar_max_h - k_bar_min_h) * level);
+		context->rect(bar).set_color(should_use_playing ? k_bar_playing : k_bar_paused);
 	}
 }
 
@@ -180,9 +175,8 @@ void fit_time_boxes(const string& longest) {
 	}
 	w = ceil(w) + 1.f;
 
-	auto& c{get_context()};
-	c.set_size(n.time_l_box_, w, c.get_frame(n.time_l_box_).height_);
-	c.set_size(n.time_r_box_, w, c.get_frame(n.time_r_box_).height_);
+	context->set_size(n.time_l_box_, w, context->get_frame(n.time_l_box_).height_);
+	context->set_size(n.time_r_box_, w, context->get_frame(n.time_r_box_).height_);
 }
 
 void update_progress() {
@@ -201,11 +195,10 @@ void update_progress() {
 	// The fill and a spacer split the track by weight, so the fill follows the
 	// track's width on every layout (e.g. while the island is still expanding),
 	// not only when this runs.
-	auto&       c{get_context()};
 	const float fraction{
 		len.count() > 0 ? clamp(static_cast<float>(pos.count()) / static_cast<float>(len.count()), 0.f, 1.f) : 0.f};
-	c.set_grow(n.fill_, Object::Axis::Horizontal, {.weight_ = fraction});
-	c.set_grow(n.fill_rest_, Object::Axis::Horizontal, {.weight_ = 1.f - fraction});
+	context->set_grow(n.fill_, Object::Axis::Horizontal, {.weight_ = fraction});
+	context->set_grow(n.fill_rest_, Object::Axis::Horizontal, {.weight_ = 1.f - fraction});
 }
 
 void schedule_tick();
@@ -232,7 +225,7 @@ void schedule_tick() {
 }
 
 void set_enabled(Handle button, bool is_enabled) {
-	get_context().set_opacity(button, is_enabled ? 1.f : k_dim_opacity);
+	context->set_opacity(button, is_enabled ? 1.f : k_dim_opacity);
 }
 
 // ---- Favorite (Spotify Liked Songs) ------------------------------------------
@@ -250,43 +243,39 @@ void set_enabled(Handle button, bool is_enabled) {
 }
 
 void set_heart_scale(Handle h, float scale) {
-	auto&       c{get_context()};
 	const float sz{k_heart_size * scale};
 	const float off{(k_heart_size - sz) * 0.5f};
 	for(const Prop p : {Prop::X, Prop::Y, Prop::W, Prop::H})
-		c.cancel_animation(h, p);
-	c.set_pos(h, off, off);
-	c.set_size(h, sz, sz);
+		context->cancel_animation(h, p);
+	context->set_pos(h, off, off);
+	context->set_size(h, sz, sz);
 }
 
 void animate_heart_scale(Handle h, float scale, float ms, float delay, AnimCallback done = {}) {
-	auto&        c{get_context()};
 	const float  sz{k_heart_size * scale};
 	const float  off{(k_heart_size - sz) * 0.5f};
 	const Timing t{ms, Ease::InOutQuad};
-	c.animate(Object::TAnimDesc{.h_ = h, .to_ = off, .t_ = t, .delay_ = delay, .p_ = Prop::X});
-	c.animate(Object::TAnimDesc{.h_ = h, .to_ = off, .t_ = t, .delay_ = delay, .p_ = Prop::Y});
-	c.animate(Object::TAnimDesc{.h_ = h, .to_ = sz, .t_ = t, .delay_ = delay, .p_ = Prop::W});
-	c.animate(
+	context->animate(Object::TAnimDesc{.h_ = h, .to_ = off, .t_ = t, .delay_ = delay, .p_ = Prop::X});
+	context->animate(Object::TAnimDesc{.h_ = h, .to_ = off, .t_ = t, .delay_ = delay, .p_ = Prop::Y});
+	context->animate(Object::TAnimDesc{.h_ = h, .to_ = sz, .t_ = t, .delay_ = delay, .p_ = Prop::W});
+	context->animate(
 		Object::TAnimDesc{.h_ = h, .to_ = sz, .t_ = t, .delay_ = delay, .p_ = Prop::H, .on_done_ = std::move(done)});
 }
 
 void settle_heart(bool is_liked) {
-	auto& c{get_context()};
 	for(const Handle h : {n.heart_outline_, n.heart_fill_}) {
-		c.cancel_animation(h, Prop::Opacity);
+		context->cancel_animation(h, Prop::Opacity);
 		set_heart_scale(h, 1.f);
 	}
-	c.set_opacity(n.heart_outline_, is_liked ? 0.f : 1.f);
-	c.set_opacity(n.heart_fill_, is_liked ? 1.f : 0.f);
+	context->set_opacity(n.heart_outline_, is_liked ? 0.f : 1.f);
+	context->set_opacity(n.heart_fill_, is_liked ? 1.f : 0.f);
 }
 
 // Same choreography as the original FavoriteHeart.qml: the outline pulses
 // 100% -> 90% -> 100% while the fill grows in from 50% (or shrinks out).
 void play_heart(bool is_liked) {
-	auto& c{get_context()};
 	settle_heart(!is_liked);
-	c.set_opacity(n.heart_outline_, 1.f);
+	context->set_opacity(n.heart_outline_, 1.f);
 	animate_heart_scale(n.heart_outline_,
 		0.9f,
 		167.f,
@@ -302,29 +291,28 @@ void play_heart(bool is_liked) {
 	};
 	if(is_liked) {
 		set_heart_scale(n.heart_fill_, 0.5f);
-		c.set_opacity(n.heart_fill_, 0.f);
+		context->set_opacity(n.heart_fill_, 0.f);
 		animate_heart_scale(n.heart_fill_, 1.f, 267.f, 66.f, done);
-		c.animate(Object::TAnimDesc{.h_     = n.heart_fill_,
-		                            .to_    = 1.f,
-		                            .t_     = {167.f, Ease::Linear},
-		                            .delay_ = 66.f,
-		                            .p_     = Prop::Opacity});
+		context->animate(Object::TAnimDesc{.h_ = n.heart_fill_,
+			.to_                               = 1.f,
+			.t_                                = {167.f, Ease::Linear},
+			.delay_                            = 66.f,
+			.p_                                = Prop::Opacity});
 	} else {
-		c.set_opacity(n.heart_fill_, 1.f);
+		context->set_opacity(n.heart_fill_, 1.f);
 		animate_heart_scale(n.heart_fill_, 0.5f, 267.f, 0.f);
-		c.animate(Object::TAnimDesc{.h_       = n.heart_fill_,
-		                            .to_      = 0.f,
-		                            .t_       = {167.f, Ease::Linear},
-		                            .delay_   = 100.f,
-		                            .p_       = Prop::Opacity,
-		                            .on_done_ = done});
+		context->animate(Object::TAnimDesc{.h_ = n.heart_fill_,
+			.to_                               = 0.f,
+			.t_                                = {167.f, Ease::Linear},
+			.delay_                            = 100.f,
+			.p_                                = Prop::Opacity,
+			.on_done_                          = done});
 	}
 }
 
 void refresh_favorite() {
-	auto&      c{get_context()};
 	const bool is_visible{is_spotify_player()};
-	c.set_visible(n.fav_, is_visible);
+	context->set_visible(n.fav_, is_visible);
 	if(!is_visible) {
 		shown_fav_uri.clear();
 		return;
@@ -399,7 +387,6 @@ void toggle_play() {
 }
 
 void refresh() {
-	auto&       c{get_context()};
 	const auto* s{Media::get_state()};
 	const bool  has_player{s && s->has_player_};
 	const bool  is_actual{has_player && s->playback_ == LyricsMpris::Playback::Playing};
@@ -427,8 +414,8 @@ void refresh() {
 		is_shown_pause = is_now_playing;
 		const Handle in{is_now_playing ? n.pause_icon_ : n.play_icon_};
 		const Handle out{is_now_playing ? n.play_icon_ : n.pause_icon_};
-		c.set_visible(out, false);
-		c.set_visible(in, true);
+		context->set_visible(out, false);
+		context->set_visible(in, true);
 		pop_in(in);
 	}
 
@@ -448,8 +435,8 @@ void refresh_artwork() {
 	if(const Image::Pixels* p{Media::get_artwork()})
 		tex.upload(p->width_, p->height_, Texture::Format::RGBA8, p->rgba_);
 	const bool is_valid{tex.is_valid()};
-	get_context().image(n.art_).set_texture(std::move(tex));
-	get_context().set_visible(n.art_, is_valid);
+	context->image(n.art_).set_texture(std::move(tex));
+	context->set_visible(n.art_, is_valid);
 }
 
 void on_media(Media::Update u) {
@@ -471,9 +458,8 @@ void on_media(Media::Update u) {
 // ---- Buttons ----------------------------------------------------------------
 
 void animate_tone(Handle icon, float tone, const Timing& t) {
-	auto& c{get_context()};
 	for(const Prop p : {Prop::ColorR, Prop::ColorG, Prop::ColorB})
-		c.animate(Object::TAnimDesc{.h_ = icon, .to_ = tone, .t_ = t, .delay_ = 0, .p_ = p});
+		context->animate(Object::TAnimDesc{.h_ = icon, .to_ = tone, .t_ = t, .delay_ = 0, .p_ = p});
 }
 
 [[nodiscard]] const IconBase* base_of(Handle h) {
@@ -486,31 +472,29 @@ void animate_tone(Handle icon, float tone, const Timing& t) {
 // Scales a glyph about its center. Layout-placed icons only change size (their
 // row re-centers them); the hearts sit in a fixed box, so they move too.
 void spring_icon_scale(Handle icon, float s, const Spring& sp) {
-	auto& c{get_context()};
 	if(icon == n.heart_outline_ || icon == n.heart_fill_) {
 		const float sz{k_heart_size * s}, off{(k_heart_size - sz) * 0.5f};
-		c.animate(Object::SAnimDesc{.h_ = icon, .to_ = off, .s_ = sp, .delay_ = 0, .p_ = Prop::X});
-		c.animate(Object::SAnimDesc{.h_ = icon, .to_ = off, .s_ = sp, .delay_ = 0, .p_ = Prop::Y});
-		c.animate(Object::SAnimDesc{.h_ = icon, .to_ = sz, .s_ = sp, .delay_ = 0, .p_ = Prop::W});
-		c.animate(Object::SAnimDesc{.h_ = icon, .to_ = sz, .s_ = sp, .delay_ = 0, .p_ = Prop::H});
+		context->animate(Object::SAnimDesc{.h_ = icon, .to_ = off, .s_ = sp, .delay_ = 0, .p_ = Prop::X});
+		context->animate(Object::SAnimDesc{.h_ = icon, .to_ = off, .s_ = sp, .delay_ = 0, .p_ = Prop::Y});
+		context->animate(Object::SAnimDesc{.h_ = icon, .to_ = sz, .s_ = sp, .delay_ = 0, .p_ = Prop::W});
+		context->animate(Object::SAnimDesc{.h_ = icon, .to_ = sz, .s_ = sp, .delay_ = 0, .p_ = Prop::H});
 		return;
 	}
 	if(const IconBase* b{base_of(icon)}) {
-		c.animate(Object::SAnimDesc{.h_ = icon, .to_ = b->w_ * s, .s_ = sp, .delay_ = 0, .p_ = Prop::W});
-		c.animate(Object::SAnimDesc{.h_ = icon, .to_ = b->hgt_ * s, .s_ = sp, .delay_ = 0, .p_ = Prop::H});
+		context->animate(Object::SAnimDesc{.h_ = icon, .to_ = b->w_ * s, .s_ = sp, .delay_ = 0, .p_ = Prop::W});
+		context->animate(Object::SAnimDesc{.h_ = icon, .to_ = b->hgt_ * s, .s_ = sp, .delay_ = 0, .p_ = Prop::H});
 	}
 }
 
 // Play <-> pause swap: the incoming glyph pops in from 70% and fades up.
 void pop_in(Handle icon) {
-	auto& c{get_context()};
 	if(const IconBase* b{base_of(icon)}) {
-		c.cancel_animation(icon, Prop::W);
-		c.cancel_animation(icon, Prop::H);
-		c.set_size(icon, b->w_ * 0.7f, b->hgt_ * 0.7f);
+		context->cancel_animation(icon, Prop::W);
+		context->cancel_animation(icon, Prop::H);
+		context->set_size(icon, b->w_ * 0.7f, b->hgt_ * 0.7f);
 	}
-	c.set_opacity(icon, 0.f);
-	c.animate(
+	context->set_opacity(icon, 0.f);
+	context->animate(
 		Object::TAnimDesc{.h_ = icon, .to_ = 1.f, .t_ = {160.f, Ease::OutCubic}, .delay_ = 0, .p_ = Prop::Opacity});
 	spring_icon_scale(icon, 1.f, k_release_spring);
 }
@@ -773,24 +757,22 @@ Object::LayoutData row(float spacing,
 }
 
 Handle make_button(Handle parent, float slot_center) {
-	auto&        c{get_context()};
-	const Handle b{c.create_group(parent,
+	const Handle b{context->create_group(parent,
 		Frame{
 			.x_      = k_content_w * slot_center - k_button_w * 0.5f,
 			.y_      = 0.f,
 			.width_  = k_button_w,
 			.height_ = k_controls_h,
 		})};
-	c.set_layout(b, row(0.f, Object::Alignment::Center, Object::Justify::Center));
-	c.on(b, Object::EventType::Press | Object::EventType::Release | Object::EventType::Click, on_button);
+	context->set_layout(b, row(0.f, Object::Alignment::Center, Object::Justify::Center));
+	context->on(b, Object::EventType::Press | Object::EventType::Release | Object::EventType::Click, on_button);
 	return b;
 }
 
 Handle make_icon(Handle parent, Glyph glyph) {
-	auto&        c{get_context()};
-	const Handle t{c.create_text(parent, {})};
+	const Handle t{context->create_text(parent, {})};
 	// Redrawn by the scene when the output scale changes, so edges stay crisp.
-	c.text(t)
+	context->text(t)
 		.set_color(Color::k_white)
 		.set_raster(
 			[](float scale, float sub_x, float sub_y, uintptr_t g) {
@@ -798,17 +780,16 @@ Handle make_icon(Handle parent, Glyph glyph) {
 			},
 			static_cast<uintptr_t>(glyph));
 	// Fixed at the glyph's natural size so press / pop animations can scale it.
-	const float w{c.text(t).get_texture_width()}, h{c.text(t).get_texture_height()};
-	c.set_size_mode(t, Object::Axis::Horizontal, Object::SizeMode::Fixed);
-	c.set_size_mode(t, Object::Axis::Vertical, Object::SizeMode::Fixed);
-	c.set_size(t, w, h);
+	const float w{context->text(t).get_texture_width()}, h{context->text(t).get_texture_height()};
+	context->set_size_mode(t, Object::Axis::Horizontal, Object::SizeMode::Fixed);
+	context->set_size_mode(t, Object::Axis::Vertical, Object::SizeMode::Fixed);
+	context->set_size(t, w, h);
 	if(icon_count < icon_base.size())
 		icon_base[icon_count++] = {t, w, h};
 	return t;
 }
 
 void build(const MusicPlayerView::Fonts& f) {
-	auto& c{get_context()};
 	icon_count     = 0;
 	is_shown_pause = false;
 
@@ -816,54 +797,56 @@ void build(const MusicPlayerView::Fonts& f) {
 		Object::LayoutData l{};
 		l.dir_   = Object::Direction::Column;
 		l.align_ = Object::Alignment::Center;
-		c.set_layout(bg, l);
+		context->set_layout(bg, l);
 	}
-	c.set_clip(bg, true);
-	content = c.create_group(bg, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = k_expanded_w, .height_ = k_expanded_h});
+	context->set_clip(bg, true);
+	content = context->create_group(bg, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = k_expanded_w, .height_ = k_expanded_h});
 
 	Object::LayoutData column{};
 	column.dir_     = Object::Direction::Column;
 	column.padding_ = Object::Insets::xy(k_pad_x, k_pad_y);
 	column.spacing_ = 8.f;
-	c.set_layout(content, column);
+	context->set_layout(content, column);
 
 	// Header: art | title + artist | visualizer
-	const Handle header{c.create_group(content, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = k_art_size})};
-	c.set_size_mode(header, Object::Axis::Horizontal, Object::SizeMode::Grow);
-	c.set_layout(header, row(16.f));
+	const Handle header{
+		context->create_group(content, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = k_art_size})};
+	context->set_size_mode(header, Object::Axis::Horizontal, Object::SizeMode::Grow);
+	context->set_layout(header, row(16.f));
 
-	const Handle art_box{c.create_rect(header,
+	const Handle art_box{context->create_rect(header,
 		Object::RectDesc{
 			.frame_  = {0, 0, k_art_size, k_art_size},
 			.color_  = k_art_placeholder,
 			.radius_ = 10.f,
 		})};
-	n.art_ = c.create_image(art_box,
+	n.art_ = context->create_image(art_box,
 		Object::ImageDesc{.frame_ = {0, 0, k_art_size, k_art_size}, .texture_ = {}, .radius_ = 10.f});
-	c.set_size_mode(n.art_, Object::Axis::Horizontal, Object::SizeMode::Fixed);
-	c.set_size_mode(n.art_, Object::Axis::Vertical, Object::SizeMode::Fixed);
-	c.set_visible(n.art_, false);
+	context->set_size_mode(n.art_, Object::Axis::Horizontal, Object::SizeMode::Fixed);
+	context->set_size_mode(n.art_, Object::Axis::Vertical, Object::SizeMode::Fixed);
+	context->set_visible(n.art_, false);
 
-	const Handle info{c.create_group(header, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = k_art_size})};
-	c.set_size_mode(info, Object::Axis::Horizontal, Object::SizeMode::Grow);
-	c.set_clip(info, true); // long titles are cut at the visualizer instead of overflowing
+	const Handle info{context->create_group(header, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = k_art_size})};
+	context->set_size_mode(info, Object::Axis::Horizontal, Object::SizeMode::Grow);
+	context->set_clip(info, true); // long titles are cut at the visualizer instead of overflowing
 	{
 		Object::LayoutData l{};
 		l.dir_     = Object::Direction::Column;
 		l.spacing_ = 4.f;
 		l.justify_ = Object::Justify::Center;
-		c.set_layout(info, l);
+		context->set_layout(info, l);
 	}
-	n.title_  = c.create_text(info, {});
-	n.artist_ = c.create_text(info, {});
-	c.text(n.title_).set_font(f.title_).set_color(Color::k_white);
-	c.text(n.artist_).set_font(f.artist_).set_color(k_secondary);
+	n.title_  = context->create_text(info, {});
+	n.artist_ = context->create_text(info, {});
+	context->text(n.title_).set_font(f.title_).set_color(Color::k_white);
+	context->text(n.artist_).set_font(f.artist_).set_color(k_secondary);
 
-	const Handle viz{c.create_group(header, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 32.f, .height_ = k_bar_max_h})};
-	c.set_layout(viz, row(3.f, Object::Alignment::Center, Object::Justify::Center));
+	const Handle viz{
+		context->create_group(header, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 32.f, .height_ = k_bar_max_h})};
+	context->set_layout(viz, row(3.f, Object::Alignment::Center, Object::Justify::Center));
 	for(int i{0}; i < k_bar_count; ++i) {
 		const float h{k_bar_min_h + (k_bar_max_h - k_bar_min_h) * paused_level(i)};
-		n.bars_[static_cast<size_t>(i)] = c.create_rect(viz,
+		n.bars_[static_cast<size_t>(i)] = context->create_rect(viz,
 			Object::RectDesc{
 				.frame_  = {0, 0, k_bar_w, h},
 				.color_  = k_bar_paused,
@@ -871,28 +854,30 @@ void build(const MusicPlayerView::Fonts& f) {
 			});
 	}
 
-	const Handle progress{c.create_group(content, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = 16.f})};
-	c.set_size_mode(progress, Object::Axis::Horizontal, Object::SizeMode::Grow);
-	c.set_layout(progress, row(12.f));
-	n.time_l_box_ = c.create_group(progress, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = 16.f});
-	n.track_ = c.create_rect(progress, Object::RectDesc{.frame_ = {0, 0, 0, 6.f}, .color_ = k_track, .radius_ = 3.f});
-	n.time_r_box_ = c.create_group(progress, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = 16.f});
-	c.set_layout(n.time_l_box_, row(0.f, Object::Alignment::Center, Object::Justify::Start));
-	c.set_layout(n.time_r_box_, row(0.f, Object::Alignment::Center, Object::Justify::End));
-	n.time_l_ = c.create_text(n.time_l_box_, {});
-	n.time_r_ = c.create_text(n.time_r_box_, {});
+	const Handle progress{context->create_group(content, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = 16.f})};
+	context->set_size_mode(progress, Object::Axis::Horizontal, Object::SizeMode::Grow);
+	context->set_layout(progress, row(12.f));
+	n.time_l_box_ = context->create_group(progress, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = 16.f});
+	n.track_ =
+		context->create_rect(progress, Object::RectDesc{.frame_ = {0, 0, 0, 6.f}, .color_ = k_track, .radius_ = 3.f});
+	n.time_r_box_ = context->create_group(progress, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = 16.f});
+	context->set_layout(n.time_l_box_, row(0.f, Object::Alignment::Center, Object::Justify::Start));
+	context->set_layout(n.time_r_box_, row(0.f, Object::Alignment::Center, Object::Justify::End));
+	n.time_l_ = context->create_text(n.time_l_box_, {});
+	n.time_r_ = context->create_text(n.time_r_box_, {});
 	time_font = f.time_;
-	c.set_size_mode(n.track_, Object::Axis::Horizontal, Object::SizeMode::Grow);
-	c.text(n.time_l_).set_font(f.time_).set_color(k_secondary);
-	c.text(n.time_r_).set_font(f.time_).set_color(k_secondary);
-	c.set_layout(n.track_, row(0.f));
-	n.fill_ =
-		c.create_rect(n.track_, Object::RectDesc{.frame_ = {0, 0, 0, 6.f}, .color_ = Color::k_white, .radius_ = 3.f});
-	n.fill_rest_ = c.create_group(n.track_, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = 6.f});
+	context->set_size_mode(n.track_, Object::Axis::Horizontal, Object::SizeMode::Grow);
+	context->text(n.time_l_).set_font(f.time_).set_color(k_secondary);
+	context->text(n.time_r_).set_font(f.time_).set_color(k_secondary);
+	context->set_layout(n.track_, row(0.f));
+	n.fill_      = context->create_rect(n.track_,
+		Object::RectDesc{.frame_ = {0, 0, 0, 6.f}, .color_ = Color::k_white, .radius_ = 3.f});
+	n.fill_rest_ = context->create_group(n.track_, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = 6.f});
 
 	// Controls (absolute slots, no layout)
-	const Handle controls{c.create_group(content, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = k_controls_h})};
-	c.set_size_mode(controls, Object::Axis::Horizontal, Object::SizeMode::Grow);
+	const Handle controls{
+		context->create_group(content, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = k_controls_h})};
+	context->set_size_mode(controls, Object::Axis::Horizontal, Object::SizeMode::Grow);
 
 	n.prev_       = make_button(controls, k_slot_center[0]);
 	n.play_       = make_button(controls, k_slot_center[1]);
@@ -905,18 +890,19 @@ void build(const MusicPlayerView::Fonts& f) {
 	{
 		const auto* s{Media::get_state()};
 		is_shown_pause = s && s->has_player_ && s->playback_ == LyricsMpris::Playback::Playing;
-		c.set_visible(n.play_icon_, !is_shown_pause);
-		c.set_visible(n.pause_icon_, is_shown_pause);
+		context->set_visible(n.play_icon_, !is_shown_pause);
+		context->set_visible(n.pause_icon_, is_shown_pause);
 	}
 
 	// Favorite: two stacked hearts in a fixed box so they can scale about the center.
 	n.fav_       = make_button(controls, k_favorite_slot);
-	n.heart_box_ = c.create_group(n.fav_, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = k_heart_size, .height_ = k_heart_size});
+	n.heart_box_ =
+		context->create_group(n.fav_, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = k_heart_size, .height_ = k_heart_size});
 	for(Handle* h : {&n.heart_outline_, &n.heart_fill_}) {
 		*h = make_icon(n.heart_box_, h == &n.heart_outline_ ? Glyph::Heart : Glyph::HeartFilled);
-		c.set_size_mode(*h, Object::Axis::Horizontal, Object::SizeMode::Fixed);
-		c.set_size_mode(*h, Object::Axis::Vertical, Object::SizeMode::Fixed);
-		c.set_size(*h, k_heart_size, k_heart_size);
+		context->set_size_mode(*h, Object::Axis::Horizontal, Object::SizeMode::Fixed);
+		context->set_size_mode(*h, Object::Axis::Vertical, Object::SizeMode::Fixed);
+		context->set_size(*h, k_heart_size, k_heart_size);
 	}
 	shown_fav_uri.clear();
 	is_shown_liked = false;
@@ -947,17 +933,16 @@ void start(Object::Context& arg_ctx, Handle arg_bg, const Fonts& fonts) {
 	shown_time_r.clear();
 	shown_time_shape.clear();
 
-	get_context().layout();
+	context->layout();
 	refresh();
 	refresh_artwork();
 
-	auto& c{get_context()};
-	c.set_opacity(content, 0.f);
-	c.animate(Object::TAnimDesc{.h_     = content,
-	                            .to_    = 1.f,
-	                            .t_     = k_reveal_fade,
-	                            .delay_ = k_reveal_delay,
-	                            .p_     = Prop::Opacity});
+	context->set_opacity(content, 0.f);
+	context->animate(Object::TAnimDesc{.h_ = content,
+		.to_                               = 1.f,
+		.t_                                = k_reveal_fade,
+		.delay_                            = k_reveal_delay,
+		.p_                                = Prop::Opacity});
 	Media::set_listener(on_media);
 	SpotifyBridge::set_listener(on_bridge);
 	Media::resync_position(); // the local estimate may have drifted while hidden
@@ -974,14 +959,13 @@ void stop() {
 	Api::cancel_event(ticker);
 	ticker = {};
 
-	auto&          c{get_context()};
 	vector<Handle> kids{};
-	for(const Handle h : c.children(bg))
+	for(const Handle h : context->children(bg))
 		kids.push_back(h);
 	for(const Handle h : kids)
-		c.destroy(h);
-	c.clear_layout(bg);
-	c.set_clip(bg, false);
+		context->destroy(h);
+	context->clear_layout(bg);
+	context->set_clip(bg, false);
 
 	n       = {};
 	content = {};
