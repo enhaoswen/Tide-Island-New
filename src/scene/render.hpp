@@ -57,7 +57,8 @@ struct Drawer {
 			}
 			case Kind::Text: {
 				TextData&   d{c.texts_[n.data_]};
-				const Frame f{c.prepare_text_draw(d, abs)};
+				// Text keeps its size when an ancestor scales; only its position follows.
+				const Frame f{c.prepare_text_draw(d, without_scale(abs, p.scale_))};
 				r.draw_text(f, d.texture_, d.font_, d.color_, alpha);
 				break;
 			}

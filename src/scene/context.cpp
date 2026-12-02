@@ -650,7 +650,7 @@ void Context::update(float dt) {
 float Context::text_zoom(uint16_t i) const {
 	const TextData& d{texts_[nodes_[i].data_]};
 	const Placed    p{placed(i)};
-	const float     z{d.natural_w_ > 0.f ? p.frame_.width_ / d.natural_w_ : p.scale_};
+	const float     z{d.natural_w_ > 0.f ? without_scale(p.frame_, p.scale_).width_ / d.natural_w_ : 1.f};
 	return z > 0.f ? z : 1.f;
 }
 

@@ -258,9 +258,10 @@ void build() {
 	context->set_clip(bg, true);
 
 	// A zero-width anchor at the island's center. It has no layout, so page positions stick.
-	n.content_ = context->create_group(bg, Frame{0.f, 0.f, 0.f, k_height});
-	n.clock_   = context->create_group(n.content_, Frame{-k_clock_w * .5f, 0.f, k_clock_w, k_height});
-	n.lyrics_  = context->create_group(n.content_, Frame{0.f, 0.f, 0.f, k_height});
+	n.content_ = context->create_group(bg, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = k_height});
+	n.clock_   = context->create_group(n.content_,
+		Frame{.x_ = -k_clock_w * .5f, .y_ = 0.f, .width_ = k_clock_w, .height_ = k_height});
+	n.lyrics_ = context->create_group(n.content_, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = k_height});
 
 	ClockView::start(*context, n.clock_, fonts.clock_);
 	LyricsView::start(*context, n.lyrics_, fonts.text_);

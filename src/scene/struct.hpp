@@ -339,6 +339,21 @@ struct Placed {
 	float scale_{1.f};
 };
 
+/// @brief Cancels an inherited scale on a placed frame, keeping its center.
+/// @param f Frame in surface coordinates.
+/// @param s Accumulated scale of the node.
+inline Frame without_scale(Frame f, float s) {
+	if(s == 1.f || s <= 0.f)
+		return f;
+	const float w{f.width_ / s};
+	const float h{f.height_ / s};
+	f.x_ += (f.width_ - w) * .5f;
+	f.y_ += (f.height_ - h) * .5f;
+	f.width_  = w;
+	f.height_ = h;
+	return f;
+}
+
 /// @brief Draw data of a rectangle node.
 struct RectData {
 	Color color_{};
