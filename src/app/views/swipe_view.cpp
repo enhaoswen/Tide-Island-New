@@ -25,6 +25,7 @@ namespace {
 constexpr float k_height{Widgets::k_page_height};
 constexpr float k_radius{19.f};
 constexpr float k_clock_w{140.f};
+constexpr float k_custom_w{220.f};
 constexpr float k_hidden_gap{4.f};
 
 constexpr float k_vertical_tolerance{24.f};
@@ -36,12 +37,12 @@ constexpr auto   k_tick{milliseconds{64}};
 
 struct Nodes {
 	Handle content_{};
-	Handle clock_{}, lyrics_{};
+	Handle clock_{}, lyrics_{}, custom_{};
 };
 
 struct Pose {
-	float clock_x_{},     lyrics_x_{};
-	float clock_alpha_{}, lyrics_alpha_{};
+	float clock_x_{},     lyrics_x_{},     custom_x_{};
+	float clock_alpha_{}, lyrics_alpha_{}, custom_alpha_{};
 	float width_{};
 };
 
@@ -53,7 +54,7 @@ void (*on_page)(StateType){};
 Nodes     n{};
 Handle    bg{};
 StateType page{StateType::Clock};
-float     progress{}; // 0 clock, 1 lyrics
+float     progress{}; // -1 custom, 0 clock, 1 lyrics
 
 bool  is_running{};
 bool  is_dragging{};
@@ -68,6 +69,11 @@ bool is_open() {
 	return is_dragging || page != StateType::Clock;
 }
 
+// The bars only move while the lyrics page can be seen.
+bool is_lyrics_shown() {
+	return is_dragging || page == StateType::Lyrics;
+}
+
 bool is_playing() {
 	const auto* s{Media::get_state()};
 	return s && s->has_player_ && s->playback_ == LyricsMpris::Playback::Playing;
@@ -79,6 +85,8 @@ float progress_of(StateType t, source_location l = source_location::current()) {
 		return 0.f;
 	if(t == StateType::Lyrics)
 		return 1.f;
+	if(t == StateType::Custom)
+		return -1.f;
 
 	Log::fatal("{}:{}: Wrong type: {}", l.file_name(), l.line(), std::to_underlying(t));
 }
@@ -89,26 +97,32 @@ StateType page_of(float p, source_location l = source_location::current()) {
 		return StateType::Clock;
 	if(p == 1.f)
 		return StateType::Lyrics;
+	if(p == -1.f)
+		return StateType::Custom;
 
 	Log::fatal("{}:{}: Wrong value: {}", l.file_name(), l.line(), p);
 }
 
 float width_of(float p) {
-	return k_clock_w + (LyricsView::get_width() - k_clock_w) * p;
+	const float other{p >= 0.f ? LyricsView::get_width() : k_custom_w};
+	return k_clock_w + (other - k_clock_w) * abs(p);
 }
 
-// The pages sit edge to edge on a strip. The distance is constant over the drag, so the pages move exactly with the pointer.
-float distance_of() {
-	return (k_clock_w + LyricsView::get_width()) * .5f + k_hidden_gap;
+// The pages sit edge to edge on a strip: lyrics, clock, custom. `side` picks the neighbour (>= 0 lyrics, < 0 custom).
+// The distance is constant over a drag towards one side, so the pages move exactly with the pointer.
+float distance_of(float side) {
+	return (k_clock_w + (side >= 0.f ? LyricsView::get_width() : k_custom_w)) * .5f + k_hidden_gap;
 }
 
 Pose pose_of(float p) {
-	const float distance{distance_of()};
+	const float clock_center{p * distance_of(p)};
 	return {
-		.clock_x_      = p * distance - k_clock_w * .5f,
-		.lyrics_x_     = (p - 1.f) * distance,
-		.clock_alpha_  = 1.f - p,
-		.lyrics_alpha_ = p,
+		.clock_x_      = clock_center - k_clock_w * .5f,
+		.lyrics_x_     = clock_center - distance_of(1.f),
+		.custom_x_     = clock_center + distance_of(-1.f),
+		.clock_alpha_  = 1.f - abs(p),
+		.lyrics_alpha_ = max(p, 0.f),
+		.custom_alpha_ = max(-p, 0.f),
 		.width_        = width_of(p),
 	};
 }
@@ -117,8 +131,10 @@ void place_pages(float p) {
 	const Pose pose{pose_of(p)};
 	context->set_prop(n.clock_, Prop::X, pose.clock_x_);
 	context->set_prop(n.lyrics_, Prop::X, pose.lyrics_x_);
+	context->set_prop(n.custom_, Prop::X, pose.custom_x_);
 	context->set_opacity(n.clock_, pose.clock_alpha_);
 	context->set_opacity(n.lyrics_, pose.lyrics_alpha_);
+	context->set_opacity(n.custom_, pose.custom_alpha_);
 }
 
 void follow_pointer() {
@@ -133,8 +149,10 @@ void animate_pages(float p) {
 	};
 	to(n.clock_, Prop::X, pose.clock_x_);
 	to(n.lyrics_, Prop::X, pose.lyrics_x_);
+	to(n.custom_, Prop::X, pose.custom_x_);
 	to(n.clock_, Prop::Opacity, pose.clock_alpha_);
 	to(n.lyrics_, Prop::Opacity, pose.lyrics_alpha_);
+	to(n.custom_, Prop::Opacity, pose.custom_alpha_);
 }
 
 void update_bars() {
@@ -145,7 +163,7 @@ void schedule_tick();
 
 void on_tick() {
 	ticker = {};
-	if(!is_running || !is_open() || !is_playing())
+	if(!is_running || !is_lyrics_shown() || !is_playing())
 		return;
 	phase += 0.18f;
 	if(phase > 2.f * numbers::pi_v<float>)
@@ -156,7 +174,7 @@ void on_tick() {
 }
 
 void schedule_tick() {
-	if(!is_running || !is_open() || !is_playing() || Timer::is_pending(ticker))
+	if(!is_running || !is_lyrics_shown() || !is_playing() || Timer::is_pending(ticker))
 		return;
 	ticker = Api::push_event(duration_cast<microseconds>(k_tick), on_tick, 0);
 }
@@ -184,7 +202,8 @@ void on_media(Media::Update u) {
 
 void begin_drag(const Object::Event& e) {
 	// A settle may still be running: continue from where the pages are, not where they head.
-	progress       = 1.f - context->get_prop(n.clock_, Prop::Opacity).value_or(1.f);
+	progress       = context->get_prop(n.lyrics_, Prop::Opacity).value_or(0.f) -
+		context->get_prop(n.custom_, Prop::Opacity).value_or(0.f);
 	start_progress = progress;
 	last_x         = e.x_ - e.dx_ - static_cast<float>(Wayland::get_surface_size()[0]) * .5f;
 	press_y        = e.y_ - e.dy_;
@@ -192,7 +211,7 @@ void begin_drag(const Object::Event& e) {
 
 	// Blocks the OSD and hover resizes until the swipe settles.
 	Island::set_priority(Island::k_priority_expended);
-	for(const Handle h : {n.clock_, n.lyrics_}) {
+	for(const Handle h : {n.clock_, n.lyrics_, n.custom_}) {
 		context->cancel_animation(h, Prop::X);
 		context->cancel_animation(h, Prop::Opacity);
 	}
@@ -205,7 +224,7 @@ void begin_drag(const Object::Event& e) {
 	LyricsView::refresh_artwork();
 	refresh(false);
 
-	const float widest{max(LyricsView::get_width(), k_clock_w)};
+	const float widest{max({LyricsView::get_width(), k_clock_w, k_custom_w})};
 	const float scale{context->get_scale(bg)};
 	Wayland::request_resize(static_cast<uint16_t>(ceil(widest * scale)), static_cast<uint16_t>(ceil(k_height * scale)));
 }
@@ -215,14 +234,27 @@ void update_drag(const Object::Event& e) {
 	const float dx{x - exchange(last_x, x)};
 	if(abs(e.y_ - press_y) >= k_vertical_tolerance)
 		return;
-	progress = clamp(progress + dx / distance_of(), 0.f, 1.f);
+	// Work in pixels along the strip, so the side can change at the clock page.
+	const float from{progress * distance_of(progress)};
+	const float to{from + dx};
+	progress = clamp(to / distance_of(to), -1.f, 1.f);
 	follow_pointer();
 }
 
 float resolve(float from, float to) {
-	if(from >= .5f)
+	if(from >= .5f) {
+		if(to <= -k_enter_threshold)
+			return -1.f;
 		return to <= k_leave_threshold ? 0.f : 1.f;
-	return to >= k_enter_threshold ? 1.f : 0.f;
+	}
+	if(from <= -.5f) {
+		if(to >= k_enter_threshold)
+			return 1.f;
+		return to >= -k_leave_threshold ? 0.f : -1.f;
+	}
+	if(to >= k_enter_threshold)
+		return 1.f;
+	return to <= -k_enter_threshold ? -1.f : 0.f;
 }
 
 void end_drag() {
@@ -262,6 +294,7 @@ void build() {
 	n.clock_   = context->create_group(n.content_,
 		Frame{.x_ = -k_clock_w * .5f, .y_ = 0.f, .width_ = k_clock_w, .height_ = k_height});
 	n.lyrics_ = context->create_group(n.content_, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = k_height});
+	n.custom_ = context->create_group(n.content_, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = k_height});
 
 	ClockView::start(*context, n.clock_, fonts.clock_);
 	LyricsView::start(*context, n.lyrics_, fonts.text_);
@@ -321,7 +354,14 @@ void stop() {
 }
 
 uint32_t get_width(StateType state) {
-	return static_cast<uint32_t>(ceil(state == StateType::Lyrics ? LyricsView::get_width() : k_clock_w));
+	switch(state) {
+		case StateType::Lyrics:
+			return static_cast<uint32_t>(ceil(LyricsView::get_width()));
+		case StateType::Custom:
+			return static_cast<uint32_t>(ceil(k_custom_w));
+		default:
+			return static_cast<uint32_t>(ceil(k_clock_w));
+	}
 }
 
 }

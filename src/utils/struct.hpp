@@ -47,5 +47,6 @@ enum class StateType : uint8_t {
 	Lyrics,
 	MusicPlayer,
 	ControlCenter,
+	Custom,
 	Osd,
 };

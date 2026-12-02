@@ -78,6 +78,7 @@ set(SRC
         src/app/views/music_player.cpp
         src/app/views/sysinfo.cpp
         src/music/media.cpp
+        src/app/views/custom_view.cpp
 )
 
 add_library(tide_app STATIC ${SRC})

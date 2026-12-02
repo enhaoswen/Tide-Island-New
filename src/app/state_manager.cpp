@@ -46,6 +46,7 @@ StateSize size_of(StateType t) {
 	switch(t) {
 		case StateType::Clock:
 		case StateType::Lyrics:
+		case StateType::Custom:
 			return {.width_ = SwipeView::get_width(t), .height_ = 38, .radius_ = 19};
 		case StateType::MusicPlayer:
 			return {.width_ = 410, .height_ = 165, .radius_ = 32};
@@ -72,6 +73,7 @@ bool is_expended(StateType type) {
 	switch(type) {
 		case StateType::Clock:
 		case StateType::Lyrics:
+		case StateType::Custom:
 		case StateType::Osd:
 			return false;
 
@@ -261,7 +263,7 @@ void switch_state(const StateType state) {
 	if(ctx.get_scale(bg) != 1.f || ctx.is_animating(bg, Prop::Scale))
 		scale_bg(1.f);
 
-	if(state == StateType::Clock || state == StateType::Lyrics) {
+	if(state == StateType::Clock || state == StateType::Lyrics || state == StateType::Custom) {
 		SwipeView::start(bg, state);
 		resize(SwipeView::get_width(state), 38, false, 19);
 	} else if(state == StateType::MusicPlayer) {
@@ -285,6 +287,7 @@ void stop() {
 	switch(Island::get_state()) {
 		case StateType::Clock:
 		case StateType::Lyrics:
+		case StateType::Custom:
 			SwipeView::stop();
 			break;
 		case StateType::MusicPlayer:
