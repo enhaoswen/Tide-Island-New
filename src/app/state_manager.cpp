@@ -272,7 +272,6 @@ void switch_state(const StateType state) {
 				.title_  = resources.title_,
 				.artist_ = resources.artist_,
 				.time_   = resources.time_,
-				.icon_   = resources.icon_,
 			});
 	} else if(state == StateType::Osd) {
 		resize(SysInfoView::get_width(), 38, false, 19);

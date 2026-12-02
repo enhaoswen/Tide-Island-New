@@ -32,10 +32,9 @@ int main([[maybe_unused]] int argc, char** argv) {
 
 	const StateManager::Resources resources{
 		.main_font_ = Api::load_font("Sans Serif", 18, Text::Weight::Bold),
-		.title_     = Api::load_font("Sans Serif", 16, Text::Weight::DemiBold),
+		.title_     = Api::load_font("Sans Serif", 16, Text::Weight::Bold),
 		.artist_    = Api::load_font("Sans Serif", 14, Text::Weight::Medium),
 		.time_      = Api::load_font("Sans Serif", 12, Text::Weight::Medium),
-		.icon_      = Api::load_font("Sans Serif", 22, Text::Weight::Regular),
 	};
 
 	StateManager::init(resources);

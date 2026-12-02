@@ -106,7 +106,7 @@ Or for every run in your shell session:
 export TIDE_GFX_BACKEND=vulkan   # or: gles, auto
 ```
 
-> On Intel or hybrid graphics? We'd love to hear which backend works best for you.
+> On hybrid graphics? We'd love to hear which backend works best for you.
 > A short note in an issue is enough.
 
 ### Live RAM monitor

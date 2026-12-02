@@ -11,7 +11,6 @@ struct Resources {
 	FontHandle title_{};
 	FontHandle artist_{};
 	FontHandle time_{};
-	FontHandle icon_{};
 };
 
 /// @brief Initializes the scene, background and views.

@@ -8,6 +8,7 @@
 #include "utils/log.hpp"
 #include FT_FREETYPE_H
 #include FT_OUTLINE_H
+#include FT_SIZES_H
 
 #include <algorithm>
 #include <cmath>
@@ -44,11 +45,13 @@ struct GlyphBitmap {
 };
 
 struct FaceState {
-	string     path_{};
-	int        face_index_{};
-	FT_Face    face_{};
-	hb_font_t* hb_font_{};
-	unsigned   raster_size_{};
+	string                path_{};
+	int                   face_index_{};
+	FT_Face               face_{};
+	hb_font_t*            hb_font_{};
+	unsigned              raster_size_{};
+	shared_ptr<FT_FaceRec_> owner_{}; // shared by every font that uses the same file
+	FT_Size               size_{};    // this font's own size on the shared face
 };
 
 struct LoadedFont {
@@ -62,12 +65,17 @@ struct LoadedFont {
 	unordered_set<uint32_t>              unsupported_codepoints_{};
 
 	~LoadedFont() {
-		for(const auto& state : faces_) {
-			if(state.hb_font_)
-				hb_font_destroy(state.hb_font_);
-			if(state.face_)
-				FT_Done_Face(state.face_);
-		}
+		for(auto& state : faces_)
+			release_face(state);
+	}
+
+	static void release_face(FaceState& state) {
+		if(state.hb_font_)
+			hb_font_destroy(state.hb_font_);
+		if(state.size_)
+			FT_Done_Size(state.size_);
+		state.owner_.reset();
+		state = FaceState{std::move(state.path_), state.face_index_};
 	}
 };
 
@@ -269,39 +277,63 @@ optional<FaceState> font_source(FcPattern* pattern) {
 	return FaceState{reinterpret_cast<const char*>(path), index};
 }
 
+// One FT_Face per file; a font only adds an FT_Size, so the same file is never opened twice.
+unordered_map<string, weak_ptr<FT_FaceRec_>> shared_faces{};
+
+shared_ptr<FT_FaceRec_> open_face(const string& path, int index) {
+	const string key{path + '#' + to_string(index)};
+	if(const auto it{shared_faces.find(key)}; it != shared_faces.end())
+		if(auto face{it->second.lock()})
+			return face;
+
+	FT_Face raw{};
+	if(FT_New_Face(ft_library, path.c_str(), index, &raw))
+		return {};
+	shared_ptr<FT_FaceRec_> face{raw, [](FT_Face f) { FT_Done_Face(f); }};
+	shared_faces[key] = face;
+	return face;
+}
+
 FaceState* get_face(LoadedFont& font, unsigned index) {
 	auto& state{font.faces_[index]};
-	if(state.face_ && state.hb_font_) {
-		if(state.raster_size_ != font.raster_size_) {
-			if(FT_Set_Char_Size(state.face_, 0, static_cast<FT_F26Dot6>(font.raster_size_), 72, 72)) {
-				Log::logger(Log::LogLevel::Error, R"_(Failed to set font size, path="{}")_", state.path_);
-				return nullptr;
-			}
-			hb_ft_font_changed(state.hb_font_);
-			state.raster_size_ = font.raster_size_;
+	if(!state.face_) {
+		state.owner_ = open_face(state.path_, state.face_index_);
+		if(!state.owner_) {
+			Log::logger(Log::LogLevel::Error, R"_(Failed to load font file, path="{}")_", state.path_);
+			return nullptr;
 		}
-		return &state;
+		state.face_ = state.owner_.get();
+		if(FT_New_Size(state.face_, &state.size_)) {
+			Log::logger(Log::LogLevel::Error, R"_(Failed to create font size, path="{}")_", state.path_);
+			LoadedFont::release_face(state);
+			return nullptr;
+		}
 	}
 
-	if(FT_New_Face(ft_library, state.path_.c_str(), state.face_index_, &state.face_)) {
-		Log::logger(Log::LogLevel::Error, R"_(Failed to load font file, path="{}")_", state.path_);
-		return nullptr;
-	}
-	if(FT_Set_Char_Size(state.face_, 0, static_cast<FT_F26Dot6>(font.raster_size_), 72, 72)) {
-		Log::logger(Log::LogLevel::Error, R"_(Failed to set font size, path="{}")_", state.path_);
-		FT_Done_Face(state.face_);
-		state.face_ = nullptr;
-		return nullptr;
-	}
+	// The face may be shared: select this font's size before any shaping or rasterizing.
+	if(state.face_->size != state.size_)
+		FT_Activate_Size(state.size_);
 
-	state.hb_font_ = hb_ft_font_create_referenced(state.face_);
-	if(!state.hb_font_) {
-		Log::logger(Log::LogLevel::Error, "Failed to initialize HarfBuzz font");
-		FT_Done_Face(state.face_);
-		state.face_ = nullptr;
-		return nullptr;
+	const bool is_new{!state.hb_font_};
+	if(state.raster_size_ != font.raster_size_) {
+		if(FT_Set_Char_Size(state.face_, 0, static_cast<FT_F26Dot6>(font.raster_size_), 72, 72)) {
+			Log::logger(Log::LogLevel::Error, R"_(Failed to set font size, path="{}")_", state.path_);
+			if(is_new)
+				LoadedFont::release_face(state);
+			return nullptr;
+		}
+		state.raster_size_ = font.raster_size_;
+		if(!is_new)
+			hb_ft_font_changed(state.hb_font_);
 	}
-	state.raster_size_ = font.raster_size_;
+	if(is_new) {
+		state.hb_font_ = hb_ft_font_create_referenced(state.face_);
+		if(!state.hb_font_) {
+			Log::logger(Log::LogLevel::Error, "Failed to initialize HarfBuzz font");
+			LoadedFont::release_face(state);
+			return nullptr;
+		}
+	}
 	return &state;
 }
 

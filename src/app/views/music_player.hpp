@@ -11,7 +11,6 @@ struct Fonts {
 	FontHandle title_{};
 	FontHandle artist_{};
 	FontHandle time_{};
-	FontHandle icon_{};
 };
 
 /// @brief Builds and starts the music player view on the given background.
