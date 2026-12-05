@@ -33,7 +33,7 @@ constexpr float k_enter_threshold{0.56f};
 constexpr float k_leave_threshold{0.44f};
 
 constexpr Timing k_settle{.duration_ = 220.f, .ease_ = Ease::OutCubic};
-constexpr auto   k_tick{milliseconds{64}};
+constexpr auto   k_tick{milliseconds{33}};
 
 struct Nodes {
 	Handle content_{};

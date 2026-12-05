@@ -62,7 +62,7 @@ constexpr float           k_slot_step{0.225f};
 constexpr array<float, 3> k_slot_center{0.5f - k_slot_step, 0.5f, 0.5f + k_slot_step};
 constexpr float           k_favorite_slot{1.f - 20.f * k_icon_scale * 0.5f / k_content_w};
 
-constexpr auto k_tick{milliseconds{64}};
+constexpr auto k_tick{milliseconds{33}};
 
 constexpr Timing k_reveal_fade{260.f, Ease::OutCubic};
 constexpr float  k_reveal_delay{70.f};

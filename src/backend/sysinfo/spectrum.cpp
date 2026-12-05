@@ -26,11 +26,21 @@ constexpr float  k_rate{48000.f};
 
 // Band edges in Hz, log spaced; band i covers [edge i, edge i + 1).
 constexpr array<float, k_bands + 1> k_edges{40.f, 140.f, 400.f, 1200.f, 3500.f, 10000.f};
-// Highs carry less energy in music; lift them so every bar moves.
-constexpr array<float, k_bands>     k_tilt_db{0.f, 2.f, 5.f, 8.f, 12.f};
-constexpr float                     k_floor_db{-62.f};
-constexpr float                     k_ceil_db{-14.f};
-constexpr float                     k_release{0.88f};    // per analysis frame
+// Below this a band counts as silent: its bar rests and its average stays put.
+constexpr float                     k_floor_db{-80.f};
+// Each band is shown against its own recent average, so loudness, volume and the weak highs of
+// music do not pin bars to either end: the average sits at k_rest and k_range_db spans the bar.
+constexpr float                     k_start_db{-30.f};
+constexpr float                     k_rest{0.4f};
+constexpr float                     k_range_db{16.f};
+constexpr float                     k_follow{0.004f};   // per analysis frame; about 2.5 s at 94 frames/s
+// The first half second of sound follows fast, so a new stream settles before anyone notices.
+constexpr float                     k_warmup_follow{0.15f};
+constexpr unsigned                  k_warmup_frames{47};
+// Per analysis frame, the share of the gap to the new value a bar closes: it rises briskly and
+// settles slowly, about 30 ms and 130 ms at 94 frames/s.
+constexpr float                     k_attack{0.3f};
+constexpr float                     k_decay{0.08f};
 constexpr float                     k_stale_decay{0.8f}; // per get_levels call without new audio
 constexpr auto                      k_stale_after{chrono::milliseconds{120}};
 
@@ -42,6 +52,8 @@ struct State {
 	array<float, k_fft_size>          window_{};
 	array<complex<float>, k_fft_size> bins_{};
 	array<float, k_bands>             levels_{};
+	array<float, k_bands>             average_db_{};
+	array<unsigned, k_bands>          heard_frames_{};
 	chrono::steady_clock::time_point  last_frame_{};
 };
 
@@ -80,18 +92,26 @@ void analyze(State& s) {
 
 	const float bin_hz{k_rate / static_cast<float>(k_fft_size)};
 	// The Hann window halves the amplitude and a real signal splits it between +f and -f.
-	const float norm{4.f / static_cast<float>(k_fft_size)};
+	const float scale{4.f / static_cast<float>(k_fft_size)};
 	for(size_t b{}; b < k_bands; ++b) {
 		const size_t lo{max<size_t>(1, static_cast<size_t>(k_edges[b] / bin_hz))};
 		const size_t hi{max(lo + 1, static_cast<size_t>(k_edges[b + 1] / bin_hz))};
-		float        peak{};
-		for(size_t i{lo}; i < hi && i < k_fft_size / 2; ++i)
-			peak = max(peak, abs(bins[i]) * norm);
-		const float db{20.f * log10(peak + 1e-9f) + k_tilt_db[b]};
-		const float v{clamp((db - k_floor_db) / (k_ceil_db - k_floor_db), 0.f, 1.f)};
-		// Rise at once, fall slowly.
+		// The band's mean power, not its loudest bin: one bin flickers frame to frame.
+		float        power{};
+		size_t       count{};
+		for(size_t i{lo}; i < hi && i < k_fft_size / 2; ++i, ++count)
+			power += norm(bins[i]);
+		const float db{10.f * log10(power / static_cast<float>(max<size_t>(count, 1)) * scale * scale + 1e-18f)};
+		float&      average{s.average_db_[b]};
+		float       v{};
+		if(db > k_floor_db) {
+			const bool is_warming_up{s.heard_frames_[b] < k_warmup_frames};
+			s.heard_frames_[b] += is_warming_up ? 1 : 0;
+			average += (db - average) * (is_warming_up ? k_warmup_follow : k_follow);
+			v = clamp(k_rest + (db - average) / k_range_db, 0.f, 1.f);
+		}
 		float& level{s.levels_[b]};
-		level = v > level ? v : max(v, level * k_release);
+		level += (v - level) * (v > level ? k_attack : k_decay);
 	}
 	s.last_frame_ = chrono::steady_clock::now();
 }
@@ -144,6 +164,7 @@ void start() {
 		return;
 
 	auto s{make_unique<State>()};
+	s->average_db_.fill(k_start_db);
 	for(size_t i{}; i < k_fft_size; ++i)
 		s->window_[i] = 0.5f - 0.5f * cos(
 			2.f * numbers::pi_v<float> * static_cast<float>(i) / static_cast<float>(k_fft_size)
