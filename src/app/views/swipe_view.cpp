@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <numbers>
+#include <optional>
 #include <utility>
 
 #include "app/API.hpp"
@@ -51,36 +51,39 @@ SwipeView::Fonts fonts{};
 
 void (*on_page)(StateType){};
 
-Nodes     n{};
-Handle    bg{};
-StateType page{StateType::Clock};
-float     progress{}; // -1 custom, 0 clock, 1 lyrics
+struct Drag {
+	float start_progress_{};
+	float last_x_{};
+	float press_y_{};
+};
 
-bool  is_running{};
-bool  is_dragging{};
-float start_progress{};
-float last_x{}; // relative to the surface center, which stays put when the surface resizes
-float press_y{};
+struct Session {
+	Handle    bg_{};
+	Nodes     n_{};
+	StateType page_{StateType::Clock};
+	float     progress_{}; // -1 custom, 0 clock, 1 lyrics
 
-float              phase{};
-Timer::EventHandle ticker{};
+	optional<Drag> drag_{};
 
-bool is_open() {
-	return is_dragging || page != StateType::Clock;
-}
+	Timer::EventHandle ticker_{};
+	Timer::EventHandle cull_timer_{};
+
+	bool is_holding_spectrum_{};
+};
+
+optional<Session> s{};
 
 // The bars only move while the lyrics page can be seen.
 bool is_lyrics_shown() {
-	return is_dragging || page == StateType::Lyrics;
+	return s->drag_ || s->page_ == StateType::Lyrics;
 }
 
 bool is_playing() {
-	const auto* s{Media::get_state()};
-	return s && s->has_player_ && s->playback_ == LyricsMpris::Playback::Playing;
+	const auto* state{Media::get_state()};
+	return state && state->has_player_ && state->playback_ == LyricsMpris::Playback::Playing;
 }
 
 float progress_of(StateType t, source_location l = source_location::current()) {
-
 	if(t == StateType::Clock)
 		return 0.f;
 	if(t == StateType::Lyrics)
@@ -92,7 +95,6 @@ float progress_of(StateType t, source_location l = source_location::current()) {
 }
 
 StateType page_of(float p, source_location l = source_location::current()) {
-
 	if(p == 0.f)
 		return StateType::Clock;
 	if(p == 1.f)
@@ -108,8 +110,6 @@ float width_of(float p) {
 	return k_clock_w + (other - k_clock_w) * abs(p);
 }
 
-// The pages sit edge to edge on a strip: lyrics, clock, custom. `side` picks the neighbour (>= 0 lyrics, < 0 custom).
-// The distance is constant over a drag towards one side, so the pages move exactly with the pointer.
 float distance_of(float side) {
 	return (k_clock_w + (side >= 0.f ? LyricsView::get_width() : k_custom_w)) * .5f + k_hidden_gap;
 }
@@ -128,7 +128,8 @@ Pose pose_of(float p) {
 }
 
 void place_pages(float p) {
-	const Pose pose{pose_of(p)};
+	const Pose   pose{pose_of(p)};
+	const Nodes& n{s->n_};
 	context->set_prop(n.clock_, Prop::X, pose.clock_x_);
 	context->set_prop(n.lyrics_, Prop::X, pose.lyrics_x_);
 	context->set_prop(n.custom_, Prop::X, pose.custom_x_);
@@ -138,13 +139,14 @@ void place_pages(float p) {
 }
 
 void follow_pointer() {
-	place_pages(progress);
-	context->set_size(bg, pose_of(progress).width_, k_height);
+	place_pages(s->progress_);
+	context->set_size(s->bg_, pose_of(s->progress_).width_, k_height);
 }
 
 void animate_pages(float p) {
-	const Pose pose{pose_of(p)};
-	const auto to = [&](Handle h, Prop prop, float v) {
+	const Pose   pose{pose_of(p)};
+	const Nodes& n{s->n_};
+	const auto   to = [&](Handle h, Prop prop, float v) {
 		context->animate(Object::TAnimDesc{.h_ = h, .to_ = v, .t_ = k_settle, .delay_ = 0.f, .p_ = prop});
 	};
 	to(n.clock_, Prop::X, pose.clock_x_);
@@ -156,43 +158,81 @@ void animate_pages(float p) {
 }
 
 void update_bars() {
-	LyricsView::update_bars(phase, is_playing());
+	if(LyricsView::is_alive())
+		LyricsView::update_bars(is_playing());
+}
+
+// Only the pages that can be seen are alive, like the other views: a hidden page is stopped, not just made transparent.
+void show_clock() {
+	if(!ClockView::is_alive())
+		ClockView::start(*context, s->n_.clock_, fonts.clock_);
+}
+
+void show_lyrics() {
+	if(LyricsView::is_alive())
+		return;
+	LyricsView::start(*context, s->n_.lyrics_, fonts.text_);
+	LyricsView::refresh_artwork();
+	LyricsView::refresh(false, false);
+	update_bars();
+}
+
+// Stops every page that is not the resting one, once a swipe has settled.
+void drop_hidden() {
+	if(s->drag_)
+		return;
+	if(s->page_ != StateType::Clock)
+		ClockView::stop();
+	if(s->page_ != StateType::Lyrics)
+		LyricsView::stop();
+}
+
+void on_cull() {
+	if(!s)
+		return;
+	s->cull_timer_ = {};
+	drop_hidden();
 }
 
 void schedule_tick();
 
 void on_tick() {
-	ticker = {};
-	if(!is_running || !is_lyrics_shown() || !is_playing())
+	if(!s)
 		return;
-	phase += 0.18f;
-	if(phase > 2.f * numbers::pi_v<float>)
-		phase -= 2.f * numbers::pi_v<float>;
+	s->ticker_ = {};
+	if(!is_lyrics_shown() || !is_playing()) {
+		Widgets::hold_spectrum(s->is_holding_spectrum_, false);
+		return;
+	}
 	update_bars();
 	Island::request_redraw(true);
 	schedule_tick();
 }
 
 void schedule_tick() {
-	if(!is_running || !is_lyrics_shown() || !is_playing() || Timer::is_pending(ticker))
+	const bool should_tick{is_lyrics_shown() && is_playing()};
+	Widgets::hold_spectrum(s->is_holding_spectrum_, should_tick);
+	if(!should_tick || Timer::is_pending(s->ticker_))
 		return;
-	ticker = Api::push_event(duration_cast<microseconds>(k_tick), on_tick, 0);
+	s->ticker_ = Api::push_event(duration_cast<microseconds>(k_tick), on_tick, 0);
 }
 
 void refresh(bool should_animate) {
+	if(!LyricsView::is_alive())
+		return;
 	const float old_width{LyricsView::get_width()};
-	LyricsView::refresh(should_animate && !is_dragging && progress > 0.92f, should_animate);
+	LyricsView::refresh(should_animate && !s->drag_ && s->progress_ > 0.92f, should_animate);
 	update_bars();
 	schedule_tick();
 
-	if(is_dragging)
+	if(s->drag_)
 		follow_pointer();
-	else if(page == StateType::Lyrics && old_width != LyricsView::get_width())
-		on_page(page);
+	else if(s->page_ == StateType::Lyrics && old_width != LyricsView::get_width())
+		on_page(s->page_);
 }
 
 void on_media(Media::Update u) {
-	if(!is_running || !is_open())
+	if(!s || !LyricsView::is_alive())
 		return;
 	if(Media::has_flag(u, Media::Update::Artwork))
 		LyricsView::refresh_artwork();
@@ -201,13 +241,21 @@ void on_media(Media::Update u) {
 }
 
 void begin_drag(const Object::Event& e) {
+	const Nodes& n{s->n_};
 	// A settle may still be running: continue from where the pages are, not where they head.
-	progress       = context->get_prop(n.lyrics_, Prop::Opacity).value_or(0.f) -
+	s->progress_ = context->get_prop(n.lyrics_, Prop::Opacity).value_or(0.f) -
 		context->get_prop(n.custom_, Prop::Opacity).value_or(0.f);
-	start_progress = progress;
-	last_x         = e.x_ - e.dx_ - static_cast<float>(Wayland::get_surface_size()[0]) * .5f;
-	press_y        = e.y_ - e.dy_;
-	is_dragging    = true;
+	s->drag_ = Drag{
+		.start_progress_ = s->progress_,
+		.last_x_         = e.x_ - e.dx_ - static_cast<float>(Wayland::get_surface_size()[0]) * .5f,
+		.press_y_        = e.y_ - e.dy_,
+	};
+
+	// Both neighbours may come into view, and a settle may be about to stop the hidden ones.
+	Api::cancel_event(s->cull_timer_);
+	s->cull_timer_ = {};
+	show_clock();
+	show_lyrics();
 
 	// Blocks the OSD and hover resizes until the swipe settles.
 	Island::set_priority(Island::k_priority_expended);
@@ -215,6 +263,7 @@ void begin_drag(const Object::Event& e) {
 		context->cancel_animation(h, Prop::X);
 		context->cancel_animation(h, Prop::Opacity);
 	}
+	const Handle bg{s->bg_};
 	context->cancel_animation(bg, Prop::W);
 	context->cancel_animation(bg, Prop::H);
 	context->set_size(bg, context->get_frame(bg).width_, k_height);
@@ -230,14 +279,15 @@ void begin_drag(const Object::Event& e) {
 }
 
 void update_drag(const Object::Event& e) {
+	Drag&       d{*s->drag_};
 	const float x{e.x_ - static_cast<float>(Wayland::get_surface_size()[0]) * .5f};
-	const float dx{x - exchange(last_x, x)};
-	if(abs(e.y_ - press_y) >= k_vertical_tolerance)
+	const float dx{x - exchange(d.last_x_, x)};
+	if(abs(e.y_ - d.press_y_) >= k_vertical_tolerance)
 		return;
 	// Work in pixels along the strip, so the side can change at the clock page.
-	const float from{progress * distance_of(progress)};
+	const float from{s->progress_ * distance_of(s->progress_)};
 	const float to{from + dx};
-	progress = clamp(to / distance_of(to), -1.f, 1.f);
+	s->progress_ = clamp(to / distance_of(to), -1.f, 1.f);
 	follow_pointer();
 }
 
@@ -258,22 +308,28 @@ float resolve(float from, float to) {
 }
 
 void end_drag() {
-	is_dragging = false;
-	progress    = resolve(start_progress, progress);
-	page        = page_of(progress);
-	animate_pages(progress);
-	on_page(page);
+	const float start_progress{s->drag_->start_progress_};
+	s->drag_.reset();
+	s->progress_ = resolve(start_progress, s->progress_);
+	s->page_     = page_of(s->progress_);
+	animate_pages(s->progress_);
+	on_page(s->page_);
 	schedule_tick();
+
+	// Stop the pages that slid out once the settle animation is over.
+	Api::cancel_event(s->cull_timer_);
+	s->cull_timer_ = Api::push_event(
+		duration_cast<microseconds>(milliseconds{static_cast<long>(k_settle.duration_) + 40}), on_cull, 0);
 }
 
 void on_drag(const Object::Event& e) {
-	if(e.button_ != Object::Button::Left)
+	if(!s || e.button_ != Object::Button::Left)
 		return;
 
 	if(e.type_ == Object::EventType::DragStart) {
 		begin_drag(e);
 		update_drag(e);
-	} else if(!is_dragging) {
+	} else if(!s->drag_) {
 		return;
 	} else if(e.type_ == Object::EventType::Drag) {
 		update_drag(e);
@@ -283,6 +339,8 @@ void on_drag(const Object::Event& e) {
 }
 
 void build() {
+	const Handle       bg{s->bg_};
+	Nodes&             n{s->n_};
 	Object::LayoutData centered{};
 	centered.align_   = Object::Alignment::Center;
 	centered.justify_ = Object::Justify::Center;
@@ -295,9 +353,6 @@ void build() {
 		Frame{.x_ = -k_clock_w * .5f, .y_ = 0.f, .width_ = k_clock_w, .height_ = k_height});
 	n.lyrics_ = context->create_group(n.content_, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = k_height});
 	n.custom_ = context->create_group(n.content_, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = k_height});
-
-	ClockView::start(*context, n.clock_, fonts.clock_);
-	LyricsView::start(*context, n.lyrics_, fonts.text_);
 }
 
 }
@@ -310,47 +365,45 @@ void init(Object::Context& ctx, const Fonts& arg_fonts, void (*arg_on_page)(Stat
 	on_page = arg_on_page;
 }
 
-void start(Handle arg_bg, StateType arg_page) {
+void start(Handle bg, StateType page) {
 	stop();
-	if(!arg_bg)
+	if(!bg)
 		return;
 
-	bg       = arg_bg;
-	page     = arg_page;
-	progress = progress_of(page);
+	s.emplace(Session{.bg_ = bg, .page_ = page, .progress_ = progress_of(page)});
 	build();
-	is_running = true;
 
-	LyricsView::refresh_artwork();
-	LyricsView::refresh(false, false);
-	update_bars();
-	place_pages(progress);
+	if(page == StateType::Clock)
+		show_clock();
+	else if(page == StateType::Lyrics)
+		show_lyrics();
+	place_pages(s->progress_);
 	schedule_tick();
 
 	context->on(bg, Object::EventType::DragStart | Object::EventType::Drag | Object::EventType::DragEnd, on_drag);
 	Media::set_listener(on_media);
-	if(is_open())
+	if(page == StateType::Lyrics)
 		Media::resync_position();
 }
 
 void stop() {
-	if(!is_running)
+	if(!s)
 		return;
-	is_running  = false;
-	is_dragging = false;
 	Media::set_listener(nullptr);
-	Api::cancel_event(ticker);
-	ticker = {};
+	Api::cancel_event(s->ticker_);
+	Api::cancel_event(s->cull_timer_);
+	Widgets::hold_spectrum(s->is_holding_spectrum_, false);
 	ClockView::stop();
+	LyricsView::stop();
 
+	const Handle bg{s->bg_};
 	context->off(bg, Object::EventType::DragStart | Object::EventType::Drag | Object::EventType::DragEnd);
 	context->set_draggable(bg, false);
-	context->destroy(n.content_);
+	context->destroy(s->n_.content_);
 	context->clear_layout(bg);
 	context->set_clip(bg, false);
 
-	n  = {};
-	bg = {};
+	s.reset();
 }
 
 uint32_t get_width(StateType state) {

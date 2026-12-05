@@ -2,6 +2,7 @@ add_library(tide_sysinfo STATIC
         backlight.cpp
         pipewire.cpp
         power.cpp
+        spectrum.cpp
         sysinfo.cpp
 )
 

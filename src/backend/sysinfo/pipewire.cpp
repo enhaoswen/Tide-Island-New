@@ -301,6 +301,10 @@ bool dispatch() {
 	return has_pending_change;
 }
 
+pw_loop* get_loop() {
+	return loop;
+}
+
 optional<Volume> get_volume() {
 	return current;
 }

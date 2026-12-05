@@ -143,6 +143,20 @@ void start(Object::Context& ctx, Handle page, FontHandle arg_font) {
 		      .height_ = Widgets::k_bar_max_height,});
 }
 
+void stop() {
+	if(!context)
+		return;
+	for(const Handle h : {n.cover_, n.viewport_, n.cava_})
+		if(h)
+			context->destroy(h);
+	n = {};
+	shown.clear();
+}
+
+bool is_alive() {
+	return static_cast<bool>(n.cover_);
+}
+
 void refresh(bool should_slide, bool should_animate) {
 	update_line(should_slide);
 	arrange(should_animate);
@@ -152,8 +166,8 @@ void refresh_artwork() {
 	Widgets::refresh_art(*context, n.art_);
 }
 
-void update_bars(float phase, bool is_active) {
-	Widgets::set_bars(*context, n.bars_, phase, is_active);
+void update_bars(bool is_active) {
+	Widgets::set_bars(*context, n.bars_, is_active);
 }
 
 float get_width() {

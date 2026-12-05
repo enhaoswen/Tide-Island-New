@@ -99,6 +99,10 @@ void stop() {
 	}
 }
 
+bool is_alive() {
+	return is_running;
+}
+
 void shutdown() {
 	stop();
 }

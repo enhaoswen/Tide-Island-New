@@ -42,8 +42,11 @@ Object::Handle make_bars(Object::Context& ctx,
 	float                                 bar_width,
 	const Frame&                          frame);
 
-/// @brief Sets the bar heights for an animation phase; inactive bars rest at the minimum.
-void set_bars(Object::Context& ctx, std::span<const Object::Handle> bars, float phase, bool is_active);
+/// @brief Sets bar i to spectrum band i; inactive bars rest at the minimum.
+void set_bars(Object::Context& ctx, std::span<const Object::Handle> bars, bool is_active);
+
+/// @brief Starts or stops this caller's use of the audio spectrum; capture runs while anyone holds it.
+void hold_spectrum(bool& is_holding, bool should_hold);
 
 /// @brief Sets a property, either with a spring or immediately.
 void move_to(Object::Context& ctx, Object::Handle h, Prop p, float value, bool should_animate);

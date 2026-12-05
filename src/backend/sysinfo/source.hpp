@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <optional>
 
+#include <pipewire/pipewire.h>
+
 #include "backend/sysinfo/sysinfo.hpp"
 
 namespace SysInfo::Detail {
@@ -32,6 +34,9 @@ void shutdown();
 
 /// @brief Processes pending PipeWire events; returns true if volume changed.
 bool dispatch();
+
+/// @brief Returns the loop that PipeWire objects must live on, or nullptr if unavailable.
+pw_loop* get_loop();
 
 /// @brief Returns current volume, or nullopt if unavailable.
 std::optional<Volume> get_volume();

@@ -3,6 +3,7 @@
 #include <cmath>
 #include <format>
 
+#include "backend/sysinfo/spectrum.hpp"
 #include "graphics/text.hpp"
 #include "music/media.hpp"
 
@@ -35,7 +36,7 @@ Handle make_text(Object::Context& ctx, Handle parent, FontHandle font, const Col
 
 Handle make_art(Object::Context& ctx, Handle parent, const Frame& frame, const Color& placeholder) {
 	const Handle box{
-		ctx.create_rect(parent, Object::RectDesc{.frame_ = frame, .color_ = placeholder, .radius_ = k_art_radius})};
+		ctx.create_rect(parent, Object::RectDesc{.frame_ = frame, .color_ = placeholder, .radius_ = k_art_radius}),};
 	const Handle art{ctx.create_image(box,
 			Object::ImageDesc{
 				.frame_   = {.x_ = 0.f, .y_ = 0.f, .width_ = frame.width_, .height_ = frame.height_},
@@ -62,21 +63,33 @@ Handle make_bars(Object::Context& ctx, Handle parent, span<Handle> bars, float b
 	for(Handle& bar : bars)
 		bar = ctx.create_rect(group,
 			Object::RectDesc{
-				.frame_  = {0.f, 0.f, bar_width, k_bar_min_height},
+				.frame_  = {.x_ = 0.f, .y_ = 0.f, .width_ = bar_width, .height_ = k_bar_min_height},
 				.color_  = Color::k_white,
 				.radius_ = bar_width * .5f,
 			});
 	return group;
 }
 
-void set_bars(Object::Context& ctx, span<const Handle> bars, float phase, bool is_active) {
+void set_bars(Object::Context& ctx, span<const Handle> bars, bool is_active) {
+	const auto levels{SysInfo::Spectrum::get_levels()};
 	for(size_t i{}; i < bars.size(); ++i) {
-		const float p{phase + static_cast<float>(i) * 0.78f};
-		const float level{
-			is_active ? 0.22f + (sin(p) + 1.f) * 0.21f + (sin(p * 2.f + static_cast<float>(i)) + 1.f) * 0.12f : 0.f};
+		const float level{is_active && i < levels.size() ? levels[i] : 0.f};
 		ctx.set_size(bars[i],
 			ctx.get_frame(bars[i]).width_,
 			k_bar_min_height + (k_bar_max_height - k_bar_min_height) * level);
+	}
+}
+
+void hold_spectrum(bool& is_holding, bool should_hold) {
+	static size_t holders{};
+	if(is_holding == should_hold)
+		return;
+	is_holding = should_hold;
+	if(should_hold) {
+		if(holders++ == 0)
+			SysInfo::Spectrum::start();
+	} else if(--holders == 0) {
+		SysInfo::Spectrum::stop();
 	}
 }
 

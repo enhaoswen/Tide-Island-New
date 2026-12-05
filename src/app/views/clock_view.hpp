@@ -16,6 +16,9 @@ void start(Object::Context& ctx,
 /// @brief Stops the clock and destroys its text node.
 void stop();
 
+/// @brief Returns true between start and stop.
+[[nodiscard]] bool is_alive();
+
 /// @brief Stops the clock and releases its listeners.
 void shutdown();
 

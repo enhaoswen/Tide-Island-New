@@ -12,6 +12,8 @@
 
 #include "app/API.hpp"
 #include "app/island.hpp"
+#include "app/views/widgets.hpp"
+#include "backend/sysinfo/spectrum.hpp"
 #include "backend/timer.hpp"
 #include "graphics/renderer.hpp"
 #include "graphics/text.hpp"
@@ -88,7 +90,7 @@ Handle             bg{};
 Handle             content{};
 bool               is_running{};
 bool               is_playing{};
-float              phase{};
+bool               is_holding_spectrum{};
 Timer::EventHandle ticker{};
 
 string     shown_title{}, shown_artist{}, shown_time_l{}, shown_time_r{};
@@ -134,22 +136,18 @@ void set_text_cached(Handle h, string& cache, const string& s) {
 	return h > 0 ? format("{}:{:02}:{:02}", h, m, s) : format("{}:{:02}", m, s);
 }
 
-[[nodiscard]] float playing_level(int i) {
-	const float p{phase + static_cast<float>(i) * 0.78f};
-	const float primary{(sin(p) + 1.f) * 0.5f};
-	const float secondary{(sin(p * 2.f + static_cast<float>(i) * 0.95f) + 1.f) * 0.5f};
-	return 0.22f + primary * 0.42f + secondary * 0.24f;
-}
-
 [[nodiscard]] float paused_level(int i) {
 	constexpr array<float, k_bar_count> k_levels{0.34f, 0.58f, 0.82f, 0.58f, 0.34f};
 	return k_levels[static_cast<size_t>(i)];
 }
 
+static_assert(k_bar_count <= SysInfo::Spectrum::k_bands, "one spectrum band per bar");
+
 void set_bars(bool should_use_playing) {
+	const auto levels{SysInfo::Spectrum::get_levels()};
 	for(int i{0}; i < k_bar_count; ++i) {
 		const Handle bar{n.bars_[static_cast<size_t>(i)]};
-		const float  level{should_use_playing ? playing_level(i) : paused_level(i)};
+		const float  level{should_use_playing ? levels[static_cast<size_t>(i)] : paused_level(i)};
 		context->set_size(bar, k_bar_w, k_bar_min_h + (k_bar_max_h - k_bar_min_h) * level);
 		context->rect(bar).set_color(should_use_playing ? k_bar_playing : k_bar_paused);
 	}
@@ -205,12 +203,11 @@ void schedule_tick();
 
 void on_tick() {
 	ticker = {};
-	if(!is_running || !is_playing)
+	if(!is_running || !is_playing) {
+		Widgets::hold_spectrum(is_holding_spectrum, false);
 		return;
+	}
 
-	phase += 0.18f;
-	if(phase > 2.f * numbers::pi_v<float>)
-		phase -= 2.f * numbers::pi_v<float>;
 	set_bars(true);
 	update_progress();
 
@@ -219,7 +216,9 @@ void on_tick() {
 }
 
 void schedule_tick() {
-	if(!is_running || !is_playing || Timer::is_pending(ticker))
+	const bool should_tick{is_running && is_playing};
+	Widgets::hold_spectrum(is_holding_spectrum, should_tick);
+	if(!should_tick || Timer::is_pending(ticker))
 		return;
 	ticker = Api::push_event(duration_cast<microseconds>(k_tick), on_tick, 0);
 }
@@ -926,7 +925,6 @@ void start(Object::Context& arg_ctx, Handle arg_bg, const Fonts& fonts) {
 
 	is_running = true;
 	is_playing = false;
-	phase      = 0.f;
 	shown_title.clear();
 	shown_artist.clear();
 	shown_time_l.clear();
@@ -958,6 +956,7 @@ void stop() {
 	clear_prediction();
 	Api::cancel_event(ticker);
 	ticker = {};
+	Widgets::hold_spectrum(is_holding_spectrum, false);
 
 	vector<Handle> kids{};
 	for(const Handle h : context->children(bg))
