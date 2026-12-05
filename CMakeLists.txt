@@ -7,6 +7,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+option(TIDE_BUILD_SETTINGS "Build the Qt Quick settings app" ON)
 option(TIDE_SANITIZE "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 if(TIDE_SANITIZE)
     add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined)
@@ -62,6 +63,10 @@ add_subdirectory(src/gpu)
 add_subdirectory(src/graphics)
 add_subdirectory(src/scene)
 add_subdirectory(src/backend/sysinfo)
+
+if(TIDE_BUILD_SETTINGS)
+    add_subdirectory(settings)
+endif()
 
 set(SRC
         src/app/API.cpp
