@@ -45,13 +45,14 @@ struct GlyphBitmap {
 };
 
 struct FaceState {
-	string                path_{};
-	int                   face_index_{};
-	FT_Face               face_{};
-	hb_font_t*            hb_font_{};
-	unsigned              raster_size_{};
-	shared_ptr<FT_FaceRec_> owner_{}; // shared by every font that uses the same file
-	FT_Size               size_{};    // this font's own size on the shared face
+	string                  path_{};
+	int                     face_index_{};
+	FT_Face                 face_{};
+	hb_font_t*              hb_font_{};
+	unsigned                raster_size_{};
+	shared_ptr<FT_FaceRec_> owner_{};           // shared by every font that uses the same file
+	FT_Size                 size_{};            // this font's own size on the shared face
+	float                   bitmap_scale_{1.f}; // requested size / selected strike size; 1 for scalable faces
 };
 
 struct LoadedFont {
@@ -294,6 +295,34 @@ shared_ptr<FT_FaceRec_> open_face(const string& path, int index) {
 	return face;
 }
 
+// Bitmap-only faces (color emoji) reject arbitrary sizes. Select the closest strike, preferring a
+// larger one, and record how much its glyphs and metrics must be scaled.
+bool set_face_size(FaceState& state, unsigned raster_size) {
+	FT_Face face{state.face_};
+	if(FT_IS_SCALABLE(face) || !FT_HAS_FIXED_SIZES(face)) {
+		state.bitmap_scale_ = 1.f;
+		return !FT_Set_Char_Size(face, 0, static_cast<FT_F26Dot6>(raster_size), 72, 72);
+	}
+
+	const auto ppem = [face](int i) { return face->available_sizes[i].y_ppem; };
+	const auto target{static_cast<FT_Pos>(raster_size)};
+	int        best{};
+	for(int i{1}; i < face->num_fixed_sizes; ++i) {
+		const bool fits{ppem(i) >= target};
+		const bool best_fits{ppem(best) >= target};
+		if(fits != best_fits) {
+			if(fits)
+				best = i;
+		} else if(fits ? ppem(i) < ppem(best) : ppem(i) > ppem(best)) {
+			best = i;
+		}
+	}
+	if(ppem(best) <= 0 || FT_Select_Size(face, best))
+		return false;
+	state.bitmap_scale_ = static_cast<float>(raster_size) / static_cast<float>(ppem(best));
+	return true;
+}
+
 FaceState* get_face(LoadedFont& font, unsigned index) {
 	auto& state{font.faces_[index]};
 	if(!state.face_) {
@@ -316,7 +345,7 @@ FaceState* get_face(LoadedFont& font, unsigned index) {
 
 	const bool is_new{!state.hb_font_};
 	if(state.raster_size_ != font.raster_size_) {
-		if(FT_Set_Char_Size(state.face_, 0, static_cast<FT_F26Dot6>(font.raster_size_), 72, 72)) {
+		if(!set_face_size(state, font.raster_size_)) {
 			Log::logger(Log::LogLevel::Error, R"_(Failed to set font size, path="{}")_", state.path_);
 			if(is_new)
 				LoadedFont::release_face(state);
@@ -490,8 +519,70 @@ uint64_t glyph_key(unsigned face_index, unsigned glyph_id, unsigned phase_x, uns
 		(static_cast<uint64_t>(phase_y) << 32) | glyph_id;
 }
 
+struct Tap {
+	unsigned source_{};
+	float    weight_{};
+};
+
+// Target pixel i spans source coordinates [start + i / scale, start + (i + 1) / scale). Each tap
+// weighs one overlapped source pixel by the fraction of the target pixel it covers.
+vector<vector<Tap>> box_taps(unsigned target_count, unsigned source_count, double start, double scale) {
+	vector<vector<Tap>> taps(target_count);
+	for(unsigned i{}; i < target_count; ++i) {
+		const double begin{start + i / scale};
+		const double end{begin + 1. / scale};
+		const auto   first{static_cast<unsigned>(max(0., floor(begin)))};
+		const auto   last{static_cast<unsigned>(clamp(ceil(end), 0., static_cast<double>(source_count)))};
+		for(unsigned s{first}; s < last; ++s) {
+			const double overlap{min(end, s + 1.) - max(begin, static_cast<double>(s))};
+			if(overlap > 0.)
+				taps[i].push_back({s, static_cast<float>(overlap * scale)});
+		}
+	}
+	return taps;
+}
+
+// Fixed strikes are far larger than UI text; box-filter them to the requested size, placed at
+// the same quarter-pixel phase outlines are rendered at.
+GlyphBitmap scale_strike(const GlyphBitmap& source, float scale, unsigned phase_x, unsigned phase_y) {
+	const double left{source.left_ * double{scale} + phase_x * .25};
+	const double top{source.top_ * double{scale} - phase_y * .25};
+	GlyphBitmap  result{};
+	result.left_   = static_cast<int>(floor(left));
+	result.top_    = static_cast<int>(ceil(top));
+	result.width_  = static_cast<unsigned>(ceil(left + source.width_ * double{scale}) - result.left_);
+	result.height_ = static_cast<unsigned>(result.top_ - floor(top - source.height_ * double{scale}));
+
+	const auto columns{box_taps(result.width_, source.width_, (result.left_ - left) / scale, scale)};
+	const auto rows{box_taps(result.height_, source.height_, (top - result.top_) / scale, scale)};
+
+	vector<float> horizontal(static_cast<size_t>(source.height_) * result.width_);
+	for(unsigned y{}; y < source.height_; ++y) {
+		const auto* row{source.pixels_.data() + static_cast<size_t>(y) * source.width_};
+		for(unsigned x{}; x < result.width_; ++x) {
+			float sum{};
+			for(const auto& tap : columns[x])
+				sum += row[tap.source_] * tap.weight_;
+			horizontal[static_cast<size_t>(y) * result.width_ + x] = sum;
+		}
+	}
+
+	result.pixels_.resize(static_cast<size_t>(result.width_) * result.height_);
+	for(unsigned y{}; y < result.height_; ++y) {
+		for(unsigned x{}; x < result.width_; ++x) {
+			float sum{};
+			for(const auto& tap : rows[y])
+				sum += horizontal[static_cast<size_t>(tap.source_) * result.width_ + x] * tap.weight_;
+			result.pixels_[static_cast<size_t>(y) * result.width_ + x] =
+				static_cast<uint8_t>(clamp(lround(sum), 0l, 255l));
+		}
+	}
+	return result;
+}
+
 GlyphBitmap rasterize(LoadedFont& font, unsigned face_index, unsigned glyph_id, unsigned phase_x, unsigned phase_y) {
-	FT_Face face{font.faces_[face_index].face_};
+	const FaceState& state{font.faces_[face_index]};
+	FT_Face          face{state.face_};
 	// Not full hinting: it reshapes glyphs per phase and size, so moving text would shimmer.
 	if(FT_Load_Glyph(face, glyph_id, FT_LOAD_COLOR | FT_LOAD_TARGET_LIGHT)) {
 		Log::logger(Log::LogLevel::Error, "Failed to load glyph {}", glyph_id);
@@ -551,6 +642,8 @@ GlyphBitmap rasterize(LoadedFont& font, unsigned face_index, unsigned glyph_id, 
 			result.pixels_[static_cast<size_t>(y) * result.width_ + x] = alpha;
 		}
 	}
+	if(state.bitmap_scale_ != 1.f)
+		return scale_strike(result, state.bitmap_scale_, phase_x, phase_y);
 	return result;
 }
 
@@ -695,6 +788,12 @@ Text::Bitmap draw(string_view text, FontHandle handle, float scale, float sub_x,
 		hb_buffer_guess_segment_properties(buffer);
 		hb_shape(font->faces_[run.face_index_].hb_font_, buffer, nullptr, 0);
 
+		// HarfBuzz measures a strike face at the strike's size, not the requested one.
+		const double bitmap_scale{font->faces_[run.face_index_].bitmap_scale_};
+		const auto   scaled = [bitmap_scale](hb_position_t v) {
+			return bitmap_scale == 1. ? int64_t{v} : static_cast<int64_t>(llround(v * bitmap_scale));
+		};
+
 		unsigned         count{};
 		const auto*      infos{hb_buffer_get_glyph_infos(buffer, &count)};
 		const auto*      positions{hb_buffer_get_glyph_positions(buffer, &count)};
@@ -716,10 +815,10 @@ Text::Bitmap draw(string_view text, FontHandle handle, float scale, float sub_x,
 			placements.push_back({run.face_index_,
 				infos[i].codepoint,
 				is_cacheable,
-				pen_x + positions[i].x_offset,
-				pen_y + positions[i].y_offset});
-			pen_x += positions[i].x_advance;
-			pen_y += positions[i].y_advance;
+				pen_x + scaled(positions[i].x_offset),
+				pen_y + scaled(positions[i].y_offset)});
+			pen_x += scaled(positions[i].x_advance);
+			pen_y += scaled(positions[i].y_advance);
 		}
 		hb_buffer_destroy(buffer);
 	}
