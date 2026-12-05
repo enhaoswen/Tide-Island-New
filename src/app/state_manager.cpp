@@ -97,16 +97,25 @@ void resize(const uint32_t width, const uint32_t height, bool is_expended, float
 
 	Island::set_priority(is_expended ? Island::k_priority_expended : Island::k_priority_transition);
 
+	const auto [sw, sh] = Wayland::get_surface_size();
+
 	AnimCallback on_done{};
-	if(!is_expended) {
-		on_done = [width, height] {
+
+	if(!is_expended || width < sw || height < sh) {
+		on_done = [width, height, is_expended] {
 			if(!ctx.is_animating(bg, Prop::W) && !ctx.is_animating(bg, Prop::H)) {
-				Island::set_priority(Island::k_priority_normal);
-				// Hover events were dropped during the transition; catch up with the pointer.
-				if(ctx.get_hovered() == bg)
-					hover(true);
-				else
+				if(!is_expended) {
+					Island::set_priority(Island::k_priority_normal);
+
+					// Hover events were dropped during the transition; catch up with the pointer.
+					if(ctx.get_hovered() == bg)
+						hover(true);
+					else
+						Wayland::request_resize(width, height);
+				} else {
 					Wayland::request_resize(width, height);
+				}
+
 				Island::request_redraw(true);
 			}
 		};
@@ -141,10 +150,8 @@ void resize(const uint32_t width, const uint32_t height, bool is_expended, float
 		});
 	}
 
-	if(is_expended)
-		Wayland::request_resize(width, height);
-	else if(const auto [sw, sh] = Wayland::get_surface_size(); width > sw || height > sh)
-		Wayland::request_resize(max(width, sw), max(height, sh)); // growing: room now, exact size once settled
+	if(width > sw || height > sh)
+	Wayland::request_resize(max(width, sw), max(height, sh));
 }
 
 void scale_bg(const float to, AnimCallback on_done = {}) {
