@@ -7,6 +7,7 @@
 #include "app/views/music_player.hpp"
 #include "app/views/swipe_view.hpp"
 #include "app/views/sysinfo.hpp"
+#include "backend/config.hpp"
 #include "backend/wayland.hpp"
 #include "scene/animation.hpp"
 
@@ -58,7 +59,6 @@ StateSize size_of(StateType t) {
 	return {.width_ = 140, .height_ = 38, .radius_ = 19};
 }
 
-Island::IslandState     island_state{};
 StateManager::Resources resources{};
 Object::Context         ctx{};
 Object::Handle          root{};
@@ -203,10 +203,10 @@ void on_swipe_page(const StateType page) {
 
 namespace StateManager {
 void init(const Resources& arg_resources) {
-	island_state = Island::get_island();
-	resources    = arg_resources;
+	resources = arg_resources;
 
-	root = ctx.create_root(island_state.island_width_, island_state.island_height_);
+	const Config::TideConfig& config{Config::get_config()};
+	root = ctx.create_root(config.island_width, config.island_height);
 
 	bg = ctx.create_rect(root,
 		Object::RectDesc{
@@ -214,12 +214,12 @@ void init(const Resources& arg_resources) {
 			Frame{
 				.x_      = 0.f,
 				.y_      = 0.f,
-				.width_  = static_cast<float>(island_state.island_width_),
-				.height_ = static_cast<float>(island_state.island_height_),
+				.width_  = static_cast<float>(config.island_width),
+				.height_ = static_cast<float>(config.island_height),
 			},
 
-			.color_  = island_state.color_,
-			.radius_ = island_state.radius_,
+			.color_  = config.color,
+			.radius_ = config.radius,
 		});
 
 	ctx.set_layout(root,

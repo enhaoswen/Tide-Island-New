@@ -3,11 +3,9 @@
 #include <algorithm>
 #include <chrono>
 #include <cstring>
-#include <iostream>
 #include <limits>
 #include <optional>
 #include <span>
-#include <string>
 #include <vector>
 
 #include <poll.h>
@@ -16,10 +14,16 @@
 #include "backend/sysinfo/sysinfo.hpp"
 #include "backend/timer.hpp"
 #include "backend/wayland.hpp"
-#include "command/command.hpp"
 #include "music/media.hpp"
 #include "music/spotify_bridge.hpp"
 #include "utils/log.hpp"
+
+#if defined(_DEBUG) || !defined(NDEBUG)
+#include <iostream>
+#include <string>
+
+#include "command/command.hpp"
+#endif
 
 using namespace std;
 using namespace std::chrono;
@@ -27,8 +31,14 @@ using namespace std::chrono;
 namespace {
 
 int            wayland_fd{-1};
-bool           is_stdin_open{true};
 vector<pollfd> fds;
+
+#if defined(_DEBUG) || !defined(NDEBUG)
+bool is_stdin_open{true};
+#else
+// Release builds take no commands; stdin keeps its slot so the fd indices stay fixed.
+constexpr bool is_stdin_open{false};
+#endif
 
 }
 
@@ -108,6 +118,7 @@ bool wait(bool is_animating, nanoseconds frame_delay) {
 		return true;
 	}
 
+#if defined(_DEBUG) || !defined(NDEBUG)
 	if(fds[2].revents & (POLLIN | POLLHUP | POLLERR)) {
 		string cmd{};
 		if(getline(cin, cmd))
@@ -115,6 +126,7 @@ bool wait(bool is_animating, nanoseconds frame_delay) {
 		else
 			is_stdin_open = false;
 	}
+#endif
 
 	const bool should_redraw{Wayland::get_wayland_redraw()};
 	// A timeout only means "next animation frame" or a media deadline; the

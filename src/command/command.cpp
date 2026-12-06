@@ -1,3 +1,5 @@
+#if defined(_DEBUG) || !defined(NDEBUG)
+
 #include "command/command.hpp"
 
 #include <optional>
@@ -111,3 +113,5 @@ Commands:
 }
 
 }
+
+#endif

@@ -1,9 +1,12 @@
 #include "custom_view.hpp"
 
-#include "scene/context.hpp"
+// Components include:
+// CPU, GPU, RAM usage
+//
 
 namespace CustomView {
 
-void start(Object::Context& ctx);
+// void start(Object::Context& ctx) {
+// }
 
 }

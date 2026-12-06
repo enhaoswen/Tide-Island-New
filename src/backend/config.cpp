@@ -21,7 +21,7 @@ using namespace std;
 
 namespace {
 
-using Entries = vector<pair<string, glz::raw_json>>;
+using Entries = vector<pair<string, glz::raw_json> >;
 
 constexpr string_view k_default_config{R"({
    "island_width": 140,
@@ -73,10 +73,11 @@ void init() {
 		Log::fatal("Failed to parse the default config: {}", glz::format_error(error));
 
 	const auto is_blank{[] {
-		ifstream     file{get_path()};
-		const string text{istreambuf_iterator<char>{file}, istreambuf_iterator<char>{}};
-		return text.find_first_not_of(" \t\r\n") == string::npos;
-	}};
+			ifstream     file{get_path()};
+			const string text{istreambuf_iterator<char>{file}, istreambuf_iterator<char>{}};
+			return text.find_first_not_of(" \t\r\n") == string::npos;
+		},
+	};
 
 	if(has_config() && !is_blank()) {
 		// Only write back when a key has to be added, so the file is not reformatted on every start.
@@ -87,9 +88,12 @@ void init() {
 			glz::write_json(config, json) || glz::read_json(own, json))
 			return;
 
-		const bool missing_key{ranges::any_of(own, [&](const auto& entry) {
-			return ranges::find(file_entries, entry.first, &pair<string, glz::raw_json>::first) == file_entries.end();
-		})};
+		const bool missing_key{ranges::any_of(own,
+				[&](const auto& entry) {
+					return ranges::find(file_entries, entry.first, &pair<string, glz::raw_json>::first) == file_entries.
+						end();
+				}),
+		};
 		if(missing_key)
 			write(config);
 		return;

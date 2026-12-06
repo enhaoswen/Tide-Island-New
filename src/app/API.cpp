@@ -1,6 +1,7 @@
 #include "app/API.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <string_view>
 
@@ -11,9 +12,9 @@
 #include "app/views/clock_view.hpp"
 #include "app/views/sysinfo.hpp"
 #include "backend/config.hpp"
-#include "backend/sysinfo/sysinfo.hpp"
 #include "backend/timer.hpp"
 #include "backend/wayland.hpp"
+#include "backend/sysinfo/sysinfo.hpp"
 #include "gpu/driver_memory.hpp"
 #include "gpu/gpu_select.hpp"
 #include "gpu/gpu_surface.hpp"
@@ -69,14 +70,16 @@ void init() {
 	Config::init();
 	Log::logger(Log::LogLevel::Debug, "Config initialized successfully");
 
-	Island::init();
+	const Config::TideConfig& config{Config::get_config()};
+	if(config.island_width == 0 || config.island_height == 0 || !isfinite(config.radius) || config.radius < 0)
+		Log::fatal("Invalid island dimensions or radius");
+
 	island = &Island::get_island();
-	Log::logger(Log::LogLevel::Debug, "Island initialized successfully");
 
 	Settings::init();
 	Log::logger(Log::LogLevel::Debug, "Settings initialized successfully");
 
-	Wayland::init(island->island_width_, island->island_height_, island->zone_, island->anchor_top_);
+	Wayland::init(config.island_width, config.island_height, config.zone, config.anchor_top);
 	Log::logger(Log::LogLevel::Debug, "Wayland initialized successfully");
 
 	Text::init();

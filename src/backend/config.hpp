@@ -19,6 +19,8 @@ struct TideConfig {
 	uint16_t fps{};
 	bool     blur{};
 	bool     twenty_four_h{};
+	bool     include_date{};
+
 };
 
 /// @brief Loads the config file, writing the default config first if it is missing.
