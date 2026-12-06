@@ -6,7 +6,7 @@
 
 namespace CustomView {
 
-void start(Object::Context& ctx) {
+void start(Object::Context&) {
 
 }
 
