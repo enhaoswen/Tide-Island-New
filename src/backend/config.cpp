@@ -6,7 +6,6 @@
 #include <iterator>
 #include <ranges>
 #include <string>
-#include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -22,19 +21,6 @@ using namespace std;
 namespace {
 
 using Entries = vector<pair<string, glz::raw_json> >;
-
-constexpr string_view k_default_config{R"({
-   "island_width": 140,
-   "island_height": 38,
-   "zone": 40,
-   "anchor_top": 2,
-   "radius": 19,
-   "color": "#00000044",
-   "blur": true,
-   "fps": 0,
-   "twenty_four_h": false
-}
-)"};
 
 constexpr glz::opts k_read_opts{.error_on_unknown_keys = false};
 
@@ -68,10 +54,6 @@ bool has_config() {
 }
 
 void init() {
-	// Seed with the defaults so keys missing from the file keep a valid value.
-	if(const auto error{glz::read<k_read_opts>(config, string{k_default_config})})
-		Log::fatal("Failed to parse the default config: {}", glz::format_error(error));
-
 	const auto is_blank{[] {
 			ifstream     file{get_path()};
 			const string text{istreambuf_iterator<char>{file}, istreambuf_iterator<char>{}};
@@ -107,9 +89,8 @@ void init() {
 		return;
 	}
 
-	ofstream file{config_path};
-	if(!(file << k_default_config))
-		report("save", config_path.string(), "write failed", source_location::current());
+	if(const auto error{glz::write_file_json<glz::opts{.prettify = true}>(config, config_path.string(), string{})})
+		report("save", config_path.string(), glz::format_error(error), source_location::current());
 }
 
 const TideConfig& get_config() {

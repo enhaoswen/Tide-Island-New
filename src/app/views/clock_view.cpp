@@ -25,11 +25,12 @@ void update() {
 	const auto now{chrono::system_clock::now()};
 	auto       view{context->text(time_text)};
 
-	const auto local{chrono::current_zone()->to_local(now)};
-	string     s{Settings::get_settings().is_24h_ ? format("{:%H:%M}", local) : format("{:%I:%M %p}", local)};
-	if(s.front() == '0' && !Settings::get_settings().is_24h_)
+	const auto& settings{Settings::get_settings()};
+	const auto  local{chrono::current_zone()->to_local(now)};
+	string      s{settings.is_24h_ ? format("{:%H:%M}", local) : format("{:%I:%M %p}", local)};
+	if(s.front() == '0' && !settings.is_24h_)
 		s.erase(0, 1);
-	if(!Settings::get_settings().is_24h_)
+	if(!settings.is_24h_)
 		ranges::transform(s, s.begin(), [](unsigned char c) { return static_cast<char>(tolower(c)); });
 	if(s != last) {
 		last = s;
