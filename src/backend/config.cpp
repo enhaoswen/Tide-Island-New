@@ -32,7 +32,6 @@ constexpr string_view k_default_config{R"({
    "color": "#00000044",
    "blur": true,
    "fps": 0,
-   "_fps": "0 means follow the system fps",
    "twenty_four_h": false
 }
 )"};

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 
 ApplicationWindow {
     id: root
@@ -10,16 +11,22 @@ ApplicationWindow {
     visible: true
     title: "Settings"
     color: Theme.bgColor
-    font.family: Theme.fontFamily
+    font.family: Theme.sansFamily
     font.pixelSize: Theme.fontSizeNormal
 
     property int pageNum: 1
 
+    Behavior on color {
+        ColorAnimation {
+            duration: Theme.colorDuration
+        }
+    }
+
     Rectangle {
         id: mainSplitLine
         height: parent.height - 60
-        width: 2
-        color: Theme.sdColor
+        width: 1
+        color: Theme.lineColor
         x: 180
         y: 30
 
@@ -33,6 +40,7 @@ ApplicationWindow {
 
         MouseArea {
             anchors.fill: parent
+            anchors.margins: -4
             cursorShape: Qt.SizeHorCursor
         }
     }
@@ -44,21 +52,54 @@ ApplicationWindow {
         anchors.bottom: parent.bottom
         width: mainSplitLine.x
 
+        Text {
+            id: brandText
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 64
+            text: brandMetrics.width > outlineRoot.width - 16 ? "TI" : "Tide Island"
+            color: Theme.inkColor
+            opacity: brandMouse.containsMouse ? 0.6 : 1
+            font.family: Theme.serifFamily
+            font.pixelSize: 22
+
+            TextMetrics {
+                id: brandMetrics
+                font: brandText.font
+                text: "Tide Island"
+            }
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: 180
+                }
+            }
+
+            MouseArea {
+                id: brandMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: Qt.openUrlExternally("https://github.com/enhaoswen/Tide-Island-New")
+            }
+        }
+
         Column {
             anchors.centerIn: parent
             anchors.verticalCenterOffset: -70
             spacing: 30
             Repeater {
                 model: [
-                    {title: "Appearance", captical: "A", num: 1}
+                    {title: "General", captical: "G", num: 1},
+                    {title: "Island", captical: "I", num: 2}
                 ]
 
                 delegate: Text {
                     id: titleText
                     anchors.horizontalCenter: parent.horizontalCenter
-                    color: modelData.num === root.pageNum ? Theme.txtColor : Theme.sdColor
+                    color: modelData.num === root.pageNum ? Theme.inkColor : Theme.mutedColor
+                    opacity: modelData.num === root.pageNum ? 1 : 0.6
                     text: titleMetrics.width > outlineRoot.width ? modelData.captical : modelData.title
-                    font.family: Theme.fontFamily
+                    font.family: Theme.serifFamily
                     font.pixelSize: 25
 
                     TextMetrics {
@@ -73,8 +114,15 @@ ApplicationWindow {
                         }
                     }
 
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: 180
+                        }
+                    }
+
                     MouseArea {
                         anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
 
                         onClicked: {
                             root.pageNum = modelData.num
@@ -83,5 +131,16 @@ ApplicationWindow {
                 }
             }
         }
+    }
+
+    StackLayout {
+        anchors.left: mainSplitLine.right
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        currentIndex: root.pageNum - 1
+
+        GeneralPage {}
+        IslandPage {}
     }
 }
