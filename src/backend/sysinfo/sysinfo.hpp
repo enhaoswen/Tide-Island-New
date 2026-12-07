@@ -12,6 +12,7 @@ enum class Update : uint8_t {
 	Volume     = 1,
 	Brightness = 2,
 	Power      = 4,
+	Usage      = 8,
 };
 
 /// @brief Combines update flags.

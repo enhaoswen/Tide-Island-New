@@ -4,6 +4,7 @@ add_library(tide_sysinfo STATIC
         power.cpp
         spectrum.cpp
         sysinfo.cpp
+        usage.cpp
 )
 
 target_link_libraries(tide_sysinfo

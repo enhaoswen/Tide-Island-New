@@ -4,10 +4,11 @@
 #include <cerrno>
 #include <cstring>
 
-#include <sys/epoll.h>
 #include <unistd.h>
+#include <sys/epoll.h>
 
 #include "backend/sysinfo/source.hpp"
+#include "backend/sysinfo/usage.hpp"
 #include "utils/log.hpp"
 
 using namespace std;
@@ -57,6 +58,7 @@ void init() {
 }
 
 void shutdown() {
+	Usage::stop();
 	Supply::shutdown();
 	Backlight::shutdown();
 	Pipewire::shutdown();
@@ -88,6 +90,10 @@ void process() {
 			case Detail::Tag::Power:
 				if(Supply::dispatch())
 					changed = changed | Update::Power;
+				break;
+			case Detail::Tag::Usage:
+				if(Usage::dispatch())
+					changed = changed | Update::Usage;
 				break;
 		}
 	}
