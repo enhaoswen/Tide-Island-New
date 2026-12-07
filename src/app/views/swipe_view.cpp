@@ -9,6 +9,7 @@
 #include "app/API.hpp"
 #include "app/island.hpp"
 #include "app/views/clock_view.hpp"
+#include "app/views/custom_view.hpp"
 #include "app/views/lyrics_view.hpp"
 #include "app/views/widgets.hpp"
 #include "backend/timer.hpp"
@@ -25,7 +26,7 @@ namespace {
 constexpr float k_height{Widgets::k_page_height};
 constexpr float k_radius{19.f};
 constexpr float k_clock_w{140.f};
-constexpr float k_custom_w{220.f};
+constexpr float k_custom_w{CustomView::k_width};
 constexpr float k_hidden_gap{4.f};
 
 constexpr float k_vertical_tolerance{24.f};
@@ -168,6 +169,11 @@ void show_clock() {
 		ClockView::start(*context, s->n_.clock_, fonts.clock_);
 }
 
+void show_custom() {
+	if(!CustomView::is_alive())
+		CustomView::start(*context, s->n_.custom_, fonts.clock_);
+}
+
 void show_lyrics() {
 	if(LyricsView::is_alive())
 		return;
@@ -185,6 +191,8 @@ void drop_hidden() {
 		ClockView::stop();
 	if(s->page_ != StateType::Lyrics)
 		LyricsView::stop();
+	if(s->page_ != StateType::Custom)
+		CustomView::stop();
 }
 
 void on_cull() {
@@ -256,6 +264,7 @@ void begin_drag(const Object::Event& e) {
 	s->cull_timer_ = {};
 	show_clock();
 	show_lyrics();
+	show_custom();
 
 	// Blocks the OSD and hover resizes until the swipe settles.
 	Island::set_priority(Island::k_priority_expended);
@@ -377,6 +386,8 @@ void start(Handle bg, StateType page) {
 		show_clock();
 	else if(page == StateType::Lyrics)
 		show_lyrics();
+	else if(page == StateType::Custom)
+		show_custom();
 	place_pages(s->progress_);
 	schedule_tick();
 
@@ -395,6 +406,7 @@ void stop() {
 	Widgets::hold_spectrum(s->is_holding_spectrum_, false);
 	ClockView::stop();
 	LyricsView::stop();
+	CustomView::stop();
 
 	const Handle bg{s->bg_};
 	context->off(bg, Object::EventType::DragStart | Object::EventType::Drag | Object::EventType::DragEnd);

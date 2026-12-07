@@ -21,7 +21,7 @@ Flickable {
         id: column
         x: 64
         y: 64
-        width: Math.min(page.width - 128, 640)
+        width: page.width - 128
         spacing: 52
 
         Text {

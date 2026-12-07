@@ -8,6 +8,10 @@
 
 namespace Config {
 
+constexpr uint8_t k_cpu       = 1;
+constexpr uint8_t k_ram       = 1 << 1;
+constexpr uint8_t k_battery   = 1 << 2;
+
 /// @brief Configuration persisted as JSON; member names are the serialized keys, initializers the defaults.
 struct TideConfig {
 	uint16_t island_width{140};
@@ -19,6 +23,7 @@ struct TideConfig {
 	uint16_t fps{0};
 	bool     blur{true};
 	bool     twenty_four_h{false};
+	uint8_t  custom_info{k_cpu | k_ram | k_battery};
 };
 
 /// @brief Loads the config file, writing the default config first if it is missing.
