@@ -21,24 +21,12 @@ QString ConfigStore::get_color() const {
 	return QString::fromStdString(config_.color.to_string());
 }
 
-void ConfigStore::set_island_width(int value) {
-	update(config_.island_width, value);
-}
-
-void ConfigStore::set_island_height(int value) {
-	update(config_.island_height, value);
-}
-
 void ConfigStore::set_zone(int value) {
 	update(config_.zone, value);
 }
 
 void ConfigStore::set_anchor_top(int value) {
 	update(config_.anchor_top, value);
-}
-
-void ConfigStore::set_radius(double value) {
-	update(config_.radius, value);
 }
 
 void ConfigStore::set_color(const QString& value) {
@@ -60,4 +48,20 @@ void ConfigStore::set_blur(bool value) {
 
 void ConfigStore::set_twenty_four_h(bool value) {
 	update(config_.twenty_four_h, value);
+}
+
+void ConfigStore::update_custom_info(uint8_t flag, bool value) {
+	update(config_.custom_info, value ? config_.custom_info | flag : config_.custom_info & ~flag);
+}
+
+void ConfigStore::set_custom_cpu(bool value) {
+	update_custom_info(Config::k_cpu, value);
+}
+
+void ConfigStore::set_custom_ram(bool value) {
+	update_custom_info(Config::k_ram, value);
+}
+
+void ConfigStore::set_custom_battery(bool value) {
+	update_custom_info(Config::k_battery, value);
 }

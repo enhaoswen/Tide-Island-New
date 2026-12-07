@@ -56,7 +56,7 @@ StateSize size_of(StateType t) {
 		case StateType::Osd:
 			return {.width_ = SysInfoView::get_width(), .height_ = 38, .radius_ = 19};
 	}
-	return {.width_ = 140, .height_ = 38, .radius_ = 19};
+	return {.width_ = Island::k_rest_width, .height_ = Island::k_rest_height, .radius_ = Island::k_rest_radius};
 }
 
 StateManager::Resources resources{};
@@ -206,7 +206,7 @@ void init(const Resources& arg_resources) {
 	resources = arg_resources;
 
 	const Config::TideConfig& config{Config::get_config()};
-	root = ctx.create_root(config.island_width, config.island_height);
+	root = ctx.create_root(Island::k_rest_width, Island::k_rest_height);
 
 	bg = ctx.create_rect(root,
 		Object::RectDesc{
@@ -214,12 +214,12 @@ void init(const Resources& arg_resources) {
 			Frame{
 				.x_      = 0.f,
 				.y_      = 0.f,
-				.width_  = static_cast<float>(config.island_width),
-				.height_ = static_cast<float>(config.island_height),
+				.width_  = static_cast<float>(Island::k_rest_width),
+				.height_ = static_cast<float>(Island::k_rest_height),
 			},
 
 			.color_  = config.color,
-			.radius_ = config.radius,
+			.radius_ = Island::k_rest_radius,
 		});
 
 	ctx.set_layout(root,

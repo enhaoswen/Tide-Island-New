@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "app/island.hpp"
+#include "app/settings.hpp"
 #include "app/views/widgets.hpp"
 #include "backend/sysinfo/usage.hpp"
 #include "graphics/image.hpp"
@@ -161,10 +162,14 @@ void start(Object::Context& ctx, Handle page, FontHandle arg_font) {
 	row = ctx.create_group(page, Frame{-k_width * .5f, 0.f, k_width, Widgets::k_page_height});
 	ctx.set_layout(row, Widgets::row(k_item_gap));
 
-	SysInfo::Usage::start();
-	cpu    = make_item("custom-icons/cpu.png");
-	memory = make_item("custom-icons/ram.png");
-	if(const auto p{SysInfo::get_power()}; p && p->battery_)
+	const auto& settings{Settings::get_settings()};
+	if(settings.has_custom_cpu_ || settings.has_custom_ram_)
+		SysInfo::Usage::start();
+	if(settings.has_custom_cpu_)
+		cpu = make_item("custom-icons/cpu.png");
+	if(settings.has_custom_ram_)
+		memory = make_item("custom-icons/ram.png");
+	if(const auto p{SysInfo::get_power()}; settings.has_custom_battery_ && p && p->battery_)
 		battery = make_item("charging-icons/static/battery.png");
 
 	refresh_usage();

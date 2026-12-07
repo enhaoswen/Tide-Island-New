@@ -24,20 +24,6 @@ SettingsPage {
     }
 
     SettingsSection {
-        title: "Clock"
-
-        SettingRow {
-            title: "24-hour time"
-            description: "Show 21:30 instead of 9:30."
-
-            ToggleSwitch {
-                checked: ConfigStore.twenty_four_h
-                onToggled: checked => ConfigStore.twenty_four_h = checked
-            }
-        }
-    }
-
-    SettingsSection {
         title: "Performance"
 
         SettingRow {

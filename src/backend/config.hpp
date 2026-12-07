@@ -14,11 +14,8 @@ constexpr uint8_t k_battery   = 1 << 2;
 
 /// @brief Configuration persisted as JSON; member names are the serialized keys, initializers the defaults.
 struct TideConfig {
-	uint16_t island_width{140};
-	uint16_t island_height{38};
 	int16_t  zone{40};
 	int16_t  anchor_top{2};
-	float    radius{19.f};
 	Color    color{"#00000044"};
 	uint16_t fps{0};
 	bool     blur{true};

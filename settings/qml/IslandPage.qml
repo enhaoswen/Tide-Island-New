@@ -6,48 +6,6 @@ SettingsPage {
     title: "Island"
 
     SettingsSection {
-        title: "Shape"
-
-        SettingRow {
-            title: "Width"
-            description: "The resting width, before anything expands it."
-
-            NumberField {
-                value: ConfigStore.island_width
-                from: 1
-                to: 4000
-                suffix: "px"
-                onCommitted: value => ConfigStore.island_width = value
-            }
-        }
-
-        SettingRow {
-            title: "Height"
-            description: "The resting height."
-
-            NumberField {
-                value: ConfigStore.island_height
-                from: 1
-                to: 2000
-                suffix: "px"
-                onCommitted: value => ConfigStore.island_height = value
-            }
-        }
-
-        SettingRow {
-            title: "Corner radius"
-            description: "Half the height makes a full pill."
-
-            NumberField {
-                value: Math.round(ConfigStore.radius)
-                to: 500
-                suffix: "px"
-                onCommitted: value => ConfigStore.radius = value
-            }
-        }
-    }
-
-    SettingsSection {
         title: "Surface"
 
         SettingRow {
@@ -117,6 +75,54 @@ SettingsPage {
                 to: 1000
                 suffix: "px"
                 onCommitted: value => ConfigStore.zone = value
+            }
+        }
+    }
+
+    SettingsSection {
+        title: "Clock"
+
+        SettingRow {
+            title: "24-hour time"
+            description: "Show 21:30 instead of 9:30."
+
+            ToggleSwitch {
+                checked: ConfigStore.twenty_four_h
+                onToggled: checked => ConfigStore.twenty_four_h = checked
+            }
+        }
+    }
+
+    SettingsSection {
+        title: "Custom page"
+
+        SettingRow {
+            title: "CPU"
+            description: "Processor usage across all cores."
+
+            ToggleSwitch {
+                checked: ConfigStore.custom_cpu
+                onToggled: checked => ConfigStore.custom_cpu = checked
+            }
+        }
+
+        SettingRow {
+            title: "Memory"
+            description: "Memory in use, not counting what can be freed."
+
+            ToggleSwitch {
+                checked: ConfigStore.custom_ram
+                onToggled: checked => ConfigStore.custom_ram = checked
+            }
+        }
+
+        SettingRow {
+            title: "Battery"
+            description: "Charge level. Hidden on machines without a battery."
+
+            ToggleSwitch {
+                checked: ConfigStore.custom_battery
+                onToggled: checked => ConfigStore.custom_battery = checked
             }
         }
     }

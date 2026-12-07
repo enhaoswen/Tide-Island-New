@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 #include "utils/struct.hpp"
 
 namespace Island {
@@ -12,6 +14,13 @@ struct IslandState {
 	bool      is_running_{true};
 	StateType state_{StateType::Clock};
 };
+
+/// @brief Size of the island at rest (the clock page), before anything resizes it.
+inline constexpr uint16_t k_rest_width{140};
+/// @brief Height of the island at rest.
+inline constexpr uint16_t k_rest_height{38};
+/// @brief Corner radius of the island at rest.
+inline constexpr float k_rest_radius{19.f};
 
 inline constexpr float k_priority_normal{0.f};
 inline constexpr float k_priority_hover{1.f};

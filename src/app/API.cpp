@@ -71,15 +71,12 @@ void init() {
 	Log::logger(Log::LogLevel::Debug, "Config initialized successfully");
 
 	const Config::TideConfig& config{Config::get_config()};
-	if(config.island_width == 0 || config.island_height == 0 || !isfinite(config.radius) || config.radius < 0)
-		Log::fatal("Invalid island dimensions or radius");
-
 	island = &Island::get_island();
 
 	Settings::init();
 	Log::logger(Log::LogLevel::Debug, "Settings initialized successfully");
 
-	Wayland::init(config.island_width, config.island_height, config.zone, config.anchor_top);
+	Wayland::init(Island::k_rest_width, Island::k_rest_height, config.zone, config.anchor_top);
 	Log::logger(Log::LogLevel::Debug, "Wayland initialized successfully");
 
 	Text::init();
