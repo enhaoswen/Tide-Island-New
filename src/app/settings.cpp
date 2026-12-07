@@ -1,6 +1,12 @@
 #include "app/settings.hpp"
 
+#include <algorithm>
+#include <utility>
+
 #include "backend/config.hpp"
+#include "utils/log.hpp"
+
+using namespace std;
 
 namespace {
 
@@ -20,9 +26,15 @@ void init() {
 	settings.is_blur_ = config.blur;
 	settings.is_24h_  = config.twenty_four_h;
 
-	settings.has_custom_cpu_     = (config.custom_info & Config::k_cpu) != 0;
-	settings.has_custom_ram_     = (config.custom_info & Config::k_ram) != 0;
-	settings.has_custom_battery_ = (config.custom_info & Config::k_battery) != 0;
+	settings.custom_items_.clear();
+	for(const CustomItem item : config.custom_items) {
+		if(to_underlying(item) >= Config::k_custom_item_count) {
+			Log::logger(Log::LogLevel::Warning, "Settings: unknown custom item {}", to_underlying(item));
+			continue;
+		}
+		if(ranges::find(settings.custom_items_, item) == settings.custom_items_.end())
+			settings.custom_items_.push_back(item);
+	}
 }
 
 }

@@ -108,12 +108,13 @@ void load_icon(const Item& item) {
 
 Item make_item(string_view sprite) {
 	Item item{.sprite_ = sprite};
-	item.group_ = context->create_group(row, Frame{0.f, 0.f, 0.f, 0.f});
+	item.group_ = context->create_group(row, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = 0.f});
 	context->set_size_mode(item.group_, Object::Axis::Horizontal, Object::SizeMode::Fit);
 	context->set_size_mode(item.group_, Object::Axis::Vertical, Object::SizeMode::Fit);
 	context->set_layout(item.group_, Widgets::row(k_icon_gap));
 
-	item.icon_ = context->create_image(item.group_, Object::ImageDesc{.frame_ = {0.f, 0.f, k_icon, k_icon}});
+	item.icon_ = context->create_image(item.group_,
+		Object::ImageDesc{.frame_ = {.x_ = 0.f, .y_ = 0.f, .width_ = k_icon, .height_ = k_icon}});
 	context->set_size_mode(item.icon_, Object::Axis::Horizontal, Object::SizeMode::Fixed);
 	context->set_size_mode(item.icon_, Object::Axis::Vertical, Object::SizeMode::Fixed);
 	item.value_ = Widgets::make_text(*context, item.group_, font, Color::k_white);
@@ -159,18 +160,27 @@ void start(Object::Context& ctx, Handle page, FontHandle arg_font) {
 	context = &ctx;
 	font    = arg_font;
 
-	row = ctx.create_group(page, Frame{-k_width * .5f, 0.f, k_width, Widgets::k_page_height});
+	row = ctx.create_group(page,
+		Frame{.x_ = -k_width * .5f, .y_ = 0.f, .width_ = k_width, .height_ = Widgets::k_page_height});
 	ctx.set_layout(row, Widgets::row(k_item_gap));
 
-	const auto& settings{Settings::get_settings()};
-	if(settings.has_custom_cpu_ || settings.has_custom_ram_)
-		SysInfo::Usage::start();
-	if(settings.has_custom_cpu_)
-		cpu = make_item("custom-icons/cpu.png");
-	if(settings.has_custom_ram_)
-		memory = make_item("custom-icons/ram.png");
-	if(const auto p{SysInfo::get_power()}; settings.has_custom_battery_ && p && p->battery_)
-		battery = make_item("charging-icons/static/battery.png");
+	// Children are laid out in creation order, so the config order is the on-screen order.
+	for(const Settings::CustomItem item : Settings::get_settings().custom_items_) {
+		switch(item) {
+			case Settings::CustomItem::Cpu:
+				SysInfo::Usage::start();
+				cpu = make_item("custom-icons/cpu.png");
+				break;
+			case Settings::CustomItem::Ram:
+				SysInfo::Usage::start();
+				memory = make_item("custom-icons/ram.png");
+				break;
+			case Settings::CustomItem::Battery:
+				if(const auto p{SysInfo::get_power()}; p && p->battery_)
+					battery = make_item("charging-icons/static/battery.png");
+				break;
+		}
+	}
 
 	refresh_usage();
 	refresh_battery();

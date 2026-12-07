@@ -96,34 +96,6 @@ SettingsPage {
     SettingsSection {
         title: "Custom page"
 
-        SettingRow {
-            title: "CPU"
-            description: "Processor usage across all cores."
-
-            ToggleSwitch {
-                checked: ConfigStore.custom_cpu
-                onToggled: checked => ConfigStore.custom_cpu = checked
-            }
-        }
-
-        SettingRow {
-            title: "Memory"
-            description: "Memory in use, not counting what can be freed."
-
-            ToggleSwitch {
-                checked: ConfigStore.custom_ram
-                onToggled: checked => ConfigStore.custom_ram = checked
-            }
-        }
-
-        SettingRow {
-            title: "Battery"
-            description: "Charge level. Hidden on machines without a battery."
-
-            ToggleSwitch {
-                checked: ConfigStore.custom_battery
-                onToggled: checked => ConfigStore.custom_battery = checked
-            }
-        }
+        CustomItemsEditor {}
     }
 }

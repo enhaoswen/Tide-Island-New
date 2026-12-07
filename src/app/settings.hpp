@@ -1,17 +1,21 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
+
+#include "backend/config.hpp"
 
 namespace Settings {
 
+/// @brief A reading the custom page can show.
+using CustomItem = Config::CustomItem;
+
 /// @brief Application-wide settings loaded from the config file.
 struct AppSettings {
-	uint16_t fps_{}; // frame cap; 0 = uncapped
-	bool     is_blur_{false};
-	bool     is_24h_{true};
-	bool     has_custom_cpu_{true};
-	bool     has_custom_ram_{true};
-	bool     has_custom_battery_{true};
+	uint16_t                fps_{}; // frame cap; 0 = uncapped
+	bool                    is_blur_{false};
+	bool                    is_24h_{true};
+	std::vector<CustomItem> custom_items_{}; // left to right, no duplicates
 };
 
 /// @brief Returns the loaded application settings.

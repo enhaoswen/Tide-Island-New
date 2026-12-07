@@ -50,18 +50,17 @@ void ConfigStore::set_twenty_four_h(bool value) {
 	update(config_.twenty_four_h, value);
 }
 
-void ConfigStore::update_custom_info(uint8_t flag, bool value) {
-	update(config_.custom_info, value ? config_.custom_info | flag : config_.custom_info & ~flag);
+QList<int> ConfigStore::get_custom_items() const {
+	QList<int> out{};
+	for(const auto item : config_.custom_items)
+		out.append(static_cast<int>(item));
+	return out;
 }
 
-void ConfigStore::set_custom_cpu(bool value) {
-	update_custom_info(Config::k_cpu, value);
-}
-
-void ConfigStore::set_custom_ram(bool value) {
-	update_custom_info(Config::k_ram, value);
-}
-
-void ConfigStore::set_custom_battery(bool value) {
-	update_custom_info(Config::k_battery, value);
+void ConfigStore::set_custom_items(const QList<int>& value) {
+	std::vector<Config::CustomItem> next{};
+	for(const int item : value)
+		if(item >= 0 && item < Config::k_custom_item_count)
+			next.push_back(static_cast<Config::CustomItem>(item));
+	update(config_.custom_items, std::move(next));
 }

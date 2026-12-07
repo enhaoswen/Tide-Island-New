@@ -3,14 +3,21 @@
 #include <cstdint>
 #include <filesystem>
 #include <source_location>
+#include <vector>
 
 #include "utils/color.hpp"
 
 namespace Config {
 
-constexpr uint8_t k_cpu       = 1;
-constexpr uint8_t k_ram       = 1 << 1;
-constexpr uint8_t k_battery   = 1 << 2;
+/// @brief A reading the custom page can show; stored in the config by its number.
+enum class CustomItem : uint8_t {
+	Cpu,
+	Ram,
+	Battery,
+};
+
+/// @brief Number of CustomItem values; anything at or above it is invalid.
+inline constexpr uint8_t k_custom_item_count{3};
 
 /// @brief Configuration persisted as JSON; member names are the serialized keys, initializers the defaults.
 struct TideConfig {
@@ -20,7 +27,8 @@ struct TideConfig {
 	uint16_t fps{0};
 	bool     blur{true};
 	bool     twenty_four_h{false};
-	uint8_t  custom_info{k_cpu | k_ram | k_battery};
+	// Custom page items, left to right.
+	std::vector<CustomItem> custom_items{CustomItem::Cpu, CustomItem::Ram, CustomItem::Battery};
 };
 
 /// @brief Loads the config file, writing the default config first if it is missing.
