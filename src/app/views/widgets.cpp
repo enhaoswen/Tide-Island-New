@@ -50,11 +50,11 @@ Handle make_art(Object::Context& ctx, Handle parent, const Frame& frame, const C
 }
 
 void refresh_art(Object::Context& ctx, Handle image) {
-	Texture tex{};
-	if(const Image::Pixels* p{Media::get_artwork()})
-		tex.upload(p->width_, p->height_, Texture::Format::RGBA8, p->rgba_);
-	ctx.set_visible(image, tex.is_valid());
-	ctx.image(image).set_texture(std::move(tex));
+	const Image::Pixels* const p{Media::get_artwork()};
+	// Without a cover the node is only hidden, so the next cover can reuse its GPU image.
+	ctx.set_visible(image, p != nullptr);
+	if(p)
+		ctx.image(image).set_pixels(p->width_, p->height_, Texture::Format::RGBA8, p->rgba_);
 }
 
 Handle make_bars(Object::Context& ctx, Handle parent, span<Handle> bars, float bar_width, const Frame& frame) {

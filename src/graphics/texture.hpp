@@ -51,6 +51,11 @@ public:
 	/// @brief Uploads `pixels` as a new immutable texture of `width` x `height`.
 	void upload(int width, int height, Format format, std::span<const uint8_t> pixels);
 
+	// For content that changes: the GPU image is kept while the size and format stay the
+	// same, so the driver does not allocate on every change. Scale and origin are kept.
+	/// @brief Replaces the pixels, reusing the GPU image when size and format match.
+	void update(int width, int height, Format format, std::span<const uint8_t> pixels);
+
 	// Content rasterized for high-DPI is uploaded at scale (physical size), while
 	// the scene graph lays out in logical size. Record the ratio so callers can
 	// recover the logical extent; defaults to 1.0 (logical == physical).

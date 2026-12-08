@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string_view>
 
 #include "graphics/texture.hpp"
@@ -20,6 +21,9 @@ void begin_frame();
 
 /// @brief Ends the render pass, commits, and presents.
 void end_frame();
+
+/// @brief Number of frames submitted so far.
+[[nodiscard]] uint64_t get_frame_index();
 
 // Content -> texture. String / path handling lives here (not in the scene
 // graph), because font rasterization and image decoding are renderer concerns.
@@ -46,8 +50,13 @@ struct GpuRenderer {
 	/// @brief Draws a solid rectangle with corner `radius` and `opacity`.
 	void draw_rect(const Frame& frame, const Color& color, float radius, float opacity);
 
-	/// @brief Draws `texture` over `frame` sampling `uv`, with corner `radius` and `opacity`.
-	void draw_image(const Frame& frame, const Texture& texture, const UvRect& uv, float radius, float opacity);
+	/// @brief Draws `texture` over `frame` sampling `uv`, multiplied by `tint`, with corner `radius` and `opacity`.
+	void draw_image(const Frame& frame,
+		const Texture&           texture,
+		const UvRect&            uv,
+		const Color&             tint,
+		float                    radius,
+		float                    opacity);
 
 	/// @brief Draws `texture` tinted by `color` with `opacity`.
 	void draw_text(const Frame& frame, const Texture& texture, FontHandle font, const Color& color, float opacity);

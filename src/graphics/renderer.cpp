@@ -73,6 +73,8 @@ sg_pipeline ring_pipeline{};
 sg_sampler image_sampler{};
 sg_sampler text_sampler{};
 
+uint64_t frame_index{};
+
 // Scissor state. current_clip is the rect currently applied, expressed in
 // buffer pixels; clip_stack holds the rect to restore on each pop_clip.
 array<int, 4>         current_clip{-1, -1, -1, -1};
@@ -367,8 +369,13 @@ void begin_frame() {
 void end_frame() {
 	sg_end_pass();
 	sg_commit();
+	++frame_index;
 
 	Wayland::swap_buffer();
+}
+
+uint64_t get_frame_index() {
+	return frame_index;
 }
 
 Texture prepare_image(string_view path) {
@@ -443,6 +450,7 @@ void GpuRenderer::draw_rect(const Frame& frame, const Color& color, float radius
 void GpuRenderer::draw_image(const Frame& frame,
 	const Texture&                        texture,
 	const UvRect&                         uv,
+	const Color&                          tint,
 	float                                 radius,
 	float                                 opacity) {
 	if(!texture.is_valid())
@@ -480,8 +488,8 @@ void GpuRenderer::draw_image(const Frame& frame,
 	sg_apply_uniforms(UB_img_radius_uniform, SG_RANGE(radius_data));
 
 	img_params_t params{};
-	params.tint[0] = params.tint[1] = params.tint[2] = 1.f;
-	params.tint[3]                                   = opacity;
+	ranges::copy(tint.get_rgba(), params.tint);
+	params.tint[3] *= opacity;
 	sg_apply_uniforms(UB_img_params, SG_RANGE(params));
 	sg_draw(0, 4, 1);
 }

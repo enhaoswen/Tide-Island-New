@@ -16,7 +16,7 @@ concept Renderer = requires(R& r,
 	float                      x,
 	const UvRect&              uv) {
 	r.draw_rect(f, c, x /*radius*/, x /*opacity*/);
-	r.draw_image(f, t, uv, x /*radius*/, x /*opacity*/);
+	r.draw_image(f, t, uv, c /*tint*/, x /*radius*/, x /*opacity*/);
 	r.draw_text(f, t, font, c, x /*opacity*/);
 	r.draw_ring(f, c, c /*track*/, x /*progress*/, x /*thickness*/, x /*opacity*/);
 	r.push_clip(f, x /*radius*/);
@@ -52,7 +52,7 @@ struct Drawer {
 			case Kind::Image: {
 				const ImageData& d{c.images_[n.data_]};
 				radius = d.radius_ * p.scale_;
-				r.draw_image(abs, d.texture_, d.uv_, radius, alpha);
+				r.draw_image(abs, d.texture_, d.uv_, d.tint_, radius, alpha);
 				break;
 			}
 			case Kind::Text: {

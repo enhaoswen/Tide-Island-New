@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
@@ -117,6 +118,13 @@ public:
 
 	/// @brief Sets the source rectangle of the texture.
 	ImageView& set_uv(const UvRect& uv); // e.g. one frame of a sprite strip
+
+	/// @brief Replaces the pixels in place, keeping the GPU image when the size is unchanged.
+	ImageView&
+	set_pixels(int width, int height, Texture::Format format, std::span<const uint8_t> pixels, float scale = 1.f);
+
+	/// @brief Multiplies every texel by `tint` when drawn.
+	ImageView& set_tint(const Color& tint);
 
 	/// @brief Returns the corner radius in pixels.
 	[[nodiscard]] float get_radius() const;
@@ -713,6 +721,22 @@ inline ImageView& ImageView::set_uv(const UvRect& uv) {
 		d->uv_ = uv;
 		ctx_->mark_dirty(h_.id_);
 	}
+	return *this;
+}
+
+inline ImageView&
+ImageView::set_pixels(int width, int height, Texture::Format format, std::span<const uint8_t> pixels, float scale) {
+	if(auto* d = data()) {
+		d->texture_.update(width, height, format, pixels);
+		d->texture_.set_scale(scale);
+		ctx_->mark_dirty(h_.id_);
+	}
+	return *this;
+}
+
+inline ImageView& ImageView::set_tint(const Color& tint) {
+	if(auto* d = data())
+		d->tint_ = tint;
 	return *this;
 }
 

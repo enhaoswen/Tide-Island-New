@@ -13,8 +13,8 @@
 #include "app/API.hpp"
 #include "app/island.hpp"
 #include "app/views/widgets.hpp"
-#include "backend/sysinfo/spectrum.hpp"
 #include "backend/timer.hpp"
+#include "backend/sysinfo/spectrum.hpp"
 #include "graphics/renderer.hpp"
 #include "graphics/text.hpp"
 #include "graphics/texture.hpp"
@@ -430,12 +430,7 @@ void refresh() {
 }
 
 void refresh_artwork() {
-	Texture tex{};
-	if(const Image::Pixels* p{Media::get_artwork()})
-		tex.upload(p->width_, p->height_, Texture::Format::RGBA8, p->rgba_);
-	const bool is_valid{tex.is_valid()};
-	context->image(n.art_).set_texture(std::move(tex));
-	context->set_visible(n.art_, is_valid);
+	Widgets::refresh_art(*context, n.art_);
 }
 
 void on_media(Media::Update u) {
@@ -940,7 +935,7 @@ void start(Object::Context& arg_ctx, Handle arg_bg, const Fonts& fonts) {
 		.to_                               = 1.f,
 		.t_                                = k_reveal_fade,
 		.delay_                            = k_reveal_delay,
-		.p_                                = Prop::Opacity});
+		.p_                                = Prop::Opacity,});
 	Media::set_listener(on_media);
 	SpotifyBridge::set_listener(on_bridge);
 	Media::resync_position(); // the local estimate may have drifted while hidden

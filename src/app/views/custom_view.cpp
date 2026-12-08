@@ -75,34 +75,30 @@ void load_icon(const Item& item) {
 	const float scale{Renderer::get_text_scale()};
 	const int   side{max(1, static_cast<int>(lround(k_icon * scale)))};
 	const auto  path{format("{}/{}", TIDE_RESOURCE_DIR, item.sprite_)};
-	auto        px{Image::load_strip(path.c_str(), 1, side)};
+	const auto  px{Image::load_strip(path.c_str(), 1, side)};
 	if(!px)
 		return;
 
-	const Color tint{color_of(item.level_)};
-	int         left{px->width_}, right{-1};
+	int left{px->width_}, right{-1};
 	for(int y{}; y < px->height_; ++y)
-		for(int x{}; x < px->width_; ++x) {
-			uint8_t* const p{&px->rgba_[static_cast<size_t>(y * px->width_ + x) * 4]};
-			for(unsigned c{}; c < 3; ++c)
-				p[c] = static_cast<uint8_t>(lround(static_cast<float>(p[c]) * Object::color_channel(tint, c)));
-			if(p[3] > 8) {
+		for(int x{}; x < px->width_; ++x)
+			if(px->rgba_[static_cast<size_t>(y * px->width_ + x) * 4 + 3] > 8) {
 				left  = min(left, x);
 				right = max(right, x);
 			}
-		}
 	if(right < left)
 		return;
 
 	const float w{static_cast<float>(px->width_)};
-	Texture     t{};
-	t.upload(px->width_, px->height_, Texture::Format::RGBA8, px->rgba_);
-	t.set_scale(scale);
-	context->image(item.icon_).set_texture(std::move(t));
-	context->image(item.icon_).set_uv({.u0_ = static_cast<float>(left) / w,
-	                                   .v0_ = 0.f,
-	                                   .u1_ = static_cast<float>(right + 1) / w,
-	                                   .v1_ = 1.f,});
+	context->image(item.icon_)
+		.set_pixels(px->width_, px->height_, Texture::Format::RGBA8, px->rgba_, scale)
+		.set_tint(color_of(item.level_))
+		.set_uv({
+			.u0_ = static_cast<float>(left) / w,
+			.v0_ = 0.f,
+			.u1_ = static_cast<float>(right + 1) / w,
+			.v1_ = 1.f,
+		});
 	context->set_size(item.icon_, static_cast<float>(right + 1 - left) / w * k_icon, k_icon);
 }
 
@@ -130,7 +126,7 @@ void show(Item& item, string_view text, Level level) {
 		return;
 	item.level_ = level;
 	context->text(item.value_).set_color(color_of(level));
-	load_icon(item);
+	context->image(item.icon_).set_tint(color_of(level));
 }
 
 void refresh_usage() {

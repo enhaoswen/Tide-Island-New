@@ -374,12 +374,14 @@ struct ImageData {
 	Texture texture_{};
 	float   radius_{};
 	UvRect  uv_{};
+	Color   tint_{Color::k_white};
 
 	/// @brief Clears the draw data.
 	void reset() {
 		texture_.reset();
 		radius_ = 0.f;
 		uv_     = {};
+		tint_   = Color::k_white;
 	}
 };
 
