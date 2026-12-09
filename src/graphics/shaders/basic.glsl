@@ -1,3 +1,27 @@
+@block clip
+// Up to four nested rounded clips; slots past clip_count are stale.
+layout(binding = 5) uniform clip_uniform {
+    vec4 clip_rects[4]; // center.xy, half_size.xy
+    vec4 clip_radii;
+    int  clip_count;
+};
+
+float clip_coverage(vec2 pos) {
+    // Derivatives are taken before the uniform-dependent loop.
+    float px = 0.5 * max(fwidth(pos.x), fwidth(pos.y));
+    float coverage = 1.0;
+    for (int i = 0; i < 4; ++i) {
+        if (i >= clip_count)
+            break;
+        float r = clip_radii[i];
+        vec2  q = abs(pos - clip_rects[i].xy) - clip_rects[i].zw + r;
+        float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+        coverage *= 1.0 - smoothstep(-px, px, dist);
+    }
+    return coverage;
+}
+@end
+
 @vs rect_vs
 in vec2 position;
 in vec4 color;
@@ -26,12 +50,14 @@ layout(binding = 1) uniform rect_radius_uniform {
     float radius;
 };
 
+@include_block clip
+
 void main() {
     vec2 local_pos = Position - center;
     vec2 q = abs(local_pos) - half_size + radius;
     float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
     float px = fwidth(dist) * 0.5;
-    float alpha = 1.0 - smoothstep(-px, px, dist);
+    float alpha = (1.0 - smoothstep(-px, px, dist)) * clip_coverage(Position);
     out_color = vec4(frag_color.rgb, frag_color.a * alpha);
 }
 @end
@@ -75,6 +101,8 @@ layout(binding = 4) uniform img_params {
     vec4 tint;
 };
 
+@include_block clip
+
 out vec4 frag_color;
 
 void main() {
@@ -82,7 +110,7 @@ void main() {
     vec2 q = abs(local_pos) - half_size + radius;
     float dist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius;
     float px = fwidth(dist) * 0.5;
-    float alpha = 1.0 - smoothstep(-px, px, dist);
+    float alpha = (1.0 - smoothstep(-px, px, dist)) * clip_coverage(Position);
     vec4 color = texture(sampler2D(tex, smp), uv);
     frag_color = vec4(color.rgb * tint.rgb, color.a * tint.a * alpha);
 }
@@ -102,11 +130,13 @@ layout(binding = 0) uniform text_params {
     vec4 color;
 };
 
+@include_block clip
+
 out vec4 frag_color;
 
 void main() {
     float coverage = texture(sampler2D(tex, smp), uv).r;
-    frag_color = vec4(color.rgb, color.a * coverage);
+    frag_color = vec4(color.rgb, color.a * coverage * clip_coverage(Position));
 }
 @end
 
@@ -137,6 +167,8 @@ layout(binding = 0) uniform ring_params {
     vec4 geometry; // center.xy, radius of the stroke's centerline, half thickness
     vec4 arc;      // x: progress in [0, 1]
 };
+
+@include_block clip
 
 out vec4 frag_color;
 
@@ -178,7 +210,7 @@ void main() {
     float a_track = coverage(ring) * track.a;
     float alpha   = a_arc + a_track * (1.0 - a_arc);
     vec3  rgb     = alpha > 0.0 ? (color.rgb * a_arc + track.rgb * a_track * (1.0 - a_arc)) / alpha : vec3(0.0);
-    frag_color = vec4(rgb, alpha);
+    frag_color = vec4(rgb, alpha * clip_coverage(Position));
 }
 @end
 

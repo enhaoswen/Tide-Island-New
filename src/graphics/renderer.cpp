@@ -75,10 +75,18 @@ sg_sampler text_sampler{};
 
 uint64_t frame_index{};
 
-// Scissor state. current_clip is the rect currently applied, expressed in
-// buffer pixels; clip_stack holds the rect to restore on each pop_clip.
-array<int, 4>         current_clip{-1, -1, -1, -1};
-vector<array<int, 4>> clip_stack{};
+// The scissor bounds every clip's rectangle; rounded corners are cut in the
+// fragment shaders from clip_state, which holds the active rounded clips.
+struct SavedClip {
+	array<int, 4> scissor_{};
+	int           rounded_count_{};
+};
+
+constexpr int k_max_rounded_clips{4};
+
+array<int, 4>     current_clip{-1, -1, -1, -1};
+vector<SavedClip> clip_stack{};
+clip_uniform_t    clip_state{};
 
 RectVert rectangle_vertices(const Frame frame, const array<float, 4> color) {
 	const float left{frame.x_};
@@ -234,6 +242,10 @@ void apply_scissor(const array<int, 4>& clip) {
 	current_clip = clip;
 }
 
+void apply_clip_uniform() {
+	sg_apply_uniforms(UB_clip_uniform, SG_RANGE(clip_state));
+}
+
 }
 
 namespace Renderer {
@@ -364,6 +376,7 @@ void begin_frame() {
 	current_clip = {0, 0, static_cast<int>(buffer[0]), static_cast<int>(buffer[1])};
 	sg_apply_scissor_rect(0, 0, static_cast<int>(buffer[0]), static_cast<int>(buffer[1]), true);
 	clip_stack.clear();
+	clip_state.clip_count = 0;
 }
 
 void end_frame() {
@@ -444,6 +457,7 @@ void GpuRenderer::draw_rect(const Frame& frame, const Color& color, float radius
 	const auto radius_data{radius_uniform<rect_radius_uniform_t>(frame, clamp_radius(radius, frame))};
 	sg_apply_uniforms(UB_rect_proj_uniform, SG_RANGE(project));
 	sg_apply_uniforms(UB_rect_radius_uniform, SG_RANGE(radius_data));
+	apply_clip_uniform();
 	sg_draw(0, 4, 1);
 }
 
@@ -491,6 +505,7 @@ void GpuRenderer::draw_image(const Frame& frame,
 	ranges::copy(tint.get_rgba(), params.tint);
 	params.tint[3] *= opacity;
 	sg_apply_uniforms(UB_img_params, SG_RANGE(params));
+	apply_clip_uniform();
 	sg_draw(0, 4, 1);
 }
 
@@ -534,6 +549,7 @@ void GpuRenderer::draw_text(const Frame& frame,
 	ranges::copy(rgba, params.color);
 	params.color[3] *= opacity;
 	sg_apply_uniforms(UB_text_params, SG_RANGE(params));
+	apply_clip_uniform();
 	sg_draw(0, 4, 1);
 }
 
@@ -578,23 +594,44 @@ void GpuRenderer::draw_ring(const Frame& frame,
 	params.geometry[3] = thickness * 0.5f;
 	params.arc[0]      = clamp(progress, 0.f, 1.f);
 	sg_apply_uniforms(UB_ring_params, SG_RANGE(params));
+	apply_clip_uniform();
 	sg_draw(0, 4, 1);
 }
 
-void GpuRenderer::push_clip(const Frame& frame, float /*radius*/) {
-	// Rounded corners are clipped in the fragment shaders; the scissor only
-	// bounds the rectangular extent, so radius is not needed here.
+void GpuRenderer::push_clip(const Frame& frame, float radius) {
 	const array<int, 4> next{intersect_scissor(current_clip, frame_to_scissor(frame))};
-	clip_stack.push_back(current_clip);
+	clip_stack.push_back({.scissor_ = current_clip, .rounded_count_ = clip_state.clip_count});
 	apply_scissor(next);
+
+	radius = clamp_radius(radius, frame);
+	if(radius <= 0.f)
+		return; // the scissor alone is exact for square corners
+	if(clip_state.clip_count >= k_max_rounded_clips) {
+		static bool has_warned{false};
+		if(!has_warned) {
+			Log::logger(Log::LogLevel::Warning,
+				"Rounded clips nested deeper than {}; extra ones keep square corners",
+				k_max_rounded_clips);
+			has_warned = true;
+		}
+		return;
+	}
+
+	const int i{clip_state.clip_count++};
+	clip_state.clip_rects[i][0] = frame.x_ + frame.width_ * 0.5f;
+	clip_state.clip_rects[i][1] = frame.y_ + frame.height_ * 0.5f;
+	clip_state.clip_rects[i][2] = frame.width_ * 0.5f;
+	clip_state.clip_rects[i][3] = frame.height_ * 0.5f;
+	clip_state.clip_radii[i]    = radius;
 }
 
 void GpuRenderer::pop_clip() {
 	if(clip_stack.empty())
 		return;
-	const array<int, 4> prev{clip_stack.back()};
+	const SavedClip prev{clip_stack.back()};
 	clip_stack.pop_back();
-	apply_scissor(prev);
+	apply_scissor(prev.scissor_);
+	clip_state.clip_count = prev.rounded_count_;
 }
 
 }
