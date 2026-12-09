@@ -24,7 +24,12 @@ int main([[maybe_unused]] int argc, char** argv) {
 
 	frame_logger(Log::LogLevel::Debug,
 		"This build was compiled in debug mode.",
-		"Performance may be reduced and additional debug output may appear.");
+		"Performance may be reduced and additional debug output may appear.",
+		"Run this command to switch to release version",
+		"cmake --preset release-gcc",
+		"cmake --build --preset release-gcc",
+		"./build/release-gcc/Tide-island"
+		);
 
 	Api::select_for_wayland();
 
