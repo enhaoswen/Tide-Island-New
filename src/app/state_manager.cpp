@@ -176,8 +176,12 @@ void hover(const bool is_on) {
 		scale_bg(k_hover_scale);
 	} else {
 		scale_bg(1.f,
-			[size] {
-				Wayland::request_resize(size.width_, size.height_);
+			[] {
+				// A swipe or transition may have taken over the surface size while the scale settled.
+				if(Island::get_island().current_priority_ > Island::k_priority_hover)
+					return;
+				const StateSize now{size_of(Island::get_state())};
+				Wayland::request_resize(now.width_, now.height_);
 				Island::request_redraw(true);
 			});
 	}

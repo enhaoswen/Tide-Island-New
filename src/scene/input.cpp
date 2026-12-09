@@ -203,6 +203,8 @@ void Context::pointer_move(float x, float y) {
 				return;
 			}
 		}
+		// A press grabs the pointer: hover stays put until release, or a drag could start after a hover-leave.
+		return;
 	}
 
 	update_hover();
