@@ -48,8 +48,8 @@ cmake --build --preset debug-clang
 To test a specific graphics backend:
 
 ```bash
-TIDE_GFX_BACKEND=vulkan ./build/debug-clang/Tide-Island
-TIDE_GFX_BACKEND=gles   ./build/debug-clang/Tide-Island
+TIDE_GFX_BACKEND=vulkan ./build/debug-clang/Tide-island
+TIDE_GFX_BACKEND=gles   ./build/debug-clang/Tide-island
 ```
 
 For changes that may affect memory usage, compare results from the [RAM monitor](tools/README.md) before and
