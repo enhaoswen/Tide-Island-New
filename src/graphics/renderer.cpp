@@ -5,9 +5,12 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <cstdlib>
 #include <limits>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <sokol_gfx.h>
@@ -17,7 +20,6 @@
 #include "graphics/shaders/basic.glsl.h"
 #include "graphics/text.hpp"
 #include "graphics/texture.hpp"
-#include "sokol_log.h"
 #include "stb_image.h"
 #include "utils/log.hpp"
 
@@ -246,6 +248,31 @@ void apply_clip_uniform() {
 	sg_apply_uniforms(UB_clip_uniform, SG_RANGE(clip_state));
 }
 
+// sokol expects the callback not to return on panic (level 0) once a logger is installed.
+void sokol_log(const char* tag,
+	uint32_t               level,
+	uint32_t               item,
+	const char*            message,
+	uint32_t               line,
+	const char* /*filename*/,
+	void* /*user_data*/) {
+	const string_view text{message ? message : "no message in release builds"};
+	switch(level) {
+		case 0:
+			Log::logger(Log::LogLevel::Error, "{}: panic, item={}, line={}: {}", tag, item, line, text);
+			abort();
+		case 1:
+			Log::logger(Log::LogLevel::Error, "{}: item={}, line={}: {}", tag, item, line, text);
+			break;
+		case 2:
+			Log::logger(Log::LogLevel::Warning, "{}: item={}, line={}: {}", tag, item, line, text);
+			break;
+		default:
+			Log::logger(Log::LogLevel::Debug, "{}: item={}: {}", tag, item, text);
+			break;
+	}
+}
+
 }
 
 namespace Renderer {
@@ -253,7 +280,7 @@ void init() {
 	// sokol environment init
 
 	sg_desc descriptor{};
-	descriptor.logger.func = slog_func;
+	descriptor.logger.func = sokol_log;
 	descriptor.environment = GpuSurface::get_environment();
 	// The defaults (4 MB uniforms, 4 + 2*16 + 2*16 MB Vulkan staging/descriptors) are
 	// sized for games; a few hundred quads per frame need a fraction of that.
