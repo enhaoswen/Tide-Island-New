@@ -4,8 +4,8 @@
 #include <cerrno>
 #include <cstring>
 
-#include <unistd.h>
 #include <sys/epoll.h>
+#include <unistd.h>
 
 #include "backend/sysinfo/source.hpp"
 #include "backend/sysinfo/usage.hpp"
@@ -89,6 +89,10 @@ void process() {
 				break;
 			case Detail::Tag::Power:
 				if(Supply::dispatch())
+					changed = changed | Update::Power;
+				break;
+			case Detail::Tag::PowerPoll:
+				if(Supply::poll())
 					changed = changed | Update::Power;
 				break;
 			case Detail::Tag::Usage:

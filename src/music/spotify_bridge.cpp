@@ -94,9 +94,11 @@ void notify() {
 	constexpr string_view k_prefix{"spotify:track:"};
 	if(uri.size() != k_prefix.size() + 22 || !uri.starts_with(k_prefix))
 		return false;
-	return all_of(uri.begin() + k_prefix.size(), uri.end(), [](char c) {
-		return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
-	});
+	return all_of(uri.begin() + k_prefix.size(),
+		uri.end(),
+		[](char c) {
+			return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+		});
 }
 
 [[nodiscard]] array<uint8_t, 20> sha1(string_view data) {
@@ -337,7 +339,7 @@ bool handle_handshake(Conn& c) {
 	}
 	const auto   digest{sha1(string{key} + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")};
 	const string reply{format("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-							  "Sec-WebSocket-Accept: {}\r\n\r\n",
+		"Sec-WebSocket-Accept: {}\r\n\r\n",
 		base64(digest))};
 	c.rx_.erase(0, end + 4);
 	c.is_upgraded_ = true;
@@ -454,13 +456,19 @@ void start_listening(uint16_t p) {
 	addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 	if(bind(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof addr) != 0 || listen(fd, 4) != 0) {
 		const int err{errno};
-		Log::logger(Log::LogLevel::Warning, "Spotify favorites: cannot listen on 127.0.0.1:{} ({})", p, strerror(err));
 		if(err == EADDRINUSE) {
+			Log::frame_logger(
+				Log::LogLevel::Warning,
+				"Spotify favorites is not working, because address 127.0.0.1 is already in use.",
+				"Maybe you are running another Tide Island.",
+				"If so, stop the other one"
+				);
+		} else
 			Log::logger(Log::LogLevel::Warning,
-				"Spotify favorites: port {} is already in use, probably by another Tide Island instance. Close one if "
-				"you are running two Tide Islands.",
-				p);
-		}
+				"Spotify favorites: cannot listen on 127.0.0.1:{} ({})",
+				p,
+				strerror(err));
+
 		close(fd);
 		return;
 	}

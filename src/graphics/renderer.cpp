@@ -99,30 +99,30 @@ RectVert rectangle_vertices(const Frame frame, const array<float, 4> color) {
 	// x, y, r, g, b, a
 
 	return {
-		left,
-		top,
-		color[0],
-		color[1],
-		color[2],
-		color[3],
-		right,
-		top,
-		color[0],
-		color[1],
-		color[2],
-		color[3],
-		left,
-		bottom,
-		color[0],
-		color[1],
-		color[2],
-		color[3],
-		right,
-		bottom,
-		color[0],
-		color[1],
-		color[2],
-		color[3],
+		.p1_x_ = left,
+		.p1_y_ = top,
+		.p1_r_ = color[0],
+		.p1_g_ = color[1],
+		.p1_b_ = color[2],
+		.p1_a_ = color[3],
+		.p2_x_ = right,
+		.p2_y_ = top,
+		.p2_r_ = color[0],
+		.p2_g_ = color[1],
+		.p2_b_ = color[2],
+		.p2_a_ = color[3],
+		.p3_x_ = left,
+		.p3_y_ = bottom,
+		.p3_r_ = color[0],
+		.p3_g_ = color[1],
+		.p3_b_ = color[2],
+		.p3_a_ = color[3],
+		.p4_x_ = right,
+		.p4_y_ = bottom,
+		.p4_r_ = color[0],
+		.p4_g_ = color[1],
+		.p4_b_ = color[2],
+		.p4_a_ = color[3],
 	};
 }
 
@@ -134,22 +134,22 @@ ImgVert image_vertices(const Frame frame, const UvRect& uv = {}) {
 
 	return {
 		// x, y, u, v
-		left,
-		top,
-		uv.u0_,
-		uv.v0_,
-		right,
-		top,
-		uv.u1_,
-		uv.v0_,
-		left,
-		bottom,
-		uv.u0_,
-		uv.v1_,
-		right,
-		bottom,
-		uv.u1_,
-		uv.v1_,
+		.p1_x_ = left,
+		.p1_y_ = top,
+		.p1_u_ = uv.u0_,
+		.p1_v_ = uv.v0_,
+		.p2_x_ = right,
+		.p2_y_ = top,
+		.p2_u_ = uv.u1_,
+		.p2_v_ = uv.v0_,
+		.p3_x_ = left,
+		.p3_y_ = bottom,
+		.p3_u_ = uv.u0_,
+		.p3_v_ = uv.v1_,
+		.p4_x_ = right,
+		.p4_y_ = bottom,
+		.p4_u_ = uv.u1_,
+		.p4_v_ = uv.v1_,
 	};
 }
 
@@ -223,9 +223,9 @@ array<int, 4> frame_to_scissor(const Frame& frame) {
 	const int   x{static_cast<int>(round(clamp(frame.x_, 0.f, static_cast<float>(surface[0])) * scale_x))};
 	const int   y{static_cast<int>(round(clamp(frame.y_, 0.f, static_cast<float>(surface[1])) * scale_y))};
 	const int   right{
-		static_cast<int>(round(clamp(frame.x_ + frame.width_, 0.f, static_cast<float>(surface[0])) * scale_x))};
+		static_cast<int>(round(clamp(frame.x_ + frame.width_, 0.f, static_cast<float>(surface[0])) * scale_x)),};
 	const int bottom{
-		static_cast<int>(round(clamp(frame.y_ + frame.height_, 0.f, static_cast<float>(surface[1])) * scale_y))};
+		static_cast<int>(round(clamp(frame.y_ + frame.height_, 0.f, static_cast<float>(surface[1])) * scale_y)),};
 	return {x, y, max(0, right - x), max(0, bottom - y)};
 }
 
@@ -280,8 +280,8 @@ void init() {
 	// sokol environment init
 
 	sg_desc descriptor{};
-	descriptor.logger.func = sokol_log;
-	descriptor.environment = GpuSurface::get_environment();
+	descriptor.logger.func                       = sokol_log;
+	descriptor.environment                       = GpuSurface::get_environment();
 	// The defaults (4 MB uniforms, 4 + 2*16 + 2*16 MB Vulkan staging/descriptors) are
 	// sized for games; a few hundred quads per frame need a fraction of that.
 	// Ignored by the GL backends, apart from the uniform size.
@@ -503,8 +503,8 @@ void GpuRenderer::draw_image(const Frame& frame,
 	const float tex_h{static_cast<float>(texture.get_height()) * (uv.v1_ - uv.v0_)};
 	Frame       target{frame};
 	if(abs(frame.width_ * px_scale - tex_w) < 1.f && abs(frame.height_ * px_scale - tex_h) < 1.f) {
-		target.x_ += (frame.width_ - tex_w / px_scale) * 0.5f;
-		target.y_ += (frame.height_ - tex_h / px_scale) * 0.5f;
+		target.x_      += (frame.width_ - tex_w / px_scale) * 0.5f;
+		target.y_      += (frame.height_ - tex_h / px_scale) * 0.5f;
 		target.width_  = tex_w / px_scale;
 		target.height_ = tex_h / px_scale;
 		target         = snap_to_pixels(target);
@@ -613,8 +613,8 @@ void GpuRenderer::draw_ring(const Frame& frame,
 	const auto    bg{track.get_rgba()};
 	copy(fg.begin(), fg.end(), params.color);
 	copy(bg.begin(), bg.end(), params.track);
-	params.color[3] *= opacity;
-	params.track[3] *= opacity;
+	params.color[3]    *= opacity;
+	params.track[3]    *= opacity;
 	params.geometry[0] = frame.x_ + frame.width_ * 0.5f;
 	params.geometry[1] = frame.y_ + frame.height_ * 0.5f;
 	params.geometry[2] = (diameter - thickness) * 0.5f;

@@ -9,6 +9,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 option(TIDE_BUILD_SETTINGS "Build the Qt Quick settings app" ON)
 option(TIDE_SANITIZE "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
+option(TIDE_WITH_UPOWER "Read battery state from UPower, polling sysfs only when it is unavailable" ON)
 if(TIDE_SANITIZE)
     add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined)
     add_link_options(-fsanitize=address,undefined)

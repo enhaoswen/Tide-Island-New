@@ -14,6 +14,7 @@ enum class Tag : uint8_t {
 	Pipewire,
 	Backlight,
 	Power,
+	PowerPoll,
 	Usage,
 };
 
@@ -69,16 +70,40 @@ bool dispatch();
 
 namespace SysInfo::Supply {
 
-/// @brief Starts watching kernel power_supply uevents.
+/// @brief Starts watching power state: UPower if available, otherwise sysfs uevents plus a poll timer.
 void init();
 
-/// @brief Stops watching power_supply uevents.
+/// @brief Stops watching power state.
 void shutdown();
 
-/// @brief Drains pending uevents; returns true if power state changed.
+/// @brief Drains pending power events; returns true if power state changed.
 bool dispatch();
+
+/// @brief Re-reads sysfs on the fallback poll timer; returns true if power state changed.
+bool poll();
 
 /// @brief Returns current power state, or nullopt if unavailable.
 std::optional<Power> get_power();
 
 }
+
+#ifdef TIDE_HAS_UPOWER
+namespace SysInfo::Upower {
+
+/// @brief Connects to UPower on the system bus; returns false if it is unavailable.
+bool init();
+
+/// @brief Drops the UPower connection.
+void shutdown();
+
+/// @brief Returns true while connected to UPower.
+bool is_active();
+
+/// @brief Processes pending UPower signals; returns true if power state changed or the connection was lost.
+bool dispatch();
+
+/// @brief Returns current power state, or nullopt if not connected.
+std::optional<Power> get_power();
+
+}
+#endif
