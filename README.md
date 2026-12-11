@@ -41,7 +41,7 @@ If you keep an eye on every megabyte in htop, this version is for you.
 - A **Wayland** session (any Wayland compositor or window manager)
 - **CMake** and a C++ compiler (**GCC** or **Clang**)
 - A GPU with Vulkan or OpenGL ES support
-- Qt quick 6.5+ with Qml (only for settings application)
+- Qt 6.5+ with Qml (only for settings application)
 
 ### Build and run
 
