@@ -21,6 +21,7 @@
 #include "music/media.hpp"
 #include "music/spotify_bridge.hpp"
 #include "utils/log.hpp"
+#include "utils/page_allocator.hpp"
 
 using namespace std;
 using namespace std::chrono;
@@ -609,7 +610,7 @@ rasterize(float scale, float sub_x, float sub_y, float w, float h, const functio
 	const int pw{static_cast<int>(ceil(w * scale + sub_x))};
 	const int ph{static_cast<int>(ceil(h * scale + sub_y))};
 
-	vector<uint8_t> px(static_cast<size_t>(pw) * static_cast<size_t>(ph));
+	PageVector<uint8_t> px(static_cast<size_t>(pw) * static_cast<size_t>(ph));
 	for(int y{0}; y < ph; ++y)
 		for(int x{0}; x < pw; ++x) {
 			const V2 p{(static_cast<float>(x) + 0.5f - sub_x) / scale, (static_cast<float>(y) + 0.5f - sub_y) / scale};

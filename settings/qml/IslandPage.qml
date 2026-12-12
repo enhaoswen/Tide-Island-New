@@ -97,5 +97,18 @@ SettingsPage {
         title: "Custom page"
 
         CustomItemsEditor {}
+
+        SettingRow {
+            title: "Refresh interval"
+            description: "How often every reading on the page updates. All of them refresh together."
+
+            NumberField {
+                value: ConfigStore.custom_interval
+                from: ConfigStore.custom_interval_min
+                to: ConfigStore.custom_interval_max
+                suffix: "s"
+                onCommitted: value => ConfigStore.custom_interval = value
+            }
+        }
     }
 }

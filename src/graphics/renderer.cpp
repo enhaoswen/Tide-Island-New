@@ -17,9 +17,14 @@
 
 #include "backend/wayland.hpp"
 #include "gpu/gpu_surface.hpp"
-#include "graphics/shaders/basic.glsl.h"
 #include "graphics/text.hpp"
 #include "graphics/texture.hpp"
+#include "graphics/shaders/basic.glsl.h"
+#include "utils/page_allocator.hpp"
+// Decoded images and stb's working buffers are large; keep them out of the malloc heap.
+#define STBI_MALLOC(size)     PageMemory::c_malloc(size)
+#define STBI_REALLOC(p, size) PageMemory::c_realloc(p, size)
+#define STBI_FREE(p)          PageMemory::c_free(p)
 #include "stb_image.h"
 #include "utils/log.hpp"
 

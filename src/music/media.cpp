@@ -8,6 +8,7 @@
 
 #include "lyricsmpris/detail/http.hpp"
 #include "utils/log.hpp"
+#include "utils/page_allocator.hpp"
 
 using namespace std;
 using namespace std::chrono;
@@ -63,14 +64,14 @@ uint64_t                next_request_id{1};
 	return out;
 }
 
-[[nodiscard]] vector<uint8_t> read_file(const string& path) {
+[[nodiscard]] PageVector<uint8_t> read_file(const string& path) {
 	ifstream in{path, ios::binary | ios::ate};
 	if(!in)
 		return {};
 	const auto size{in.tellg()};
 	if(size <= 0 || static_cast<size_t>(size) > k_max_artwork_bytes)
 		return {};
-	vector<uint8_t> bytes(static_cast<size_t>(size));
+	PageVector<uint8_t> bytes(static_cast<size_t>(size));
 	in.seekg(0);
 	if(!in.read(reinterpret_cast<char*>(bytes.data()), size))
 		return {};

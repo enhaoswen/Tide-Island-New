@@ -32,7 +32,7 @@ optional<Image::Pixels> decode_square(span<const uint8_t> encoded, int side) {
 	const int y0{(h - crop) / 2};
 	const int out{min(side, crop)};
 
-	Pixels pixels{out, out, vector<uint8_t>(static_cast<size_t>(out) * out * 4)};
+	Pixels pixels{out, out, PageVector<uint8_t>(static_cast<size_t>(out) * out * 4)};
 	for(int oy{0}; oy < out; ++oy) {
 		const int sy0{y0 + oy * crop / out};
 		const int sy1{max(sy0 + 1, y0 + (oy + 1) * crop / out)};
@@ -89,9 +89,9 @@ optional<Pixels> load_strip(const char* path, int frames, int side) {
 		}
 	}
 
-	vector<float> pre(static_cast<size_t>(cell) * cell * 4);
-	vector<float> mid(static_cast<size_t>(out) * cell * 4);
-	Pixels        pixels{ow, out, vector<uint8_t>(static_cast<size_t>(ow) * out * 4)};
+	PageVector<float> pre(static_cast<size_t>(cell) * cell * 4);
+	PageVector<float> mid(static_cast<size_t>(out) * cell * 4);
+	Pixels            pixels{ow, out, PageVector<uint8_t>(static_cast<size_t>(ow) * out * 4)};
 	for(int f{0}; f < frames; ++f) {
 		for(int y{0}; y < cell; ++y)
 			for(int x{0}; x < cell; ++x) {

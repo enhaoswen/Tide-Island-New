@@ -4,6 +4,7 @@
 #include <string_view>
 #include <vector>
 
+#include "utils/page_allocator.hpp"
 #include "utils/struct.hpp"
 
 namespace Text {
@@ -21,7 +22,7 @@ struct Bitmap {
 	int32_t              offset_x_{};
 	int32_t              offset_y_{};
 	float                advance_x_{};
-	std::vector<uint8_t> pixels_{};
+	PageVector<uint8_t>  pixels_{};
 
 	Bitmap()                         = default;
 	Bitmap(const Bitmap&)            = delete;

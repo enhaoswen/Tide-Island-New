@@ -5,13 +5,15 @@
 #include <span>
 #include <vector>
 
+#include "utils/page_allocator.hpp"
+
 namespace Image {
 
 /// @brief Decoded 8-bit RGBA pixels, top-down, tightly packed.
 struct Pixels {
 	int                  width_{};
 	int                  height_{};
-	std::vector<uint8_t> rgba_{};
+	PageVector<uint8_t>  rgba_{};
 };
 
 /// @brief Decodes an encoded image and center-crops it to a `side` x `side` square, area-averaged down.

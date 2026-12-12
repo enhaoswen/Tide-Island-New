@@ -15,6 +15,7 @@
 #include "backend/timer.hpp"
 #include "backend/wayland.hpp"
 #include "backend/sysinfo/sysinfo.hpp"
+#include "backend/wminfo/hyprland.hpp"
 #include "gpu/driver_memory.hpp"
 #include "gpu/gpu_select.hpp"
 #include "gpu/gpu_surface.hpp"
@@ -185,6 +186,7 @@ void shutdown() {
 	SpotifyBridge::shutdown();
 	Media::shutdown();
 	SysInfo::shutdown();
+	Hyprland::stop();
 	Timer::shutdown();
 	Text::shutdown();
 	Renderer::shutdown();

@@ -11,18 +11,11 @@
 
 #include <fcntl.h>
 #include <unistd.h>
-#include <sys/epoll.h>
-#include <sys/timerfd.h>
-
-#include "backend/sysinfo/source.hpp"
 #include "utils/log.hpp"
 
 using namespace std;
 
 namespace {
-
-constexpr timespec k_interval{.tv_sec = 1, .tv_nsec = 0};
-constexpr timespec k_first_sample{.tv_sec = 0, .tv_nsec = 250'000'000}; // CPU shows up soon after start
 
 struct Percent {
 	optional<uint8_t> value_{};
@@ -45,7 +38,6 @@ struct Percent {
 	[[nodiscard]] string_view get_text() const { return {text_.data(), size_}; }
 };
 
-int timer_fd{-1};
 int stat_fd{-1};
 int meminfo_fd{-1};
 
@@ -125,45 +117,28 @@ optional<uint8_t> read_cpu() {
 	return to_percent(d_total - d_idle, d_total);
 }
 
-bool refresh() {
-	const bool is_memory_changed{memory.set(read_memory())};
-	const bool is_cpu_changed{cpu.set(read_cpu())};
-	return is_memory_changed || is_cpu_changed;
-}
-
 }
 
 namespace SysInfo::Usage {
 
 void start() {
-	if(timer_fd != -1)
+	if(stat_fd != -1)
 		return;
 	meminfo_fd = open("/proc/meminfo", O_RDONLY | O_CLOEXEC);
 	stat_fd    = open("/proc/stat", O_RDONLY | O_CLOEXEC);
-	timer_fd   = timerfd_create(CLOCK_MONOTONIC, TFD_NONBLOCK | TFD_CLOEXEC);
-	if(meminfo_fd == -1 || stat_fd == -1 || timer_fd == -1) {
+	if(meminfo_fd == -1 || stat_fd == -1) {
 		Log::logger(Log::LogLevel::Warning, "SysInfo: usage start failed: {}", strerror(errno));
 		stop();
 		return;
 	}
-	const itimerspec spec{.it_interval = k_interval, .it_value = k_first_sample};
-	if(timerfd_settime(timer_fd, 0, &spec, nullptr) == -1 || !Detail::watch(timer_fd, Detail::Tag::Usage, EPOLLIN)) {
-		stop();
-		return;
-	}
-	refresh();
+	sample();
 }
 
 void stop() {
-	if(timer_fd != -1) {
-		Detail::unwatch(timer_fd);
-		close(timer_fd);
-	}
 	if(stat_fd != -1)
 		close(stat_fd);
 	if(meminfo_fd != -1)
 		close(meminfo_fd);
-	timer_fd     = -1;
 	stat_fd      = -1;
 	meminfo_fd   = -1;
 	has_cpu_base = false;
@@ -172,16 +147,15 @@ void stop() {
 }
 
 bool is_active() {
-	return timer_fd != -1;
+	return stat_fd != -1;
 }
 
-bool dispatch() {
-	if(timer_fd == -1)
+bool sample() {
+	if(stat_fd == -1)
 		return false;
-	uint64_t expirations{};
-	if(read(timer_fd, &expirations, sizeof expirations) != sizeof expirations)
-		return false;
-	return refresh();
+	const bool is_memory_changed{memory.set(read_memory())};
+	const bool is_cpu_changed{cpu.set(read_cpu())};
+	return is_memory_changed || is_cpu_changed;
 }
 
 optional<uint8_t> get_cpu() {

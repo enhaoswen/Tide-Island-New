@@ -95,10 +95,6 @@ void process() {
 				if(Supply::poll())
 					changed = changed | Update::Power;
 				break;
-			case Detail::Tag::Usage:
-				if(Usage::dispatch())
-					changed = changed | Update::Usage;
-				break;
 		}
 	}
 	if(changed != Update::None && listener)

@@ -94,9 +94,9 @@ constexpr void replace_all(Buffer<N>& b, const Rule& r) {
 	Buffer<N>  out;
 	for(size_t i = 0; i < b.size_;) {
 		const size_t end{i + r.from_.size()};
-		const bool   is_hit = b.get_view().substr(i).starts_with(r.from_) &&
+		const bool   is_hit{b.get_view().substr(i).starts_with(r.from_) &&
 			!(needs_left && i > 0 && is_ident(b.data_[i - 1])) &&
-			!(needs_right && end < b.size_ && is_ident(b.data_[end]));
+			!(needs_right && end < b.size_ && is_ident(b.data_[end]))};
 
 		if(is_hit) {
 			for(char c : r.to_)

@@ -3,6 +3,8 @@
 #include <array>
 #include <cstdint>
 
+struct wl_display;
+
 // The Wayland backend owns the layer-shell surface; GpuSurface owns the graphics-API side.
 
 namespace Wayland {
@@ -70,6 +72,9 @@ bool get_wayland_redraw();
 
 /// @brief Returns the Wayland connection fd to poll.
 int get_wayland_fd();
+
+/// @brief Returns the Wayland connection, or nullptr before init.
+wl_display* get_display();
 
 /// @brief Tears down the GPU surface; Wayland objects are released at exit.
 void shutdown();

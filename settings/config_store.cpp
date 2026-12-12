@@ -1,5 +1,7 @@
 #include "config_store.hpp"
 
+#include <algorithm>
+
 #include "backend/config.hpp"
 
 ConfigStore::ConfigStore(QObject* parent) : QObject{parent} {
@@ -63,4 +65,9 @@ void ConfigStore::set_custom_items(const QList<int>& value) {
 		if(item >= 0 && item < Config::k_custom_item_count)
 			next.push_back(static_cast<Config::CustomItem>(item));
 	update(config_.custom_items, std::move(next));
+}
+
+void ConfigStore::set_custom_interval(int value) {
+	update(config_.custom_interval,
+		std::clamp(value, int{Config::k_custom_interval_min}, int{Config::k_custom_interval_max}));
 }

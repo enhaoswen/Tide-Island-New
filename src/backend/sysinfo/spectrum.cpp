@@ -13,6 +13,7 @@
 
 #include "backend/sysinfo/source.hpp"
 #include "utils/log.hpp"
+#include "utils/page_allocator.hpp"
 
 using namespace std;
 
@@ -44,7 +45,7 @@ constexpr float                     k_decay{0.08f};
 constexpr float                     k_stale_decay{0.8f}; // per get_levels call without new audio
 constexpr auto                      k_stale_after{chrono::milliseconds{120}};
 
-struct State {
+struct State : PageAllocated {
 	pw_stream*                        stream_{};
 	array<float, k_fft_size>          ring_{};
 	size_t                            write_pos_{};

@@ -60,8 +60,12 @@ CheckOptions:
 
   - key:   readability-identifier-naming.MemberCase
     value: lower_case
-  - key:   readability-identifier-naming.MemberSuffix
+  - key:   readability-identifier-naming.PrivateMemberSuffix
     value: '_'
+  - key:   readability-identifier-naming.ProtectedMemberSuffix
+    value: '_'
+  - key:   readability-identifier-naming.PublicMemberIgnoredRegexp
+    value: '^[a-z][a-z0-9_]*_$'
 
   - key:   readability-identifier-naming.ConstexprVariableCase
     value: lower_case

@@ -1,6 +1,7 @@
 #include "app/views/custom_view.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <format>
@@ -9,14 +10,17 @@
 #include <string_view>
 #include <utility>
 
+#include "app/API.hpp"
 #include "app/island.hpp"
 #include "app/settings.hpp"
 #include "app/views/widgets.hpp"
+#include "backend/sysinfo/sysinfo.hpp"
 #include "backend/sysinfo/usage.hpp"
 #include "graphics/image.hpp"
 #include "graphics/renderer.hpp"
 
 using namespace std;
+using namespace std::chrono;
 using Object::Handle;
 
 namespace {
@@ -29,6 +33,9 @@ constexpr uint8_t k_busy_warning{80};
 constexpr uint8_t k_busy_error{95};
 constexpr uint8_t k_battery_warning{20};
 constexpr uint8_t k_battery_error{10};
+
+// CPU needs a second sample, so the first refresh comes early instead of a whole interval later.
+constexpr milliseconds k_first_refresh{250};
 
 enum class Level : uint8_t {
 	Normal,
@@ -46,6 +53,8 @@ Object::Context* context{};
 FontHandle       font{};
 Handle           row{};
 Item             cpu{}, memory{}, battery{};
+
+Timer::EventHandle ticker{};
 
 Color color_of(Level l) {
 	switch(l) {
@@ -129,12 +138,7 @@ void show(Item& item, string_view text, Level level) {
 	context->image(item.icon_).set_tint(color_of(level));
 }
 
-void refresh_usage() {
-	show(cpu, SysInfo::Usage::get_cpu_text(), busy_level(SysInfo::Usage::get_cpu()));
-	show(memory, SysInfo::Usage::get_memory_text(), busy_level(SysInfo::Usage::get_memory()));
-}
-
-void refresh_battery() {
+void show_battery() {
 	const auto p{SysInfo::get_power()};
 	if(!battery.group_ || !p || !p->battery_)
 		return;
@@ -145,6 +149,28 @@ void refresh_battery() {
 		load_icon(battery);
 	}
 	show(battery, format("{}%", *p->battery_), battery_level(static_cast<uint8_t>(*p->battery_), p->is_plugged_));
+}
+
+void show_all() {
+	show(cpu, SysInfo::Usage::get_cpu_text(), busy_level(SysInfo::Usage::get_cpu()));
+	show(memory, SysInfo::Usage::get_memory_text(), busy_level(SysInfo::Usage::get_memory()));
+	show_battery();
+}
+
+void on_tick();
+
+void schedule_tick(microseconds after) {
+	ticker = Api::push_event(after, on_tick, 0);
+}
+
+void on_tick() {
+	ticker = {};
+	if(!row)
+		return;
+	SysInfo::Usage::sample();
+	show_all();
+	Island::request_redraw(true);
+	schedule_tick(duration_cast<microseconds>(seconds{Settings::get_settings().custom_interval_}));
 }
 
 }
@@ -178,13 +204,15 @@ void start(Object::Context& ctx, Handle page, FontHandle arg_font) {
 		}
 	}
 
-	refresh_usage();
-	refresh_battery();
+	show_all(); // Usage::start already took a sample
+	schedule_tick(duration_cast<microseconds>(k_first_refresh));
 }
 
 void stop() {
 	if(!row)
 		return;
+	Api::cancel_event(ticker);
+	ticker = {};
 	SysInfo::Usage::stop();
 	context->destroy(row);
 	row     = {};
@@ -195,17 +223,6 @@ void stop() {
 
 bool is_alive() {
 	return static_cast<bool>(row);
-}
-
-void on_sysinfo(SysInfo::Update u) {
-	if(!row)
-		return;
-	if(SysInfo::has_flag(u, SysInfo::Update::Usage))
-		refresh_usage();
-	if(SysInfo::has_flag(u, SysInfo::Update::Power))
-		refresh_battery();
-	if(SysInfo::has_flag(u, SysInfo::Update::Usage | SysInfo::Update::Power))
-		Island::request_redraw(true);
 }
 
 }

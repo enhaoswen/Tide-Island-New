@@ -30,7 +30,8 @@
 | Type alias                                | `PascalCase`        | `using Callback = ...;`         |
 | Function / method                         | `snake_case`        | `set_anchor_top()`              |
 | Local variable / parameter                | `snake_case`        | `island_width`                  |
-| Member variable (all members)             | `snake_case_`       | `width_`, `is_running_`         |
+| Private / protected member variable       | `snake_case_`       | `width_`, `is_running_`         |
+| Public member variable (struct field)     | `snake_case`        | `width`, `need_redraw`          |
 | Constant (`constexpr`, global/static const) | `k_snake_case`    | `k_priority_hover`              |
 | Enumerator                                | `PascalCase`        | `Button::Left`                  |
 | Namespace                                 | `PascalCase`        | `Island`, `StateManager`        |
@@ -79,13 +80,18 @@ const IslandState& get_island();
 void set_radius(float radius);
 ```
 
-**Every member variable ends in `_`**, including public fields of a plain struct.
+**Private and protected member variables end in `_`.** Public fields of a plain struct take no suffix.
 
 ```cpp
 struct IslandState {
-	uint16_t width_{};
-	uint16_t height_{};
-	bool     need_redraw_{true};
+	uint16_t width{};
+	uint16_t height{};
+	bool     need_redraw{true};
+};
+
+class Renderer {
+private:
+	bool is_running_{true};
 };
 ```
 
@@ -159,11 +165,12 @@ One-line function bodies are allowed **only inside class definitions**. Short la
 
 ```cpp
 struct Size {
-	int width() const { return w_; }
-	int w_{};
+	int area() const { return w * h; }
+	int w{};
+	int h{};
 };
 
-auto by_priority = [](const Item& a, const Item& b) { return a.priority_ < b.priority_; };
+auto by_priority = [](const Item& a, const Item& b) { return a.priority < b.priority; };
 ```
 
 ### 2.3 Classes & Namespaces

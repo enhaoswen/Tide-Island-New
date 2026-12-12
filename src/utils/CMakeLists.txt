@@ -1,4 +1,6 @@
-add_library(tide_utils STATIC color.cpp)
+add_library(tide_utils STATIC color.cpp
+        page_resource.cpp
+        page_resource.hpp)
 
 target_include_directories(tide_utils PUBLIC ${PROJECT_SOURCE_DIR}/src)
 

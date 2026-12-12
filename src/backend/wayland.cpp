@@ -779,6 +779,10 @@ int get_wayland_fd() {
 	return wayland_fd;
 }
 
+wl_display* get_display() {
+	return display.get();
+}
+
 void cancel_events() {
 	wl_display_cancel_read(display.get());
 }

@@ -15,7 +15,6 @@ enum class Tag : uint8_t {
 	Backlight,
 	Power,
 	PowerPoll,
-	Usage,
 };
 
 /// @brief Registers fd with the epoll instance for events; returns true on success.
@@ -58,13 +57,6 @@ bool dispatch();
 
 /// @brief Returns current brightness 0..1, or nullopt if unavailable.
 std::optional<float> get_brightness();
-
-}
-
-namespace SysInfo::Usage {
-
-/// @brief Drains the sampling timer and re-reads usage; returns true if it changed.
-bool dispatch();
 
 }
 

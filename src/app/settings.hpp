@@ -15,7 +15,8 @@ struct AppSettings {
 	uint16_t                fps_{}; // frame cap; 0 = uncapped
 	bool                    is_blur_{false};
 	bool                    is_24h_{true};
-	std::vector<CustomItem> custom_items_{}; // left to right, no duplicates
+	std::vector<CustomItem> custom_items_{};    // left to right, no duplicates
+	uint16_t                custom_interval_{1}; // seconds between custom page refreshes
 };
 
 /// @brief Returns the loaded application settings.

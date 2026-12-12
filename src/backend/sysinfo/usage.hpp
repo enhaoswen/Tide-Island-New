@@ -6,16 +6,19 @@
 
 namespace SysInfo::Usage {
 
-/// @brief Starts sampling once per second; changes arrive as Update::Usage. Does nothing if already started.
+/// @brief Opens the proc files and takes a first sample. Does nothing if already started.
 void start();
 
-/// @brief Stops sampling and closes its files. Values read as nullopt / empty afterward.
+/// @brief Closes the proc files. Values read as nullopt / empty afterward.
 void stop();
 
 /// @brief Returns true between a successful start and stop.
 [[nodiscard]] bool is_active();
 
-// CPU needs two samples, so it stays nullopt for a moment after start().
+/// @brief Re-reads CPU and memory usage; returns true if either changed. Does nothing while stopped.
+bool sample();
+
+// CPU is the busy share since the previous sample, so it stays nullopt until the second one.
 /// @brief Returns CPU usage as 0..100, or nullopt while stopped or unavailable.
 [[nodiscard]] std::optional<uint8_t> get_cpu();
 

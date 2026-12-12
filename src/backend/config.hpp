@@ -19,6 +19,10 @@ enum class CustomItem : uint8_t {
 /// @brief Number of CustomItem values; anything at or above it is invalid.
 inline constexpr uint8_t k_custom_item_count{3};
 
+/// @brief Allowed range of the custom page refresh interval, in seconds.
+inline constexpr uint16_t k_custom_interval_min{1};
+inline constexpr uint16_t k_custom_interval_max{3600};
+
 /// @brief Configuration persisted as JSON; member names are the serialized keys, initializers the defaults.
 struct TideConfig {
 	int16_t  zone{40};
@@ -29,6 +33,8 @@ struct TideConfig {
 	bool     twenty_four_h{false};
 	// Custom page items, left to right.
 	std::vector<CustomItem> custom_items{CustomItem::Cpu, CustomItem::Ram, CustomItem::Battery};
+	// Seconds between custom page refreshes; every item refreshes on the same tick.
+	uint16_t custom_interval{1};
 };
 
 /// @brief Loads the config file, writing the default config first if it is missing.

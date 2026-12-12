@@ -10,7 +10,6 @@
 
 #include "app/API.hpp"
 #include "app/island.hpp"
-#include "app/views/custom_view.hpp"
 #include "backend/sysinfo/sysinfo.hpp"
 #include "graphics/image.hpp"
 #include "graphics/renderer.hpp"
@@ -485,9 +484,6 @@ void level_changed(Kind k, Level from, Level to, int was, int now, bool has_sign
 }
 
 void on_sysinfo(SysInfo::Update u) {
-	// SysInfo has a single listener, so the custom page is fed from here.
-	CustomView::on_sysinfo(u);
-
 	// Several sources can change in one wakeup, so each is checked on its own.
 	if(SysInfo::has_flag(u, SysInfo::Update::Power)) {
 		const auto p{SysInfo::get_power()};

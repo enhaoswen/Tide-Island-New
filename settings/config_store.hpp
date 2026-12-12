@@ -20,6 +20,9 @@ class ConfigStore : public QObject {
 	Q_PROPERTY(bool blur READ get_blur WRITE set_blur NOTIFY changed)
 	Q_PROPERTY(bool twenty_four_h READ get_twenty_four_h WRITE set_twenty_four_h NOTIFY changed)
 	Q_PROPERTY(QList<int> custom_items READ get_custom_items WRITE set_custom_items NOTIFY changed)
+	Q_PROPERTY(int custom_interval READ get_custom_interval WRITE set_custom_interval NOTIFY changed)
+	Q_PROPERTY(int custom_interval_min READ get_custom_interval_min CONSTANT)
+	Q_PROPERTY(int custom_interval_max READ get_custom_interval_max CONSTANT)
 	Q_PROPERTY(QString resource_dir READ get_resource_dir CONSTANT)
 
 public:
@@ -33,6 +36,9 @@ public:
 	bool    get_blur() const { return config_.blur; }
 	bool    get_twenty_four_h() const { return config_.twenty_four_h; }
 	QList<int>  get_custom_items() const;
+	int         get_custom_interval() const { return config_.custom_interval; }
+	int         get_custom_interval_min() const { return Config::k_custom_interval_min; }
+	int         get_custom_interval_max() const { return Config::k_custom_interval_max; }
 	QString     get_resource_dir() const { return QStringLiteral(TIDE_RESOURCE_DIR); }
 
 	void set_zone(int value);
@@ -42,6 +48,7 @@ public:
 	void set_blur(bool value);
 	void set_twenty_four_h(bool value);
 	void set_custom_items(const QList<int>& value);
+	void set_custom_interval(int value);
 
 signals:
 	void changed();

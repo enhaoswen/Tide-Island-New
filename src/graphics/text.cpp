@@ -556,7 +556,7 @@ GlyphBitmap scale_strike(const GlyphBitmap& source, float scale, unsigned phase_
 	const auto columns{box_taps(result.width_, source.width_, (result.left_ - left) / scale, scale)};
 	const auto rows{box_taps(result.height_, source.height_, (top - result.top_) / scale, scale)};
 
-	vector<float> horizontal(static_cast<size_t>(source.height_) * result.width_);
+	PageVector<float> horizontal(static_cast<size_t>(source.height_) * result.width_);
 	for(unsigned y{}; y < source.height_; ++y) {
 		const auto* row{source.pixels_.data() + static_cast<size_t>(y) * source.width_};
 		for(unsigned x{}; x < result.width_; ++x) {
