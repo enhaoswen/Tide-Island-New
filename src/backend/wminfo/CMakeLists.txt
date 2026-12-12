@@ -1,4 +1,5 @@
 add_library(tide_wminfo STATIC
+        capture.cpp
         hyprland.cpp
         ${PROJECT_SOURCE_DIR}/third_party/wayland/ext-foreign-toplevel-list-v1-protocol.c
         ${PROJECT_SOURCE_DIR}/third_party/wayland/ext-image-capture-source-v1-protocol.c
