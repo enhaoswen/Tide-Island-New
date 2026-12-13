@@ -50,6 +50,12 @@ constexpr float   k_column_height{
 	k_column_max_rect * (k_workspace_rect_height + k_workspace_rect_gap) - k_workspace_rect_gap,
 };
 
+// Compositors that publish no window counts get numbers instead, with a capsule behind the active one.
+constexpr float k_number_pitch{22.f};
+constexpr float k_capsule_size{22.f};
+constexpr float k_capsule_alpha{.2f};
+constexpr float k_number_alpha{.45f};
+
 constexpr float  k_active_alpha{1.f};
 constexpr float  k_occupied_alpha{.55f};
 constexpr float  k_empty_alpha{.15f};
@@ -75,11 +81,14 @@ struct Item {
 // moving the window slides the strip instead of rebuilding, so it is clear which way the workspaces went.
 struct Workspaces {
 	Handle                                    root_{};    // viewport in the row
+	Handle                                    capsule_{}; // child of root_ behind strip_, numbers mode only
 	Handle                                    strip_{};   // child of root_, which has no layout, so x sticks
-	array<Handle, WmInfo::k_workspace_count>  columns_{}; // index = workspace id - 1
+	array<Handle, WmInfo::k_workspace_count>  columns_{}; // index = workspace id - 1; a number cell in numbers mode
+	array<Handle, WmInfo::k_workspace_count>  labels_{};  // the text in each number cell
 	array<uint8_t, WmInfo::k_workspace_count> rects_{};   // squares per column; 0 past the last one
-	size_t                                    first_{};   // index of the leftmost shown workspace
-	size_t                                    count_{};   // columns the viewport shows
+	bool                                      is_numbers_{};
+	size_t                                    first_{}; // index of the leftmost shown workspace
+	size_t                                    count_{}; // columns the viewport shows
 	bool                                      is_placed_{};
 };
 
@@ -200,6 +209,17 @@ Handle make_column(Object::Context& ctx, uint8_t n, float alpha) {
 	return column;
 }
 
+// A fixed-width cell with the workspace number centered in it.
+Handle make_number(Object::Context& ctx, size_t index, float alpha) {
+	const Handle cell{ctx.create_group(workspaces.strip_,
+		Frame{.x_ = 0.f, .y_ = 0.f, .width_ = k_number_pitch, .height_ = Widgets::k_page_height})};
+	ctx.set_layout(cell, Widgets::row(0.f));
+	const Handle label{Widgets::make_text(ctx, cell, font, {1.f, 1.f, 1.f, alpha})};
+	ctx.text(label).set_text(format("{}", index + 1));
+	workspaces.labels_[index] = label;
+	return cell;
+}
+
 // Gap from the value text's baseline to the page bottom. Values are centered by their ink box, which for
 // digits ends at the baseline.
 float baseline_inset() {
@@ -217,6 +237,41 @@ void clear_children(Object::Context& ctx, Handle parent) {
 			return;
 		ctx.destroy(*it);
 	}
+}
+
+// Recreates the strip for one style. Numbers are centered on the page with the capsule created first, so it
+// draws behind them; columns stand on the text baseline.
+void make_strip(bool is_numbers) {
+	Object::Context& ctx{*context};
+	Workspaces&      ws{workspaces};
+	clear_children(ctx, ws.root_);
+	const Handle root{ws.root_};
+	ws             = {};
+	ws.root_       = root;
+	ws.is_numbers_ = is_numbers;
+
+	if(is_numbers) {
+		ws.capsule_ = ctx.create_rect(ws.root_,
+			Object::RectDesc{
+				.frame_{.x_  = 0.f,
+					.y_      = (Widgets::k_page_height - k_capsule_size) * .5f,
+					.width_  = k_capsule_size,
+					.height_ = k_capsule_size},
+				.color_  = {1.f, 1.f, 1.f, k_capsule_alpha},
+				.radius_ = k_capsule_size * .5f,
+			});
+		ctx.set_opacity(ws.capsule_, 0.f);
+	}
+
+	const float y{is_numbers ? 0.f : Widgets::k_page_height - baseline_inset() - k_column_height};
+	const float h{is_numbers ? Widgets::k_page_height : k_column_height};
+	ws.strip_ = ctx.create_group(ws.root_, Frame{.x_ = 0.f, .y_ = y, .width_ = 0.f, .height_ = h});
+	Object::LayoutData layout{};
+	layout.dir_     = Object::Direction::Row;
+	layout.spacing_ = is_numbers ? 0.f : k_workspace_gap;
+	layout.align_   = is_numbers ? Object::Alignment::Center : Object::Alignment::End;
+	ctx.set_layout(ws.strip_, layout);
+	ctx.set_size_mode(ws.strip_, Object::Axis::Horizontal, Object::SizeMode::Fit);
 }
 
 void show(Item& item, string_view text, Level level) {
@@ -265,15 +320,21 @@ void fade(Handle h, Prop p, float to) {
 }
 
 // Rebuilds the columns when their squares change, otherwise fades their colors; then slides the strip to the
-// window around the active workspace and fades columns in and out at the viewport edges.
+// window around the active workspace and fades columns in and out at the viewport edges. Without window counts
+// the columns are numbers and a capsule springs to the active one.
 void redraw_workspace_bar() {
 	if(!context || !workspaces.root_)
 		return;
+
+	if(const bool is_numbers{!WmInfo::has_window_counts()}; is_numbers != workspaces.is_numbers_ || !workspaces.strip_)
+		make_strip(is_numbers);
 
 	Workspaces&   ws{workspaces};
 	const int32_t active{WmInfo::get_active_workspace()};
 	const auto&   all{WmInfo::get_workspaces()};
 	const auto    is_active = [active](size_t i) { return cmp_equal(i + 1, active); };
+	const float   pitch{ws.is_numbers_ ? k_number_pitch : k_workspace_pitch};
+	const float   gap{ws.is_numbers_ ? 0.f : k_workspace_gap};
 
 	// Workspaces 1 up to the highest one in use, so each keeps its place while lower ones come and go. While a
 	// window manager is connected, at least `limit` columns are shown, empty ones as placeholders.
@@ -289,25 +350,37 @@ void redraw_workspace_bar() {
 	const auto   first{static_cast<size_t>(clamp<ptrdiff_t>(center, 0, static_cast<ptrdiff_t>(last - count)))};
 	const auto   is_shown = [](size_t i, size_t from, size_t n) { return i >= from && i < from + n; };
 
+	// A number cell counts as one square, so cells are rebuilt only when workspaces come or go.
 	array<uint8_t, WmInfo::k_workspace_count> rects{};
 	for(size_t i{}; i < last; ++i)
-		rects[i] = rects_of(all[i]);
+		rects[i] = ws.is_numbers_ ? 1 : rects_of(all[i]);
+
+	const auto alpha_at{[&](size_t i) {
+		if(!ws.is_numbers_)
+			return alpha_of(all[i], is_active(i));
+		return is_active(i) ? k_active_alpha : k_number_alpha;
+	}};
 
 	const bool is_rebuilt{rects != ws.rects_};
 	if(is_rebuilt) {
 		clear_children(*context, ws.strip_);
 		ws.columns_ = {};
+		ws.labels_  = {};
 		ws.rects_   = rects;
 		for(size_t i{}; i < last; ++i) {
-			ws.columns_[i] = make_column(*context, rects[i], alpha_of(all[i], is_active(i)));
+			ws.columns_[i] =
+				ws.is_numbers_ ? make_number(*context, i, alpha_at(i)) : make_column(*context, rects[i], alpha_at(i));
 			// New columns start as the old window showed them, so the fade below still plays.
 			context->set_opacity(ws.columns_[i], ws.is_placed_ && is_shown(i, ws.first_, ws.count_) ? 1.f : 0.f);
 		}
 	} else {
 		for(size_t i{}; i < last; ++i) {
-			const float alpha{alpha_of(all[i], is_active(i))};
+			if(ws.is_numbers_) {
+				fade(ws.labels_[i], Prop::ColorA, alpha_at(i));
+				continue;
+			}
 			for(const Handle rect : context->children(ws.columns_[i]))
-				fade(rect, Prop::ColorA, alpha);
+				fade(rect, Prop::ColorA, alpha_at(i));
 		}
 	}
 
@@ -319,16 +392,35 @@ void redraw_workspace_bar() {
 			context->set_opacity(ws.columns_[i], opacity);
 	}
 
-	const float x{-static_cast<float>(first) * k_workspace_pitch};
+	const float x{-static_cast<float>(first) * pitch};
 	if(!ws.is_placed_)
 		context->set_prop(ws.strip_, Prop::X, x);
 	else if(first != ws.first_)
 		context->animate(Object::TAnimDesc{.h_ = ws.strip_, .to_ = x, .t_ = k_slide, .delay_ = 0.f, .p_ = Prop::X});
+
+	// The capsule lives in viewport coordinates, so it stays put while the strip slides under it.
+	if(ws.capsule_) {
+		const bool  is_visible{active >= 1 && is_shown(static_cast<size_t>(active - 1), first, count)};
+		const float capsule_x{is_visible
+				? static_cast<float>(static_cast<size_t>(active - 1) - first) * pitch + (pitch - k_capsule_size) * .5f
+				: 0.f};
+		const bool  was_visible{context->get_prop(ws.capsule_, Prop::Opacity).value_or(0.f) > 0.f};
+		if(is_visible && (!ws.is_placed_ || !was_visible))
+			context->set_prop(ws.capsule_, Prop::X, capsule_x);
+		else if(is_visible)
+			context->animate(Object::SAnimDesc{.h_ = ws.capsule_,
+				.to_                               = capsule_x,
+				.s_                                = Springs::k_smooth,
+				.delay_                            = 0.f,
+				.p_                                = Prop::X});
+		fade(ws.capsule_, Prop::Opacity, is_visible ? 1.f : 0.f);
+	}
+
 	ws.first_     = first;
 	ws.is_placed_ = true;
 
 	if(count != ws.count_ || is_rebuilt) {
-		const float view_w{count > 0 ? static_cast<float>(count) * k_workspace_pitch - k_workspace_gap : 0.f};
+		const float view_w{count > 0 ? static_cast<float>(count) * pitch - gap : 0.f};
 		context->set_size(ws.root_, view_w, Widgets::k_page_height);
 		ws.count_ = count;
 		relayout();
@@ -398,17 +490,7 @@ void start(Object::Context& ctx, Handle page, FontHandle arg_font, void (*arg_on
 					Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = Widgets::k_page_height});
 				ctx.set_clip(workspaces.root_, true);
 
-				// The strip stands on the text baseline.
-				const float strip_y{Widgets::k_page_height - baseline_inset() - k_column_height};
-				workspaces.strip_ = ctx.create_group(workspaces.root_,
-					Frame{.x_ = 0.f, .y_ = strip_y, .width_ = 0.f, .height_ = k_column_height});
-				Object::LayoutData strip_layout{};
-				strip_layout.dir_     = Object::Direction::Row;
-				strip_layout.spacing_ = k_workspace_gap;
-				strip_layout.align_   = Object::Alignment::End;
-				ctx.set_layout(workspaces.strip_, strip_layout);
-				ctx.set_size_mode(workspaces.strip_, Object::Axis::Horizontal, Object::SizeMode::Fit);
-
+				make_strip(!WmInfo::has_window_counts());
 				redraw_workspace_bar();
 				break;
 			}

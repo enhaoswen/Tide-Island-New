@@ -115,6 +115,10 @@ void set_listener(void (*listener)(Update));
 /// @brief Returns the active workspace of the focused monitor, or 0 when unknown. May lie outside 1 to 10.
 [[nodiscard]] int32_t get_active_workspace();
 
+/// @brief Returns true if Workspace::window_count is known. Some compositors publish no window list; their
+/// counts stay 0, which must not be read as empty.
+[[nodiscard]] bool has_window_counts();
+
 namespace Windows {
 
 /// @brief Refresh rates of the Windows layer.

@@ -1,10 +1,18 @@
 #include "backend/wminfo/wminfo.hpp"
 
 #include <array>
+#include <span>
+#include <string_view>
 
+#include "backend/wminfo/detail.hpp"
 #include "backend/wminfo/detect.hpp"
+#include "backend/wminfo/ext_workspace.hpp"
 #include "backend/wminfo/hyprland.hpp"
+#ifdef TIDE_HAS_KWIN
+#include "backend/wminfo/kwin.hpp"
+#endif
 #include "backend/wminfo/niri.hpp"
+#include "backend/wminfo/sway.hpp"
 #include "utils/log.hpp"
 
 using namespace std;
@@ -13,284 +21,284 @@ namespace WmInfo {
 
 namespace {
 
-enum class Backend : uint8_t {
-	Hyprland,
-	Niri,
-	None,
+// The Windows layer; only backends that can list and capture windows have one.
+struct WindowsBackend {
+	bool (*start)(const Windows::Options&);
+	void (*stop)();
+	bool (*is_active)();
+	span<const Window> (*get_windows)();
+	bool (*watch)(uint64_t);
+	void (*unwatch)(uint64_t);
+	void (*unwatch_all)();
+	const Image* (*get_image)(uint64_t);
 };
 
-Backend backend{Backend::None};
+struct Backend {
+	string_view name;
+	bool (*start)();
+	void (*stop)();
+	bool (*is_active)();
+	int (*get_fd)();
+	void (*process)();
+	void (*set_listener)(void (*)(Update));
+	span<const Monitor> (*get_monitors)();
+	const array<Workspace, k_workspace_count>& (*get_workspaces)();
+	int32_t (*get_active_workspace)();
+	bool (*has_window_counts)();
+	const WindowsBackend* windows;
+};
+
+constexpr WindowsBackend k_hyprland_windows{
+	.start       = Hyprland::Windows::start,
+	.stop        = Hyprland::Windows::stop,
+	.is_active   = Hyprland::Windows::is_active,
+	.get_windows = Hyprland::Windows::get_windows,
+	.watch       = Hyprland::Windows::watch,
+	.unwatch     = Hyprland::Windows::unwatch,
+	.unwatch_all = Hyprland::Windows::unwatch_all,
+	.get_image   = Hyprland::Windows::get_image,
+};
+
+constexpr Backend k_hyprland{
+	.name                 = "Hyprland",
+	.start                = Hyprland::start,
+	.stop                 = Hyprland::stop,
+	.is_active            = Hyprland::is_active,
+	.get_fd               = Hyprland::get_fd,
+	.process              = Hyprland::process,
+	.set_listener         = Hyprland::set_listener,
+	.get_monitors         = Hyprland::get_monitors,
+	.get_workspaces       = Hyprland::get_workspaces,
+	.get_active_workspace = Hyprland::get_active_workspace,
+	.has_window_counts    = [] { return true; },
+	.windows              = &k_hyprland_windows,
+};
+
+constexpr Backend k_niri{
+	.name                 = "niri",
+	.start                = Niri::start,
+	.stop                 = Niri::stop,
+	.is_active            = Niri::is_active,
+	.get_fd               = Niri::get_fd,
+	.process              = Niri::process,
+	.set_listener         = Niri::set_listener,
+	.get_monitors         = Niri::get_monitors,
+	.get_workspaces       = Niri::get_workspaces,
+	.get_active_workspace = Niri::get_active_workspace,
+	.has_window_counts    = [] { return true; },
+	.windows              = nullptr,
+};
+
+constexpr Backend k_sway{
+	.name                 = "Sway",
+	.start                = Sway::start,
+	.stop                 = Sway::stop,
+	.is_active            = Sway::is_active,
+	.get_fd               = Sway::get_fd,
+	.process              = Sway::process,
+	.set_listener         = Sway::set_listener,
+	.get_monitors         = Sway::get_monitors,
+	.get_workspaces       = Sway::get_workspaces,
+	.get_active_workspace = Sway::get_active_workspace,
+	.has_window_counts    = [] { return true; },
+	.windows              = nullptr,
+};
+
+#ifdef TIDE_HAS_KWIN
+constexpr Backend k_kwin{
+	.name                 = "KWin",
+	.start                = KWin::start,
+	.stop                 = KWin::stop,
+	.is_active            = KWin::is_active,
+	.get_fd               = KWin::get_fd,
+	.process              = KWin::process,
+	.set_listener         = KWin::set_listener,
+	.get_monitors         = KWin::get_monitors,
+	.get_workspaces       = KWin::get_workspaces,
+	.get_active_workspace = KWin::get_active_workspace,
+	.has_window_counts    = KWin::has_window_counts,
+	.windows              = nullptr,
+};
+#endif
+
+constexpr Backend k_ext_workspace{
+	.name                 = "ext-workspace-v1",
+	.start                = ExtWorkspace::start,
+	.stop                 = ExtWorkspace::stop,
+	.is_active            = ExtWorkspace::is_active,
+	.get_fd               = ExtWorkspace::get_fd,
+	.process              = ExtWorkspace::process,
+	.set_listener         = ExtWorkspace::set_listener,
+	.get_monitors         = ExtWorkspace::get_monitors,
+	.get_workspaces       = ExtWorkspace::get_workspaces,
+	.get_active_workspace = ExtWorkspace::get_active_workspace,
+	.has_window_counts    = [] { return false; },
+	.windows              = nullptr,
+};
+
+constexpr auto k_absent_workspaces{Detail::absent_workspaces()};
+
+const Backend* backend{};
 void (*listener)(Update){};
 
-void apply_listener() {
-	switch(backend) {
-		case Backend::Hyprland:
-			Hyprland::set_listener(listener);
-			break;
-		case Backend::Niri:
-			Niri::set_listener(listener);
-			break;
-		case Backend::None:
-			break;
+// Backends to try in order. The compositor's own IPC comes first since it knows window counts; the generic
+// protocol is the fallback for everything else.
+span<const Backend* const> get_candidates(Compositor compositor) {
+	static constexpr array k_hyprland_first{&k_hyprland, &k_ext_workspace};
+	static constexpr array k_niri_first{&k_niri, &k_ext_workspace};
+	static constexpr array k_sway_first{&k_sway, &k_ext_workspace};
+	static constexpr array k_generic{&k_ext_workspace};
+#ifdef TIDE_HAS_KWIN
+	static constexpr array k_kwin_first{&k_kwin, &k_ext_workspace};
+	static constexpr array k_any{&k_hyprland, &k_niri, &k_sway, &k_kwin, &k_ext_workspace};
+#else
+	static constexpr array k_kwin_first{&k_ext_workspace};
+	static constexpr array k_any{&k_hyprland, &k_niri, &k_sway, &k_ext_workspace};
+#endif
+	switch(compositor) {
+		case Compositor::Hyprland:
+			return k_hyprland_first;
+		case Compositor::Niri:
+			return k_niri_first;
+		case Compositor::Sway:
+			return k_sway_first;
+		case Compositor::KWin:
+			return k_kwin_first;
+		case Compositor::Unknown:
+			return k_any;
+		default:
+			return k_generic;
 	}
 }
 
-// Workspaces 1 to k_workspace_count with is_present false, the state every backend reports when stopped.
-constexpr auto absent_workspaces() {
-	array<Workspace, k_workspace_count> out{};
-	for(int32_t i{}; i < k_workspace_count; ++i)
-		out[static_cast<size_t>(i)].id = i + 1;
-	return out;
-}
-
-constexpr auto k_absent_workspaces{absent_workspaces()};
-
-bool try_start(Backend b) {
-	bool is_started{};
-	switch(b) {
-		case Backend::Hyprland:
-			is_started = Hyprland::start();
-			break;
-		case Backend::Niri:
-			is_started = Niri::start();
-			break;
-		case Backend::None:
-			break;
-	}
-	if(is_started) {
-		backend = b;
-		apply_listener();
-	}
-	return is_started;
+// The compositor cannot change under a running island, so it is detected once.
+const Detection& get_detection() {
+	static const Detection detection{[] {
+		const Detection d{detect_compositor()};
+		Log::logger(Log::LogLevel::Debug,
+			"WmInfo: detected compositor {} by {}",
+			get_name(d.compositor),
+			get_name(d.source));
+		return d;
+	}()};
+	return detection;
 }
 
 }
 
 void start() {
-	switch(backend) {
-		case Backend::Hyprland:
-			Hyprland::start();
-			return;
-		case Backend::Niri:
-			Niri::start();
-			return;
-		case Backend::None:
-			break;
+	if(backend) {
+		backend->start();
+		return;
 	}
 
-	const Detection detection{detect_compositor()};
-	Log::logger(Log::LogLevel::Debug,
-		"WmInfo: detected compositor {} by {}",
-		get_name(detection.compositor),
-		get_name(detection.source));
-
-	// Add new backends here. An unknown compositor tries every backend; the first one that answers wins.
-	switch(detection.compositor) {
-		case Compositor::Hyprland:
-			if(try_start(Backend::Hyprland))
-				return;
-			break;
-		case Compositor::Niri:
-			if(try_start(Backend::Niri))
-				return;
-			break;
-		case Compositor::Unknown:
-			if(try_start(Backend::Hyprland) || try_start(Backend::Niri))
-				return;
-			break;
-		default:
-			Log::logger(Log::LogLevel::Error,
-				"WmInfo: compositor {} is not supported yet",
-				get_name(detection.compositor));
+	const Compositor compositor{get_detection().compositor};
+	for(const Backend* b : get_candidates(compositor)) {
+		if(b->start()) {
+			backend = b;
+			backend->set_listener(listener);
+			Log::logger(Log::LogLevel::Debug, "WmInfo: using the {} backend", b->name);
 			return;
+		}
 	}
-	Log::logger(Log::LogLevel::Error, "WmInfo: no supported window manager found");
+	Log::logger(Log::LogLevel::Error, "WmInfo: no supported interface found for compositor {}", get_name(compositor));
 }
 
 void stop() {
-	switch(backend) {
-		case Backend::Hyprland:
-			Hyprland::stop();
-			break;
-		case Backend::Niri:
-			Niri::stop();
-			break;
-		case Backend::None:
-			break;
-	}
-	backend = Backend::None;
+	if(backend)
+		backend->stop();
+	backend = nullptr;
 }
 
 bool is_active() {
-	switch(backend) {
-		case Backend::Hyprland:
-			return Hyprland::is_active();
-		case Backend::Niri:
-			return Niri::is_active();
-		case Backend::None:
-			break;
-	}
-	return false;
+	return backend && backend->is_active();
 }
 
 int get_fd() {
-	switch(backend) {
-		case Backend::Hyprland:
-			return Hyprland::get_fd();
-		case Backend::Niri:
-			return Niri::get_fd();
-		case Backend::None:
-			break;
-	}
-	return -1;
+	return backend ? backend->get_fd() : -1;
 }
 
 void process() {
-	switch(backend) {
-		case Backend::Hyprland:
-			Hyprland::process();
-			break;
-		case Backend::Niri:
-			Niri::process();
-			break;
-		case Backend::None:
-			break;
-	}
+	if(backend)
+		backend->process();
 }
 
 void set_listener(void (*l)(Update)) {
 	listener = l;
-	apply_listener();
+	if(backend)
+		backend->set_listener(listener);
 }
 
 span<const Monitor> get_monitors() {
-	switch(backend) {
-		case Backend::Hyprland:
-			return Hyprland::get_monitors();
-		case Backend::Niri:
-			return Niri::get_monitors();
-		case Backend::None:
-			break;
-	}
-	return {};
+	return backend ? backend->get_monitors() : span<const Monitor>{};
 }
 
 const array<Workspace, k_workspace_count>& get_workspaces() {
-	switch(backend) {
-		case Backend::Hyprland:
-			return Hyprland::get_workspaces();
-		case Backend::Niri:
-			return Niri::get_workspaces();
-		case Backend::None:
-			break;
-	}
-	return k_absent_workspaces;
+	return backend ? backend->get_workspaces() : k_absent_workspaces;
 }
 
 int32_t get_active_workspace() {
-	switch(backend) {
-		case Backend::Hyprland:
-			return Hyprland::get_active_workspace();
-		case Backend::Niri:
-			return Niri::get_active_workspace();
-		case Backend::None:
-			break;
-	}
-	return 0;
+	return backend ? backend->get_active_workspace() : 0;
+}
+
+bool has_window_counts() {
+	return backend && backend->has_window_counts();
 }
 
 namespace Windows {
 
-void start(const Options& options) {
-	switch(backend) {
-		case Backend::Hyprland:
-			Hyprland::Windows::start(options);
-			return;
-		case Backend::Niri:
-			Log::logger(Log::LogLevel::Error, "WmInfo: window tracking is not supported on niri");
-			return;
-		case Backend::None:
-			break;
-	}
+namespace {
 
-	Log::logger(Log::LogLevel::Error, "WmInfo: no window manager is active; call WmInfo::start() first");
+const WindowsBackend* get_windows_backend() {
+	return backend ? backend->windows : nullptr;
+}
+
+}
+
+void start(const Options& options) {
+	if(const auto* w{get_windows_backend()}) {
+		w->start(options);
+		return;
+	}
+	if(backend)
+		Log::logger(Log::LogLevel::Error, "WmInfo: window tracking is not supported by the {} backend", backend->name);
+	else
+		Log::logger(Log::LogLevel::Error, "WmInfo: no window manager is active; call WmInfo::start() first");
 }
 
 void stop() {
-	switch(backend) {
-		case Backend::Hyprland:
-			Hyprland::Windows::stop();
-			break;
-		case Backend::Niri:
-		case Backend::None:
-			break;
-	}
+	if(const auto* w{get_windows_backend()})
+		w->stop();
 }
 
 bool is_active() {
-	switch(backend) {
-		case Backend::Hyprland:
-			return Hyprland::Windows::is_active();
-		case Backend::Niri:
-		case Backend::None:
-			break;
-	}
-	return false;
+	const auto* w{get_windows_backend()};
+	return w && w->is_active();
 }
 
 span<const Window> get_windows() {
-	switch(backend) {
-		case Backend::Hyprland:
-			return Hyprland::Windows::get_windows();
-		case Backend::Niri:
-		case Backend::None:
-			break;
-	}
-	return {};
+	const auto* w{get_windows_backend()};
+	return w ? w->get_windows() : span<const Window>{};
 }
 
 bool watch(uint64_t address) {
-	switch(backend) {
-		case Backend::Hyprland:
-			return Hyprland::Windows::watch(address);
-		case Backend::Niri:
-		case Backend::None:
-			break;
-	}
-	return false;
+	const auto* w{get_windows_backend()};
+	return w && w->watch(address);
 }
 
 void unwatch(uint64_t address) {
-	switch(backend) {
-		case Backend::Hyprland:
-			Hyprland::Windows::unwatch(address);
-			break;
-		case Backend::Niri:
-		case Backend::None:
-			break;
-	}
+	if(const auto* w{get_windows_backend()})
+		w->unwatch(address);
 }
 
 void unwatch_all() {
-	switch(backend) {
-		case Backend::Hyprland:
-			Hyprland::Windows::unwatch_all();
-			break;
-		case Backend::Niri:
-		case Backend::None:
-			break;
-	}
+	if(const auto* w{get_windows_backend()})
+		w->unwatch_all();
 }
 
 const Image* get_image(uint64_t address) {
-	switch(backend) {
-		case Backend::Hyprland:
-			return Hyprland::Windows::get_image(address);
-		case Backend::Niri:
-		case Backend::None:
-			break;
-	}
-	return nullptr;
+	const auto* w{get_windows_backend()};
+	return w ? w->get_image(address) : nullptr;
 }
 
 }

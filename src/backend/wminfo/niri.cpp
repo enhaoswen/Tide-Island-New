@@ -15,15 +15,11 @@
 #include <utility>
 #include <vector>
 
-#include <fcntl.h>
-#include <malloc.h>
+#include <glaze/json/read.hpp>
 #include <poll.h>
 #include <unistd.h>
-#include <glaze/json/read.hpp>
-#include <sys/socket.h>
-#include <sys/time.h>
-#include <sys/un.h>
 
+#include "backend/wminfo/detail.hpp"
 #include "utils/log.hpp"
 #include "utils/page_resource.hpp"
 
@@ -102,11 +98,12 @@ struct glz::meta<Niri::Raw::OutputsReply> {
 namespace {
 
 using Niri::Update;
+using namespace WmInfo::Detail;
 
 constexpr glz::opts    k_read_opts{.error_on_unknown_keys = false};
-constexpr timeval      k_ipc_timeout{.tv_sec = 1, .tv_usec = 0};
 constexpr milliseconds k_snapshot_timeout{1000};
-constexpr size_t       k_max_line{size_t{1024} * 1024};
+// WindowsChanged carries every window with its title, so lines can be long.
+constexpr size_t k_max_line{size_t{1024} * 1024};
 
 struct OutputInfo {
 	string  name;
@@ -128,80 +125,26 @@ bool        has_windows{};
 pmr::vector<OutputInfo>           outputs{&arena};
 pmr::vector<Niri::Raw::Workspace> raw_workspaces{&arena};
 pmr::vector<Niri::Raw::Window>    raw_windows{&arena};
-pmr::vector<Niri::Monitor>        monitors{&arena};
+Monitors                          monitors{&arena};
 
-constexpr array<Niri::Workspace, Niri::k_workspace_count> absent_workspaces() {
-	array<Niri::Workspace, Niri::k_workspace_count> out{};
-	for(int32_t i{}; i < Niri::k_workspace_count; ++i)
-		out[static_cast<size_t>(i)].id = i + 1;
-	return out;
-}
-
-array<Niri::Workspace, Niri::k_workspace_count> workspaces{absent_workspaces()};
-int32_t                                         active_workspace{};
+Workspaces workspaces{absent_workspaces()};
+int32_t    active_workspace{};
 
 void (*listener)(Update){};
 
-void notify(Update u) {
-	if(u != Update::None && listener)
-		listener(u);
-}
-
-template<typename C>
-void release(C& c) {
-	C{c.get_allocator()}.swap(c);
-}
-
-void trim_heap() {
-#ifdef __GLIBC__
-	malloc_trim(0);
-#endif
-}
-
-uint16_t to_u16(int64_t v) {
-	return static_cast<uint16_t>(clamp<int64_t>(v, 0, UINT16_MAX));
-}
-
-constexpr bool is_tracked(int32_t idx) {
-	return idx >= 1 && idx <= Niri::k_workspace_count;
-}
-
+// Connects to the niri socket and sends one request; returns the descriptor, or -1.
 int open_request(string_view request) {
-	sockaddr_un addr{.sun_family = AF_UNIX, .sun_path = {}};
-	if(socket_path.size() >= sizeof(addr.sun_path)) {
-		Log::logger(Log::LogLevel::Warning, R"_(Niri: socket path too long, path="{}")_", socket_path);
+	const int fd{connect_unix(socket_path, "Niri")};
+	if(fd == -1)
 		return -1;
-	}
-	ranges::copy(socket_path, addr.sun_path);
-
-	const int fd{socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0)};
-	if(fd == -1) {
-		Log::logger(Log::LogLevel::Warning, "Niri: socket failed: {}", strerror(errno));
-		return -1;
-	}
-	if(connect(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) == -1) {
-		Log::logger(Log::LogLevel::Warning, R"_(Niri: connect failed: {}, path="{}")_", strerror(errno), socket_path);
+	if(!send_all(fd, format("\"{}\"\n", request), "Niri")) {
 		close(fd);
 		return -1;
-	}
-	setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &k_ipc_timeout, sizeof(k_ipc_timeout));
-	setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &k_ipc_timeout, sizeof(k_ipc_timeout));
-
-	const string line{format("\"{}\"\n", request)};
-	for(size_t sent{}; sent < line.size();) {
-		const ssize_t n{send(fd, line.data() + sent, line.size() - sent, MSG_NOSIGNAL)};
-		if(n == -1 && errno == EINTR)
-			continue;
-		if(n <= 0) {
-			Log::logger(Log::LogLevel::Warning, "Niri: send {} failed: {}", request, strerror(errno));
-			close(fd);
-			return -1;
-		}
-		sent += static_cast<size_t>(n);
 	}
 	return fd;
 }
 
+// Sends a request and returns its single-line reply.
 optional<string> request(string_view request) {
 	const int fd{open_request(request)};
 	if(fd == -1)
@@ -268,7 +211,7 @@ Update rebuild() {
 	const auto             focused{ranges::find_if(raw_workspaces, &Niri::Raw::Workspace::is_focused)};
 	const optional<string> focused_output{focused == raw_workspaces.end() ? nullopt : focused->output};
 
-	pmr::vector<Niri::Monitor> new_monitors{&arena};
+	Monitors new_monitors{&arena};
 	new_monitors.reserve(outputs.size());
 	for(size_t i{}; i < outputs.size(); ++i) {
 		const auto& o{outputs[i]};
@@ -304,17 +247,7 @@ Update rebuild() {
 	}
 
 	const int32_t new_active{focused == raw_workspaces.end() ? 0 : focused->idx};
-
-	const auto focus{[](const Niri::Monitor& m) { return pair{m.active_workspace, m.is_focused}; }};
-	Update     changed{};
-	if(new_monitors != monitors || new_workspaces != workspaces)
-		changed = Update::Workspaces;
-	if(!ranges::equal(new_monitors, monitors, {}, focus, focus) || new_active != active_workspace)
-		changed = changed | Update::Active;
-	monitors         = std::move(new_monitors);
-	workspaces       = new_workspaces;
-	active_workspace = new_active;
-	return changed;
+	return commit(monitors, workspaces, active_workspace, std::move(new_monitors), new_workspaces, new_active);
 }
 
 void activate(uint64_t id, bool is_focused) {
@@ -371,24 +304,7 @@ bool handle_event(string_view line) {
 }
 
 bool read_events(bool& is_changed) {
-	array<char, 4096> buf{};
-	bool              is_open{true};
-	while(true) {
-		const ssize_t n{read(event_fd, buf.data(), buf.size())};
-		if(n > 0) {
-			line_buffer.append(buf.data(), static_cast<size_t>(n));
-			continue;
-		}
-		if(n == -1 && errno == EINTR)
-			continue;
-		if(n == -1 && (errno == EAGAIN || errno == EWOULDBLOCK))
-			break;
-		Log::logger(Log::LogLevel::Warning,
-			"Niri: event socket closed{}",
-			n == 0 ? string{} : format(": {}", strerror(errno)));
-		is_open = false;
-		break;
-	}
+	const bool is_open{read_available(event_fd, line_buffer, "Niri")};
 
 	size_t start{};
 	for(size_t end; (end = line_buffer.find('\n', start)) != string::npos; start = end + 1)
@@ -422,8 +338,7 @@ bool start() {
 		stop();
 		return false;
 	}
-	if(const int flags{fcntl(event_fd, F_GETFL)}; flags == -1 || fcntl(event_fd, F_SETFL, flags | O_NONBLOCK) == -1) {
-		Log::logger(Log::LogLevel::Error, "Niri: cannot make the event socket non-blocking: {}", strerror(errno));
+	if(!set_nonblocking(event_fd, "Niri")) {
 		stop();
 		return false;
 	}
@@ -487,11 +402,11 @@ void process() {
 	bool is_changed{};
 	if(!read_events(is_changed)) {
 		stop();
-		notify(Update::Active | Update::Workspaces);
+		notify(listener, Update::Active | Update::Workspaces);
 		return;
 	}
 	if(is_changed)
-		notify(rebuild());
+		notify(listener, rebuild());
 }
 
 void set_listener(void (*l)(Update)) {
