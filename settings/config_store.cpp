@@ -71,3 +71,9 @@ void ConfigStore::set_custom_interval(int value) {
 	update(config_.custom_interval,
 		std::clamp(value, int{Config::k_custom_interval_min}, int{Config::k_custom_interval_max}));
 }
+
+void ConfigStore::set_custom_workspaces(int value) {
+	update(config_.custom_workspaces,
+		static_cast<uint8_t>(
+			std::clamp(value, int{Config::k_custom_workspaces_min}, int{Config::k_custom_workspaces_max})));
+}

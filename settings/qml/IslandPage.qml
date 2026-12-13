@@ -110,5 +110,17 @@ SettingsPage {
                 onCommitted: value => ConfigStore.custom_interval = value
             }
         }
+
+        SettingRow {
+            title: "Workspaces shown"
+            description: "Most workspaces the page shows at once. With more, it shows the ones around the active workspace."
+
+            NumberField {
+                value: ConfigStore.custom_workspaces
+                from: ConfigStore.custom_workspaces_min
+                to: ConfigStore.custom_workspaces_max
+                onCommitted: value => ConfigStore.custom_workspaces = value
+            }
+        }
     }
 }

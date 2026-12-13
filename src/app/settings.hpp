@@ -17,6 +17,7 @@ struct AppSettings {
 	bool                    is_24h_{true};
 	std::vector<CustomItem> custom_items_{};    // left to right, no duplicates
 	uint16_t                custom_interval_{1}; // seconds between custom page refreshes
+	uint8_t                 custom_workspaces_{5}; // most workspaces the custom page shows
 };
 
 /// @brief Returns the loaded application settings.

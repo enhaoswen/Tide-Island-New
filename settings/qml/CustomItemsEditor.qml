@@ -300,6 +300,18 @@ Item {
         readonly property var def: editor.definition(itemId)
         readonly property bool hasBars: chip.def !== null && chip.def.bars !== undefined
         readonly property bool showBars: hasBars && !showName
+        // The sample workspaces the island would show under the current limit, centered on the active one.
+        readonly property var shownBars: {
+            if (!hasBars)
+                return []
+            const all = def.bars
+            const count = Math.min(all.length, ConfigStore.custom_workspaces)
+            const first = Math.max(0, Math.min(def.active - 1 - Math.floor(count / 2), all.length - count))
+            const out = []
+            for (let i = first; i < first + count; i++)
+                out.push({workspaceId: i + 1, windows: all[i]})
+            return out
+        }
         readonly property bool isHeld: editor.dragActive && editor.dragItemId === itemId
             && editor.dragFromIsland === inIsland && isInteractive
 
@@ -349,14 +361,15 @@ Item {
                     spacing: 7
 
                     Repeater {
-                        model: chip.hasBars ? chip.def.bars : []
+                        model: chip.shownBars
 
                         // Height of a full column: 3 squares of 4px with 2px gaps.
                         Item {
                             id: bar
 
-                            readonly property color squareColor: index + 1 === chip.def.active ? "#ffffff"
-                                : (modelData > 0 ? "#8cffffff" : "#26ffffff")
+                            required property var modelData
+                            readonly property color squareColor: modelData.workspaceId === chip.def.active
+                                ? "#ffffff" : (modelData.windows > 0 ? "#8cffffff" : "#26ffffff")
 
                             width: 5
                             height: 16
@@ -366,7 +379,7 @@ Item {
                                 spacing: 2
 
                                 Repeater {
-                                    model: Math.max(1, Math.min(modelData, 3))
+                                    model: Math.max(1, Math.min(bar.modelData.windows, 3))
 
                                     Rectangle {
                                         width: 5

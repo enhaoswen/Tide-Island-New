@@ -24,6 +24,10 @@ inline constexpr uint8_t k_custom_item_count{4};
 inline constexpr uint16_t k_custom_interval_min{1};
 inline constexpr uint16_t k_custom_interval_max{3600};
 
+/// @brief Allowed range of how many workspaces the custom page shows at once.
+inline constexpr uint8_t k_custom_workspaces_min{1};
+inline constexpr uint8_t k_custom_workspaces_max{10};
+
 /// @brief Configuration persisted as JSON; member names are the serialized keys, initializers the defaults.
 struct TideConfig {
 	int16_t  zone{40};
@@ -36,6 +40,8 @@ struct TideConfig {
 	std::vector<CustomItem> custom_items{CustomItem::Cpu, CustomItem::Ram, CustomItem::Battery};
 	// Seconds between custom page refreshes; every item refreshes on the same tick.
 	uint16_t custom_interval{1};
+	// Most workspaces the custom page shows; past it, a window centered on the active one.
+	uint8_t custom_workspaces{5};
 };
 
 /// @brief Loads the config file, writing the default config first if it is missing.

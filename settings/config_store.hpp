@@ -23,6 +23,9 @@ class ConfigStore : public QObject {
 	Q_PROPERTY(int custom_interval READ get_custom_interval WRITE set_custom_interval NOTIFY changed)
 	Q_PROPERTY(int custom_interval_min READ get_custom_interval_min CONSTANT)
 	Q_PROPERTY(int custom_interval_max READ get_custom_interval_max CONSTANT)
+	Q_PROPERTY(int custom_workspaces READ get_custom_workspaces WRITE set_custom_workspaces NOTIFY changed)
+	Q_PROPERTY(int custom_workspaces_min READ get_custom_workspaces_min CONSTANT)
+	Q_PROPERTY(int custom_workspaces_max READ get_custom_workspaces_max CONSTANT)
 	Q_PROPERTY(QString resource_dir READ get_resource_dir CONSTANT)
 
 public:
@@ -39,6 +42,9 @@ public:
 	int         get_custom_interval() const { return config_.custom_interval; }
 	int         get_custom_interval_min() const { return Config::k_custom_interval_min; }
 	int         get_custom_interval_max() const { return Config::k_custom_interval_max; }
+	int         get_custom_workspaces() const { return config_.custom_workspaces; }
+	int         get_custom_workspaces_min() const { return Config::k_custom_workspaces_min; }
+	int         get_custom_workspaces_max() const { return Config::k_custom_workspaces_max; }
 	QString     get_resource_dir() const { return QStringLiteral(TIDE_RESOURCE_DIR); }
 
 	void set_zone(int value);
@@ -49,6 +55,7 @@ public:
 	void set_twenty_four_h(bool value);
 	void set_custom_items(const QList<int>& value);
 	void set_custom_interval(int value);
+	void set_custom_workspaces(int value);
 
 signals:
 	void changed();

@@ -42,8 +42,9 @@ constexpr uint8_t k_battery_error{10};
 constexpr float   k_workspace_rect_width{5.f};
 constexpr float   k_workspace_rect_height{4.f};
 constexpr float   k_workspace_rect_gap{2.f};
-constexpr float   k_workspace_rect_radius{2.f};
+constexpr float   k_workspace_rect_radius{1.5f};
 constexpr float   k_workspace_gap{7.f};
+constexpr float   k_workspace_pitch{k_workspace_rect_width + k_workspace_gap};
 constexpr uint8_t k_column_max_rect{3};
 constexpr float   k_column_height{
 	k_column_max_rect * (k_workspace_rect_height + k_workspace_rect_gap) - k_workspace_rect_gap,
@@ -53,6 +54,7 @@ constexpr float  k_active_alpha{1.f};
 constexpr float  k_occupied_alpha{.55f};
 constexpr float  k_empty_alpha{.15f};
 constexpr Timing k_fade{.duration_ = 250.f, .ease_ = Ease::OutCubic};
+constexpr Timing k_slide{.duration_ = 320.f, .ease_ = Ease::OutCubic};
 
 // CPU needs a second sample, so the first refresh comes early instead of a whole interval later.
 constexpr milliseconds k_first_refresh{250};
@@ -69,10 +71,16 @@ struct Item {
 	Level       level_{};
 };
 
+// Every column from workspace 1 to the last sits on a strip; a clipping viewport shows `count_` of them, and
+// moving the window slides the strip instead of rebuilding, so it is clear which way the workspaces went.
 struct Workspaces {
-	Handle root_{}; // stable item of row; only its children are rebuilt
-	array<Handle, WmInfo::k_workspace_count>  columns_{};
-	array<uint8_t, WmInfo::k_workspace_count> rects_{}; // squares per column; 0 past the last one shown
+	Handle                                    root_{};    // viewport in the row
+	Handle                                    strip_{};   // child of root_, which has no layout, so x sticks
+	array<Handle, WmInfo::k_workspace_count>  columns_{}; // index = workspace id - 1
+	array<uint8_t, WmInfo::k_workspace_count> rects_{};   // squares per column; 0 past the last one
+	size_t                                    first_{};   // index of the leftmost shown workspace
+	size_t                                    count_{};   // columns the viewport shows
+	bool                                      is_placed_{};
 };
 
 Object::Context* context{};
@@ -84,6 +92,7 @@ Workspaces       workspaces{};
 Timer::EventHandle ticker{};
 
 float width{Widgets::k_page_min_width};
+
 void (*on_resize)(){};
 
 Color color_of(Level l) {
@@ -170,7 +179,7 @@ uint8_t rects_of(const WmInfo::Workspace& ws) {
 
 // Fixed height with squares packed at the bottom, so every column shares one baseline.
 Handle make_column(Object::Context& ctx, uint8_t n, float alpha) {
-	const Handle column{ctx.create_group(workspaces.root_,
+	const Handle column{ctx.create_group(workspaces.strip_,
 		Frame{.x_ = 0.f, .y_ = 0.f, .width_ = k_workspace_rect_width, .height_ = k_column_height})};
 
 	Object::LayoutData layout{};
@@ -251,38 +260,75 @@ void relayout() {
 		on_resize();
 }
 
-// Rebuilds the columns when their squares change; otherwise only fades the colors, e.g. on a workspace switch.
+void fade(Handle h, Prop p, float to) {
+	context->animate(Object::TAnimDesc{.h_ = h, .to_ = to, .t_ = k_fade, .delay_ = 0.f, .p_ = p});
+}
+
+// Rebuilds the columns when their squares change, otherwise fades their colors; then slides the strip to the
+// window around the active workspace and fades columns in and out at the viewport edges.
 void redraw_workspace_bar() {
 	if(!context || !workspaces.root_)
 		return;
 
+	Workspaces&   ws{workspaces};
 	const int32_t active{WmInfo::get_active_workspace()};
 	const auto&   all{WmInfo::get_workspaces()};
 	const auto    is_active = [active](size_t i) { return cmp_equal(i + 1, active); };
 
 	// Workspaces 1 up to the highest one in use, so each keeps its place while lower ones come and go.
-	size_t shown{};
+	size_t last{};
 	for(size_t i{}; i < all.size(); ++i)
 		if(all[i].is_present || is_active(i))
-			shown = i + 1;
+			last = i + 1;
+
+	// Past the limit, a window of `count` columns centered on the active workspace, kept inside 1 to last.
+	const size_t count{min<size_t>(last, Settings::get_settings().custom_workspaces_)};
+	const auto   center{static_cast<ptrdiff_t>(active) - 1 - static_cast<ptrdiff_t>(count / 2)};
+	const auto   first{static_cast<size_t>(clamp<ptrdiff_t>(center, 0, static_cast<ptrdiff_t>(last - count)))};
+	const auto   is_shown = [](size_t i, size_t from, size_t n) { return i >= from && i < from + n; };
 
 	array<uint8_t, WmInfo::k_workspace_count> rects{};
-	for(size_t i{}; i < shown; ++i)
+	for(size_t i{}; i < last; ++i)
 		rects[i] = rects_of(all[i]);
 
-	if(rects == workspaces.rects_) {
-		for(size_t i{}; i < shown; ++i) {
-			const float alpha{alpha_of(all[i], is_active(i))};
-			for(const Handle rect : context->children(workspaces.columns_[i]))
-				context->animate(
-					Object::TAnimDesc{.h_ = rect, .to_ = alpha, .t_ = k_fade, .delay_ = 0.f, .p_ = Prop::ColorA});
+	const bool is_rebuilt{rects != ws.rects_};
+	if(is_rebuilt) {
+		clear_children(*context, ws.strip_);
+		ws.columns_ = {};
+		ws.rects_   = rects;
+		for(size_t i{}; i < last; ++i) {
+			ws.columns_[i] = make_column(*context, rects[i], alpha_of(all[i], is_active(i)));
+			// New columns start as the old window showed them, so the fade below still plays.
+			context->set_opacity(ws.columns_[i], ws.is_placed_ && is_shown(i, ws.first_, ws.count_) ? 1.f : 0.f);
 		}
 	} else {
-		clear_children(*context, workspaces.root_);
-		workspaces.columns_ = {};
-		workspaces.rects_   = rects;
-		for(size_t i{}; i < shown; ++i)
-			workspaces.columns_[i] = make_column(*context, rects[i], alpha_of(all[i], is_active(i)));
+		for(size_t i{}; i < last; ++i) {
+			const float alpha{alpha_of(all[i], is_active(i))};
+			for(const Handle rect : context->children(ws.columns_[i]))
+				fade(rect, Prop::ColorA, alpha);
+		}
+	}
+
+	for(size_t i{}; i < last; ++i) {
+		const float opacity{is_shown(i, first, count) ? 1.f : 0.f};
+		if(ws.is_placed_)
+			fade(ws.columns_[i], Prop::Opacity, opacity);
+		else
+			context->set_opacity(ws.columns_[i], opacity);
+	}
+
+	const float x{-static_cast<float>(first) * k_workspace_pitch};
+	if(!ws.is_placed_)
+		context->set_prop(ws.strip_, Prop::X, x);
+	else if(first != ws.first_)
+		context->animate(Object::TAnimDesc{.h_ = ws.strip_, .to_ = x, .t_ = k_slide, .delay_ = 0.f, .p_ = Prop::X});
+	ws.first_     = first;
+	ws.is_placed_ = true;
+
+	if(count != ws.count_ || is_rebuilt) {
+		const float view_w{count > 0 ? static_cast<float>(count) * k_workspace_pitch - k_workspace_gap : 0.f};
+		context->set_size(ws.root_, view_w, Widgets::k_page_height);
+		ws.count_ = count;
 		relayout();
 	}
 
@@ -346,18 +392,20 @@ void start(Object::Context& ctx, Handle page, FontHandle arg_font, void (*arg_on
 			case Settings::CustomItem::Workspaces: {
 				WmInfo::start();
 
-				Object::LayoutData root_layout{};
-				root_layout.dir_     = Object::Direction::Row;
-				root_layout.spacing_ = k_workspace_gap;
-				root_layout.align_   = Object::Alignment::End;
-				root_layout.justify_ = Object::Justify::Center;
-				// Full page height with the columns at the bottom, lifted so they stand on the text baseline.
-				root_layout.padding_.bottom_ = baseline_inset();
-
 				workspaces.root_ = ctx.create_group(row,
 					Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = Widgets::k_page_height});
-				ctx.set_layout(workspaces.root_, root_layout);
-				ctx.set_size_mode(workspaces.root_, Object::Axis::Horizontal, Object::SizeMode::Fit);
+				ctx.set_clip(workspaces.root_, true);
+
+				// The strip stands on the text baseline.
+				const float strip_y{Widgets::k_page_height - baseline_inset() - k_column_height};
+				workspaces.strip_ = ctx.create_group(workspaces.root_,
+					Frame{.x_ = 0.f, .y_ = strip_y, .width_ = 0.f, .height_ = k_column_height});
+				Object::LayoutData strip_layout{};
+				strip_layout.dir_     = Object::Direction::Row;
+				strip_layout.spacing_ = k_workspace_gap;
+				strip_layout.align_   = Object::Alignment::End;
+				ctx.set_layout(workspaces.strip_, strip_layout);
+				ctx.set_size_mode(workspaces.strip_, Object::Axis::Horizontal, Object::SizeMode::Fit);
 
 				redraw_workspace_bar();
 				break;
