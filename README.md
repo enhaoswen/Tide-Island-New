@@ -110,6 +110,29 @@ export TIDE_GFX_BACKEND=vulkan   # or: gles, auto
 > On hybrid graphics? We'd love to hear which backend works best for you.
 > A short note in an issue is enough.
 
+### Workspaces on your compositor
+
+The custom page can show your workspaces and how many windows each one holds.
+
+| Compositor                           | Talks to it through           | Window counts     | Status                                           |
+|--------------------------------------|-------------------------------|-------------------|--------------------------------------------------|
+| Hyprland                             | Hyprland IPC                  | yes               | reviewed                                         |
+| niri                                 | niri IPC                      | yes               | reviewed                                         |
+| Sway                                 | i3 IPC                        | yes               | AI-written, tested only against a simulated Sway |
+| KDE Plasma 6                         | D-Bus and a small KWin script | yes               | AI-written, tested only against a simulated KWin |
+| COSMIC, labwc, Jay, Mango and others | `ext-workspace-v1`            | no, shown as dots | AI-written, tested on niri                       |
+| GNOME, river 0.5, Wayfire            | none available                | —                 | not supported                                    |
+
+> [!NOTE]
+> **To users of Sway, KDE, COSMIC, labwc and other compositors:** everything above except Hyprland
+> was written with AI assistance and has **not been reviewed** by me yet. It was only tested in a limited way,
+> as the table says. I merged it now so that support for your compositor doesn't fall behind while I work on the
+> rest of the island, and I will review it line by line in the coming releases.
+>
+> Until then, please treat it as experimental. On KDE, Tide Island loads a small script into KWin to count
+> windows. If the workspace bar looks wrong or anything misbehaves,
+> please let me know, it helps a lot.
+
 ### Live RAM monitor
 
 Tide Island ships with a small tool for watching its own memory usage in real time. See the
