@@ -432,6 +432,8 @@ void stop() {
 	ticker    = {};
 	on_resize = {};
 	SysInfo::Usage::stop();
+	WmInfo::set_listener(nullptr);
+	WmInfo::stop();
 	context->destroy(row);
 	row        = {};
 	cpu        = {};
