@@ -3,6 +3,7 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <expected>
 #include <span>
 #include <string>
 #include <utility>
@@ -86,9 +87,14 @@ struct Image {
 	PageVector<uint8_t> rgba;
 };
 
+/// @brief Why a start call failed, with a message that can be shown to the user.
+struct Error {
+	std::string message;
+};
+
 /// @brief Detects the running window manager and connects to it. Does nothing if already started.
-/// Needs Timer::init.
-bool start();
+/// On failure the Error names every backend that was tried and why it refused. Needs Timer::init.
+[[nodiscard]] std::expected<void, Error> start();
 
 /// @brief Stops the active backend and closes its connection; later backends are unaffected.
 void stop();
@@ -125,9 +131,8 @@ struct Options {
 	float image_scale{0.2f};
 };
 
-/// @brief Starts tracking windows; returns false unless WmInfo::start succeeded. Restarts with new options.
-/// Needs Wayland::init for images.
-bool start(const Options& options = {});
+/// @brief Starts tracking windows. Restarts with new options. Needs WmInfo::start and Wayland::init for images.
+[[nodiscard]] std::expected<void, Error> start(const Options& options = {});
 
 /// @brief Stops tracking windows and capturing and frees every resource of this layer.
 void stop();

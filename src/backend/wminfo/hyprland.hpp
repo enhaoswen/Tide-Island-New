@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <expected>
 #include <optional>
 #include <string>
 
@@ -54,6 +55,7 @@ struct Client {
 
 }
 
+using WmInfo::Error;
 using WmInfo::Image;
 using WmInfo::k_workspace_count;
 using WmInfo::Monitor;
@@ -61,7 +63,7 @@ using WmInfo::Update;
 using WmInfo::Window;
 using WmInfo::Workspace;
 
-bool                                          start();
+std::expected<void, Error>                    start();
 void                                          stop();
 bool                                          is_active();
 int                                           get_fd();
@@ -77,13 +79,13 @@ namespace Hyprland::Windows {
 
 using WmInfo::Windows::Options;
 
-bool                    start(const Options& options = {});
-void                    stop();
-bool                    is_active();
-std::span<const Window> get_windows();
-bool                    watch(uint64_t address);
-void                    unwatch(uint64_t address);
-void                    unwatch_all();
-const WmInfo::Image*    get_image(uint64_t address);
+std::expected<void, Error> start(const Options& options = {});
+void                       stop();
+bool                       is_active();
+std::span<const Window>    get_windows();
+bool                       watch(uint64_t address);
+void                       unwatch(uint64_t address);
+void                       unwatch_all();
+const WmInfo::Image*       get_image(uint64_t address);
 
 }

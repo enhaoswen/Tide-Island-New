@@ -14,6 +14,7 @@ enum class CustomItem : uint8_t {
 	Cpu,
 	Ram,
 	Battery,
+	Workspaces,
 };
 
 /// @brief Number of CustomItem values; anything at or above it is invalid.

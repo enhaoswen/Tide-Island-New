@@ -16,6 +16,7 @@
 #include "app/views/widgets.hpp"
 #include "backend/sysinfo/sysinfo.hpp"
 #include "backend/sysinfo/usage.hpp"
+#include "backend/wminfo/wminfo.hpp"
 #include "graphics/image.hpp"
 #include "graphics/renderer.hpp"
 
@@ -197,6 +198,11 @@ void start(Object::Context& ctx, Handle page, FontHandle arg_font) {
 				SysInfo::Usage::start();
 				memory = make_item("custom-icons/ram.png");
 				break;
+
+			case Settings::CustomItem::Workspaces:
+				
+				break;
+
 			case Settings::CustomItem::Battery:
 				if(const auto p{SysInfo::get_power()}; p && p->battery_)
 					battery = make_item("charging-icons/static/battery.png");
