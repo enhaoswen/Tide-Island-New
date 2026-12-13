@@ -38,7 +38,8 @@ Item {
     property int dropIndex: -1
 
     width: parent ? parent.width : 0
-    implicitHeight: column.y + column.implicitHeight
+    // Same 20px gap above the next row's divider as SettingRow leaves around its content.
+    implicitHeight: column.y + column.implicitHeight + 20
 
     ListModel {
         id: selected
