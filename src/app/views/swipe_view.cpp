@@ -26,7 +26,6 @@ namespace {
 constexpr float k_height{Widgets::k_page_height};
 constexpr float k_radius{19.f};
 constexpr float k_clock_w{140.f};
-constexpr float k_custom_w{CustomView::k_width};
 constexpr float k_hidden_gap{4.f};
 
 constexpr float k_vertical_tolerance{24.f};
@@ -107,12 +106,12 @@ StateType page_of(float p, source_location l = source_location::current()) {
 }
 
 float width_of(float p) {
-	const float other{p >= 0.f ? LyricsView::get_width() : k_custom_w};
+	const float other{p >= 0.f ? LyricsView::get_width() : CustomView::get_width()};
 	return k_clock_w + (other - k_clock_w) * abs(p);
 }
 
 float distance_of(float side) {
-	return (k_clock_w + (side >= 0.f ? LyricsView::get_width() : k_custom_w)) * .5f + k_hidden_gap;
+	return (k_clock_w + (side >= 0.f ? LyricsView::get_width() : CustomView::get_width())) * .5f + k_hidden_gap;
 }
 
 Pose pose_of(float p) {
@@ -169,9 +168,18 @@ void show_clock() {
 		ClockView::start(*context, s->n_.clock_, fonts.clock_);
 }
 
+void on_custom_resize() {
+	if(!s)
+		return;
+	if(s->drag_)
+		follow_pointer();
+	else if(s->page_ == StateType::Custom)
+		on_page(s->page_);
+}
+
 void show_custom() {
 	if(!CustomView::is_alive())
-		CustomView::start(*context, s->n_.custom_, fonts.clock_);
+		CustomView::start(*context, s->n_.custom_, fonts.clock_, on_custom_resize);
 }
 
 void show_lyrics() {
@@ -282,7 +290,7 @@ void begin_drag(const Object::Event& e) {
 	LyricsView::refresh_artwork();
 	refresh(false);
 
-	const float widest{max({LyricsView::get_width(), k_clock_w, k_custom_w})};
+	const float widest{max({LyricsView::get_width(), k_clock_w, CustomView::get_width()})};
 	const float scale{context->get_scale(bg)};
 	Wayland::request_resize(static_cast<uint16_t>(ceil(widest * scale)), static_cast<uint16_t>(ceil(k_height * scale)));
 }
@@ -423,7 +431,7 @@ uint32_t get_width(StateType state) {
 		case StateType::Lyrics:
 			return static_cast<uint32_t>(ceil(LyricsView::get_width()));
 		case StateType::Custom:
-			return static_cast<uint32_t>(ceil(k_custom_w));
+			return static_cast<uint32_t>(ceil(CustomView::get_width()));
 		default:
 			return static_cast<uint32_t>(ceil(k_clock_w));
 	}

@@ -1,6 +1,7 @@
 #include "app/views/custom_view.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -19,6 +20,7 @@
 #include "backend/wminfo/wminfo.hpp"
 #include "graphics/image.hpp"
 #include "graphics/renderer.hpp"
+#include "graphics/text.hpp"
 
 using namespace std;
 using namespace std::chrono;
@@ -29,6 +31,8 @@ namespace {
 constexpr float k_icon{22.f};
 constexpr float k_icon_gap{5.f};
 constexpr float k_item_gap{14.f};
+constexpr float k_padding{19.f};
+constexpr float k_width_step{8.f};
 
 constexpr uint8_t k_busy_warning{80};
 constexpr uint8_t k_busy_error{95};
@@ -38,12 +42,17 @@ constexpr uint8_t k_battery_error{10};
 constexpr float   k_workspace_rect_width{5.f};
 constexpr float   k_workspace_rect_height{4.f};
 constexpr float   k_workspace_rect_gap{2.f};
-constexpr float   k_workspace_rect_radius{1.f};
+constexpr float   k_workspace_rect_radius{2.f};
 constexpr float   k_workspace_gap{7.f};
-constexpr uint8_t k_bar_max_rect{5};
+constexpr uint8_t k_column_max_rect{3};
+constexpr float   k_column_height{
+	k_column_max_rect * (k_workspace_rect_height + k_workspace_rect_gap) - k_workspace_rect_gap,
+};
 
-constexpr Color k_active_color{Color::k_white};
-constexpr Color k_exist_color{1, 1, 1, 0.55};
+constexpr float  k_active_alpha{1.f};
+constexpr float  k_occupied_alpha{.55f};
+constexpr float  k_empty_alpha{.15f};
+constexpr Timing k_fade{.duration_ = 250.f, .ease_ = Ease::OutCubic};
 
 // CPU needs a second sample, so the first refresh comes early instead of a whole interval later.
 constexpr milliseconds k_first_refresh{250};
@@ -62,6 +71,8 @@ struct Item {
 
 struct Workspaces {
 	Handle root_{}; // stable item of row; only its children are rebuilt
+	array<Handle, WmInfo::k_workspace_count>  columns_{};
+	array<uint8_t, WmInfo::k_workspace_count> rects_{}; // squares per column; 0 past the last one shown
 };
 
 Object::Context* context{};
@@ -71,6 +82,9 @@ Item             cpu{}, memory{}, battery{};
 Workspaces       workspaces{};
 
 Timer::EventHandle ticker{};
+
+float width{Widgets::k_page_min_width};
+void (*on_resize)(){};
 
 Color color_of(Level l) {
 	switch(l) {
@@ -143,49 +157,46 @@ Item make_item(string_view sprite) {
 	return item;
 }
 
-// One column of a workspace, at most k_bar_max_rect squares.
-Handle make_bar(Object::Context& ctx, Handle parent, uint8_t n, bool is_active) {
-	const Handle bar{ctx.create_group(parent)};
+float alpha_of(const WmInfo::Workspace& ws, bool is_active) {
+	if(is_active)
+		return k_active_alpha;
+	return ws.window_count > 0 ? k_occupied_alpha : k_empty_alpha;
+}
 
-	Object::LayoutData bar_layout{};
-	bar_layout.dir_     = Object::Direction::Column;
-	bar_layout.spacing_ = k_workspace_rect_gap;
-	bar_layout.align_   = Object::Alignment::Center;
+// One square per window up to the cap; an empty workspace still keeps one square as its placeholder.
+uint8_t rects_of(const WmInfo::Workspace& ws) {
+	return static_cast<uint8_t>(clamp<uint16_t>(ws.window_count, 1, k_column_max_rect));
+}
 
-	ctx.set_layout(bar, bar_layout);
-	ctx.set_size_mode(bar, Object::Axis::Horizontal, Object::SizeMode::Fit);
-	ctx.set_size_mode(bar, Object::Axis::Vertical, Object::SizeMode::Fit);
+// Fixed height with squares packed at the bottom, so every column shares one baseline.
+Handle make_column(Object::Context& ctx, uint8_t n, float alpha) {
+	const Handle column{ctx.create_group(workspaces.root_,
+		Frame{.x_ = 0.f, .y_ = 0.f, .width_ = k_workspace_rect_width, .height_ = k_column_height})};
+
+	Object::LayoutData layout{};
+	layout.dir_     = Object::Direction::Column;
+	layout.spacing_ = k_workspace_rect_gap;
+	layout.align_   = Object::Alignment::Center;
+	layout.justify_ = Object::Justify::End;
+	ctx.set_layout(column, layout);
 
 	const Object::RectDesc rect_desc{
 		.frame_{.x_ = 0.f, .y_ = 0.f, .width_ = k_workspace_rect_width, .height_ = k_workspace_rect_height},
-		.color_  = is_active ? k_active_color : k_exist_color,
+		.color_  = {1.f, 1.f, 1.f, alpha},
 		.radius_ = k_workspace_rect_radius,
 	};
 	for(uint8_t i{}; i < n; ++i)
-		ctx.create_rect(bar, rect_desc);
+		ctx.create_rect(column, rect_desc);
 
-	return bar;
+	return column;
 }
 
-// One workspace: splits its windows into columns of k_bar_max_rect squares.
-Handle make_workspace(Object::Context& ctx, uint16_t count, bool is_active) {
-	const Handle group{ctx.create_group(workspaces.root_)};
-
-	Object::LayoutData group_layout{};
-	group_layout.dir_     = Object::Direction::Row;
-	group_layout.spacing_ = k_workspace_rect_gap;
-	group_layout.align_   = Object::Alignment::End;
-
-	ctx.set_layout(group, group_layout);
-	ctx.set_size_mode(group, Object::Axis::Horizontal, Object::SizeMode::Fit);
-	ctx.set_size_mode(group, Object::Axis::Vertical, Object::SizeMode::Fit);
-
-	for(uint16_t left{count}; left > 0; left -= min<uint16_t>(left, k_bar_max_rect)) {
-		const uint16_t n{min<uint16_t>(left, k_bar_max_rect)};
-		make_bar(ctx, group, static_cast<uint8_t>(n), is_active);
-	}
-
-	return group;
+// Gap from the value text's baseline to the page bottom. Values are centered by their ink box, which for
+// digits ends at the baseline.
+float baseline_inset() {
+	const Text::Bitmap sample{Text::draw("0%", font)};
+	const float        top{(Widgets::k_page_height - static_cast<float>(sample.height_)) * .5f};
+	return Widgets::k_page_height - (top - static_cast<float>(sample.offset_y_));
 }
 
 // Destroys every child; always takes the current first child, since destroying invalidates the range.
@@ -223,17 +234,56 @@ void show_battery() {
 	show(battery, format("{}%", *p->battery_), battery_level(static_cast<uint8_t>(*p->battery_), p->is_plugged_));
 }
 
+// Measures the row now instead of next frame, re-centers it and reports a width change.
+void relayout() {
+	if(!row)
+		return;
+	context->layout();
+	const float content{context->get_frame(row).width_};
+	context->set_pos(row, -content * .5f, 0.f);
+
+	const float stepped{ceil((content + k_padding * 2.f) / k_width_step) * k_width_step};
+	const float w{clamp(stepped, Widgets::k_page_min_width, Widgets::k_page_max_width)};
+	if(w == width)
+		return;
+	width = w;
+	if(on_resize)
+		on_resize();
+}
+
+// Rebuilds the columns when their squares change; otherwise only fades the colors, e.g. on a workspace switch.
 void redraw_workspace_bar() {
 	if(!context || !workspaces.root_)
 		return;
 
-	clear_children(*context, workspaces.root_);
-
 	const int32_t active{WmInfo::get_active_workspace()};
-	for(const WmInfo::Workspace& ws : WmInfo::get_workspaces()) {
-		if(!ws.is_present || ws.window_count == 0)
-			continue;
-		make_workspace(*context, ws.window_count, ws.id == active);
+	const auto&   all{WmInfo::get_workspaces()};
+	const auto    is_active = [active](size_t i) { return cmp_equal(i + 1, active); };
+
+	// Workspaces 1 up to the highest one in use, so each keeps its place while lower ones come and go.
+	size_t shown{};
+	for(size_t i{}; i < all.size(); ++i)
+		if(all[i].is_present || is_active(i))
+			shown = i + 1;
+
+	array<uint8_t, WmInfo::k_workspace_count> rects{};
+	for(size_t i{}; i < shown; ++i)
+		rects[i] = rects_of(all[i]);
+
+	if(rects == workspaces.rects_) {
+		for(size_t i{}; i < shown; ++i) {
+			const float alpha{alpha_of(all[i], is_active(i))};
+			for(const Handle rect : context->children(workspaces.columns_[i]))
+				context->animate(
+					Object::TAnimDesc{.h_ = rect, .to_ = alpha, .t_ = k_fade, .delay_ = 0.f, .p_ = Prop::ColorA});
+		}
+	} else {
+		clear_children(*context, workspaces.root_);
+		workspaces.columns_ = {};
+		workspaces.rects_   = rects;
+		for(size_t i{}; i < shown; ++i)
+			workspaces.columns_[i] = make_column(*context, rects[i], alpha_of(all[i], is_active(i)));
+		relayout();
 	}
 
 	Island::request_redraw(true);
@@ -257,6 +307,7 @@ void on_tick() {
 		return;
 	SysInfo::Usage::sample();
 	show_all();
+	relayout();
 	Island::request_redraw(true);
 	schedule_tick(duration_cast<microseconds>(seconds{Settings::get_settings().custom_interval_}));
 }
@@ -265,14 +316,14 @@ void on_tick() {
 
 namespace CustomView {
 
-void start(Object::Context& ctx, Handle page, FontHandle arg_font) {
+void start(Object::Context& ctx, Handle page, FontHandle arg_font, void (*arg_on_resize)()) {
 	stop();
 	context = &ctx;
 	font    = arg_font;
 
-	row = ctx.create_group(page,
-		Frame{.x_ = -k_width * .5f, .y_ = 0.f, .width_ = k_width, .height_ = Widgets::k_page_height});
+	row = ctx.create_group(page, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = Widgets::k_page_height});
 	ctx.set_layout(row, Widgets::row(k_item_gap));
+	ctx.set_size_mode(row, Object::Axis::Horizontal, Object::SizeMode::Fit);
 
 	WmInfo::set_listener([](const WmInfo::Update changed) {
 		if(WmInfo::has_flag(changed, WmInfo::Update::Workspaces)
@@ -300,11 +351,13 @@ void start(Object::Context& ctx, Handle page, FontHandle arg_font) {
 				root_layout.spacing_ = k_workspace_gap;
 				root_layout.align_   = Object::Alignment::End;
 				root_layout.justify_ = Object::Justify::Center;
+				// Full page height with the columns at the bottom, lifted so they stand on the text baseline.
+				root_layout.padding_.bottom_ = baseline_inset();
 
-				workspaces.root_ = ctx.create_group(row);
+				workspaces.root_ = ctx.create_group(row,
+					Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = Widgets::k_page_height});
 				ctx.set_layout(workspaces.root_, root_layout);
 				ctx.set_size_mode(workspaces.root_, Object::Axis::Horizontal, Object::SizeMode::Fit);
-				ctx.set_size_mode(workspaces.root_, Object::Axis::Vertical, Object::SizeMode::Fit);
 
 				redraw_workspace_bar();
 				break;
@@ -318,6 +371,9 @@ void start(Object::Context& ctx, Handle page, FontHandle arg_font) {
 	}
 
 	show_all(); // Usage::start already took a sample
+	// The caller reads the first width itself, so the callback is only set afterwards.
+	relayout();
+	on_resize = arg_on_resize;
 	schedule_tick(duration_cast<microseconds>(k_first_refresh));
 }
 
@@ -325,7 +381,8 @@ void stop() {
 	if(!row)
 		return;
 	Api::cancel_event(ticker);
-	ticker = {};
+	ticker    = {};
+	on_resize = {};
 	SysInfo::Usage::stop();
 	context->destroy(row);
 	row        = {};
@@ -337,6 +394,10 @@ void stop() {
 
 bool is_alive() {
 	return static_cast<bool>(row);
+}
+
+float get_width() {
+	return width;
 }
 
 }

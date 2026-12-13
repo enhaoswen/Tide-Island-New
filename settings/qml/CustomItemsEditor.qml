@@ -309,6 +309,14 @@ Item {
         color: inIsland ? "transparent" : "#000000"
         opacity: isHeld ? 0 : (isUsed ? 0.35 : 1)
 
+        // Same font as the value text, so the workspace columns can stand on its baseline.
+        FontMetrics {
+            id: valueMetrics
+            font.family: Theme.sansFamily
+            font.pixelSize: 17
+            font.bold: true
+        }
+
         Row {
             id: content
             anchors.centerIn: parent
@@ -326,38 +334,46 @@ Item {
                 mipmap: true
             }
 
-            // Workspaces preview: one column per non-empty workspace, the active one in white.
-            Row {
+            // Workspaces preview, drawn like the island: one column per workspace standing on the baseline of
+            // the value text; white = active, dim = has windows, faint single square = empty.
+            Item {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: chip.showBars
-                spacing: 2
+                width: bars.width
+                height: valueMetrics.height
 
-                Repeater {
-                    model: chip.hasBars ? chip.def.bars : []
+                Row {
+                    id: bars
 
-                    // Full height of a full column (5 squares of 4px with 2px gaps), so the
-                    // columns line up at the bottom like the island does.
-                    Item {
-                        id: bar
+                    y: valueMetrics.ascent - height
+                    spacing: 7
 
-                        readonly property int workspaceId: index + 1
+                    Repeater {
+                        model: chip.hasBars ? chip.def.bars : []
 
-                        width: 5
-                        height: 28
-                        visible: modelData > 0
+                        // Height of a full column: 3 squares of 4px with 2px gaps.
+                        Item {
+                            id: bar
 
-                        Column {
-                            anchors.bottom: parent.bottom
-                            spacing: 2
+                            readonly property color squareColor: index + 1 === chip.def.active ? "#ffffff"
+                                : (modelData > 0 ? "#8cffffff" : "#26ffffff")
 
-                            Repeater {
-                                model: modelData
+                            width: 5
+                            height: 16
 
-                                Rectangle {
-                                    width: 5
-                                    height: 4
-                                    radius: 1
-                                    color: bar.workspaceId === chip.def.active ? "#ffffff" : "#8cffffff"
+                            Column {
+                                anchors.bottom: parent.bottom
+                                spacing: 2
+
+                                Repeater {
+                                    model: Math.max(1, Math.min(modelData, 3))
+
+                                    Rectangle {
+                                        width: 5
+                                        height: 4
+                                        radius: 2
+                                        color: bar.squareColor
+                                    }
                                 }
                             }
                         }
