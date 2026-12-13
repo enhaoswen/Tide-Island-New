@@ -1,9 +1,6 @@
 #include "backend/wminfo/wminfo.hpp"
 
 #include <array>
-#include <format>
-#include <string>
-#include <utility>
 
 #include "backend/wminfo/hyprland.hpp"
 #include "utils/log.hpp"
@@ -45,27 +42,22 @@ constexpr auto k_absent_workspaces{absent_workspaces()};
 
 }
 
-expected<void, Error> start() {
+void start() {
 	switch(backend) {
 		case Backend::Hyprland:
-			return Hyprland::start();
+			Hyprland::start();
+			return;
 		case Backend::None:
 			break;
 	}
 
-	// Add new backends here; each one that refuses appends its reason below.
-	string reasons{};
-	if(auto result{Hyprland::start()}; result) {
+	// Add new backends here; the first one that answers wins.
+	if(Hyprland::start()) {
 		backend = Backend::Hyprland;
 		apply_listener();
-		return {};
-	} else {
-		reasons += format("Hyprland: {}", result.error().message);
+		return;
 	}
-
-	Error error{.message = format("no supported window manager ({})", reasons)};
-	Log::logger(Log::LogLevel::Warning, "WmInfo: {}", error.message);
-	return unexpected{std::move(error)};
+	Log::logger(Log::LogLevel::Error, "WmInfo: no supported window manager found");
 }
 
 void stop() {
@@ -124,7 +116,7 @@ span<const Monitor> get_monitors() {
 	return {};
 }
 
-span<const Workspace, k_workspace_count> get_workspaces() {
+const array<Workspace, k_workspace_count>& get_workspaces() {
 	switch(backend) {
 		case Backend::Hyprland:
 			return Hyprland::get_workspaces();
@@ -146,21 +138,16 @@ int32_t get_active_workspace() {
 
 namespace Windows {
 
-expected<void, Error> start(const Options& options) {
+void start(const Options& options) {
 	switch(backend) {
-		case Backend::Hyprland: {
-			auto result{Hyprland::Windows::start(options)};
-			if(!result)
-				Log::logger(Log::LogLevel::Warning, "WmInfo: {}", result.error().message);
-			return result;
-		}
+		case Backend::Hyprland:
+			Hyprland::Windows::start(options);
+			return;
 		case Backend::None:
 			break;
 	}
 
-	Error error{.message = "no window manager is active; call WmInfo::start() first"};
-	Log::logger(Log::LogLevel::Warning, "WmInfo: {}", error.message);
-	return unexpected{std::move(error)};
+	Log::logger(Log::LogLevel::Error, "WmInfo: no window manager is active; call WmInfo::start() first");
 }
 
 void stop() {

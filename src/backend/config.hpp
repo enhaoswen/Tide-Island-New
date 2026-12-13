@@ -18,7 +18,7 @@ enum class CustomItem : uint8_t {
 };
 
 /// @brief Number of CustomItem values; anything at or above it is invalid.
-inline constexpr uint8_t k_custom_item_count{3};
+inline constexpr uint8_t k_custom_item_count{4};
 
 /// @brief Allowed range of the custom page refresh interval, in seconds.
 inline constexpr uint16_t k_custom_interval_min{1};

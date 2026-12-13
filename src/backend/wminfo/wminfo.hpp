@@ -3,7 +3,6 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
-#include <expected>
 #include <span>
 #include <string>
 #include <utility>
@@ -87,14 +86,10 @@ struct Image {
 	PageVector<uint8_t> rgba;
 };
 
-/// @brief Why a start call failed, with a message that can be shown to the user.
-struct Error {
-	std::string message;
-};
-
-/// @brief Detects the running window manager and connects to it. Does nothing if already started.
-/// On failure the Error names every backend that was tried and why it refused. Needs Timer::init.
-[[nodiscard]] std::expected<void, Error> start();
+/// @brief Detects the running window manager and connects to it. Logs and stays inactive when none is available,
+/// since the rest of the island still works without window info. Does nothing if already started.
+/// Needs Timer::init.
+void start();
 
 /// @brief Stops the active backend and closes its connection; later backends are unaffected.
 void stop();
@@ -115,7 +110,7 @@ void set_listener(void (*listener)(Update));
 [[nodiscard]] std::span<const Monitor> get_monitors();
 
 /// @brief Returns workspaces 1 to k_workspace_count, index id - 1; all absent while stopped.
-[[nodiscard]] std::span<const Workspace, k_workspace_count> get_workspaces();
+[[nodiscard]] const std::array<Workspace, k_workspace_count>& get_workspaces();
 
 /// @brief Returns the active workspace of the focused monitor, or 0 when unknown. May lie outside 1 to 10.
 [[nodiscard]] int32_t get_active_workspace();
@@ -131,8 +126,10 @@ struct Options {
 	float image_scale{0.2f};
 };
 
-/// @brief Starts tracking windows. Restarts with new options. Needs WmInfo::start and Wayland::init for images.
-[[nodiscard]] std::expected<void, Error> start(const Options& options = {});
+/// @brief Starts tracking windows and capturing. Restarts with new options. Logs and stays inactive when
+/// WmInfo::start or Wayland::init has not run.
+/// Needs WmInfo::start and Wayland::init for images.
+void start(const Options& options = {});
 
 /// @brief Stops tracking windows and capturing and frees every resource of this layer.
 void stop();

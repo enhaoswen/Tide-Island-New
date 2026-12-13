@@ -10,7 +10,16 @@ Item {
     readonly property var definitions: [
         {itemId: 0, name: "CPU", icon: "custom-icons/cpu.png", sample: "50%"},
         {itemId: 1, name: "Memory", icon: "custom-icons/ram.png", sample: "50%"},
-        {itemId: 2, name: "Battery", icon: "charging-icons/static/battery.png", sample: "50%"}
+        {itemId: 2, name: "Battery", icon: "charging-icons/static/battery.png", sample: "50%"},
+        {
+            itemId: 3,
+            name: "Workspaces",
+            icon: "",
+            sample: "",
+            // Sample window counts of workspaces 1..5, and the active workspace, for the preview.
+            bars: [2, 1, 3, 0, 1],
+            active: 3
+        }
     ]
 
     readonly property real gap: 14
@@ -289,6 +298,8 @@ Item {
         property bool isUsed: false
         property bool isInteractive: true
         readonly property var def: editor.definition(itemId)
+        readonly property bool hasBars: chip.def !== null && chip.def.bars !== undefined
+        readonly property bool showBars: hasBars && !showName
         readonly property bool isHeld: editor.dragActive && editor.dragItemId === itemId
             && editor.dragFromIsland === inIsland && isInteractive
 
@@ -305,7 +316,8 @@ Item {
 
             Image {
                 anchors.verticalCenter: parent.verticalCenter
-                source: chip.def ? "file://" + ConfigStore.resource_dir + "/" + chip.def.icon : ""
+                visible: chip.def && chip.def.icon.length > 0
+                source: visible ? "file://" + ConfigStore.resource_dir + "/" + chip.def.icon : ""
                 width: 22
                 height: 22
                 sourceSize.width: 64
@@ -314,8 +326,48 @@ Item {
                 mipmap: true
             }
 
+            // Workspaces preview: one column per non-empty workspace, the active one in white.
+            Row {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: chip.showBars
+                spacing: 2
+
+                Repeater {
+                    model: chip.hasBars ? chip.def.bars : []
+
+                    // Full height of a full column (5 squares of 4px with 2px gaps), so the
+                    // columns line up at the bottom like the island does.
+                    Item {
+                        id: bar
+
+                        readonly property int workspaceId: index + 1
+
+                        width: 5
+                        height: 28
+                        visible: modelData > 0
+
+                        Column {
+                            anchors.bottom: parent.bottom
+                            spacing: 2
+
+                            Repeater {
+                                model: modelData
+
+                                Rectangle {
+                                    width: 5
+                                    height: 4
+                                    radius: 1
+                                    color: bar.workspaceId === chip.def.active ? "#ffffff" : "#8cffffff"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             Text {
                 anchors.verticalCenter: parent.verticalCenter
+                visible: !chip.showBars
                 text: chip.def ? (chip.showName ? chip.def.name : chip.def.sample) : ""
                 color: "#ffffff"
                 font.family: Theme.sansFamily

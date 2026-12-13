@@ -450,33 +450,37 @@ Update handle_event(string_view line) {
 
 namespace Hyprland {
 
-expected<void, Error> start() {
+bool start() {
 	if(event_fd != -1)
-		return {};
+		return true;
 
 	const char* runtime{getenv("XDG_RUNTIME_DIR")};
-	if(!runtime || !*runtime)
-		return unexpected{Error{.message = "XDG_RUNTIME_DIR is not set"}};
+	if(!runtime || !*runtime) {
+		Log::logger(Log::LogLevel::Error, "Hyprland: XDG_RUNTIME_DIR is not set");
+		return false;
+	}
 
 	const char* signature{getenv("HYPRLAND_INSTANCE_SIGNATURE")};
-	if(!signature || !*signature)
-		return unexpected{
-			Error{.message = "HYPRLAND_INSTANCE_SIGNATURE is not set, so this is not a Hyprland session"}};
+	if(!signature || !*signature) {
+		Log::logger(Log::LogLevel::Warning,
+			"Hyprland: HYPRLAND_INSTANCE_SIGNATURE is not set, not running under Hyprland");
+		return false;
+	}
 
 	socket_dir = format("{}/hypr/{}/", runtime, signature);
 
 	// Connect before the first query so no event between the two is lost.
 	event_fd = connect_socket(".socket2.sock");
 	if(event_fd == -1) {
-		auto message{format("cannot connect to the event socket \"{}.socket2.sock\"", socket_dir)};
+		Log::logger(Log::LogLevel::Error, "Hyprland: no event socket at \"{}.socket2.sock\"", socket_dir);
 		stop();
-		return unexpected{Error{.message = std::move(message)}};
+		return false;
 	}
 	if(const int flags{fcntl(event_fd, F_GETFL)}; flags == -1 || fcntl(event_fd, F_SETFL, flags | O_NONBLOCK) == -1) {
 		const int code{errno};
-		Log::logger(Log::LogLevel::Warning, "Hyprland: fcntl failed: {}", strerror(code));
+		Log::logger(Log::LogLevel::Error, "Hyprland: cannot make the event socket non-blocking: {}", strerror(code));
 		stop();
-		return unexpected{Error{.message = format("cannot make the event socket non-blocking: {}", strerror(code))}};
+		return false;
 	}
 
 	static_cast<void>(refresh_workspaces());
@@ -484,7 +488,7 @@ expected<void, Error> start() {
 		"Hyprland: started, {} monitors, active workspace {}",
 		monitors.size(),
 		active_workspace);
-	return {};
+	return true;
 }
 
 void stop() {
@@ -558,7 +562,7 @@ span<const Monitor> get_monitors() {
 	return monitors;
 }
 
-span<const Workspace, k_workspace_count> get_workspaces() {
+const array<Workspace, k_workspace_count>& get_workspaces() {
 	return workspaces;
 }
 
@@ -570,11 +574,15 @@ int32_t get_active_workspace() {
 
 namespace Hyprland::Windows {
 
-expected<void, Error> start(const Options& options) {
-	if(event_fd == -1)
-		return unexpected{Error{.message = "the window manager is not started; call WmInfo::start() first"}};
-	if(Wayland::get_display() == nullptr)
-		return unexpected{Error{.message = "Wayland is not initialized; call Wayland::init() first"}};
+bool start(const Options& options) {
+	if(event_fd == -1) {
+		Log::logger(Log::LogLevel::Error, "Hyprland: window manager is not started; call WmInfo::start() first");
+		return false;
+	}
+	if(Wayland::get_display() == nullptr) {
+		Log::logger(Log::LogLevel::Error, "Hyprland: Wayland is not initialized; call Wayland::init() first");
+		return false;
+	}
 	windows_options                = options;
 	windows_options.poll_interval  = max(windows_options.poll_interval, 1ms);
 	windows_options.frame_interval = max(windows_options.frame_interval, 0ms);
@@ -592,7 +600,7 @@ expected<void, Error> start(const Options& options) {
 		static_cast<void>(refresh_windows());
 		Log::logger(Log::LogLevel::Debug, "Hyprland: tracking {} windows", windows.size());
 	}
-	return {};
+	return true;
 }
 
 void stop() {

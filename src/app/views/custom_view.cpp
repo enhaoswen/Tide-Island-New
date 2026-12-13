@@ -35,6 +35,16 @@ constexpr uint8_t k_busy_error{95};
 constexpr uint8_t k_battery_warning{20};
 constexpr uint8_t k_battery_error{10};
 
+constexpr float   k_workspace_rect_width{5.f};
+constexpr float   k_workspace_rect_height{4.f};
+constexpr float   k_workspace_rect_gap{2.f};
+constexpr float   k_workspace_rect_radius{1.f};
+constexpr float   k_workspace_gap{7.f};
+constexpr uint8_t k_bar_max_rect{5};
+
+constexpr Color k_active_color{Color::k_white};
+constexpr Color k_exist_color{1, 1, 1, 0.55};
+
 // CPU needs a second sample, so the first refresh comes early instead of a whole interval later.
 constexpr milliseconds k_first_refresh{250};
 
@@ -50,10 +60,15 @@ struct Item {
 	Level       level_{};
 };
 
+struct Workspaces {
+	Handle root_{}; // stable item of row; only its children are rebuilt
+};
+
 Object::Context* context{};
 FontHandle       font{};
 Handle           row{};
 Item             cpu{}, memory{}, battery{};
+Workspaces       workspaces{};
 
 Timer::EventHandle ticker{};
 
@@ -128,6 +143,62 @@ Item make_item(string_view sprite) {
 	return item;
 }
 
+// One column of a workspace, at most k_bar_max_rect squares.
+Handle make_bar(Object::Context& ctx, Handle parent, uint8_t n, bool is_active) {
+	const Handle bar{ctx.create_group(parent)};
+
+	Object::LayoutData bar_layout{};
+	bar_layout.dir_     = Object::Direction::Column;
+	bar_layout.spacing_ = k_workspace_rect_gap;
+	bar_layout.align_   = Object::Alignment::Center;
+
+	ctx.set_layout(bar, bar_layout);
+	ctx.set_size_mode(bar, Object::Axis::Horizontal, Object::SizeMode::Fit);
+	ctx.set_size_mode(bar, Object::Axis::Vertical, Object::SizeMode::Fit);
+
+	const Object::RectDesc rect_desc{
+		.frame_{.x_ = 0.f, .y_ = 0.f, .width_ = k_workspace_rect_width, .height_ = k_workspace_rect_height},
+		.color_  = is_active ? k_active_color : k_exist_color,
+		.radius_ = k_workspace_rect_radius,
+	};
+	for(uint8_t i{}; i < n; ++i)
+		ctx.create_rect(bar, rect_desc);
+
+	return bar;
+}
+
+// One workspace: splits its windows into columns of k_bar_max_rect squares.
+Handle make_workspace(Object::Context& ctx, uint16_t count, bool is_active) {
+	const Handle group{ctx.create_group(workspaces.root_)};
+
+	Object::LayoutData group_layout{};
+	group_layout.dir_     = Object::Direction::Row;
+	group_layout.spacing_ = k_workspace_rect_gap;
+	group_layout.align_   = Object::Alignment::End;
+
+	ctx.set_layout(group, group_layout);
+	ctx.set_size_mode(group, Object::Axis::Horizontal, Object::SizeMode::Fit);
+	ctx.set_size_mode(group, Object::Axis::Vertical, Object::SizeMode::Fit);
+
+	for(uint16_t left{count}; left > 0; left -= min<uint16_t>(left, k_bar_max_rect)) {
+		const uint16_t n{min<uint16_t>(left, k_bar_max_rect)};
+		make_bar(ctx, group, static_cast<uint8_t>(n), is_active);
+	}
+
+	return group;
+}
+
+// Destroys every child; always takes the current first child, since destroying invalidates the range.
+void clear_children(Object::Context& ctx, Handle parent) {
+	while(true) {
+		const auto range{ctx.children(parent)};
+		const auto it{range.begin()};
+		if(it == range.end())
+			return;
+		ctx.destroy(*it);
+	}
+}
+
 void show(Item& item, string_view text, Level level) {
 	if(!item.group_)
 		return;
@@ -150,6 +221,22 @@ void show_battery() {
 		load_icon(battery);
 	}
 	show(battery, format("{}%", *p->battery_), battery_level(static_cast<uint8_t>(*p->battery_), p->is_plugged_));
+}
+
+void redraw_workspace_bar() {
+	if(!context || !workspaces.root_)
+		return;
+
+	clear_children(*context, workspaces.root_);
+
+	const int32_t active{WmInfo::get_active_workspace()};
+	for(const WmInfo::Workspace& ws : WmInfo::get_workspaces()) {
+		if(!ws.is_present || ws.window_count == 0)
+			continue;
+		make_workspace(*context, ws.window_count, ws.id == active);
+	}
+
+	Island::request_redraw(true);
 }
 
 void show_all() {
@@ -187,6 +274,12 @@ void start(Object::Context& ctx, Handle page, FontHandle arg_font) {
 		Frame{.x_ = -k_width * .5f, .y_ = 0.f, .width_ = k_width, .height_ = Widgets::k_page_height});
 	ctx.set_layout(row, Widgets::row(k_item_gap));
 
+	WmInfo::set_listener([](const WmInfo::Update changed) {
+		if(WmInfo::has_flag(changed, WmInfo::Update::Workspaces)
+			|| WmInfo::has_flag(changed, WmInfo::Update::Active))
+			redraw_workspace_bar();
+	});
+
 	// Children are laid out in creation order, so the config order is the on-screen order.
 	for(const Settings::CustomItem item : Settings::get_settings().custom_items_) {
 		switch(item) {
@@ -199,9 +292,23 @@ void start(Object::Context& ctx, Handle page, FontHandle arg_font) {
 				memory = make_item("custom-icons/ram.png");
 				break;
 
-			case Settings::CustomItem::Workspaces:
-				
+			case Settings::CustomItem::Workspaces: {
+				WmInfo::start();
+
+				Object::LayoutData root_layout{};
+				root_layout.dir_     = Object::Direction::Row;
+				root_layout.spacing_ = k_workspace_gap;
+				root_layout.align_   = Object::Alignment::End;
+				root_layout.justify_ = Object::Justify::Center;
+
+				workspaces.root_ = ctx.create_group(row);
+				ctx.set_layout(workspaces.root_, root_layout);
+				ctx.set_size_mode(workspaces.root_, Object::Axis::Horizontal, Object::SizeMode::Fit);
+				ctx.set_size_mode(workspaces.root_, Object::Axis::Vertical, Object::SizeMode::Fit);
+
+				redraw_workspace_bar();
 				break;
+			}
 
 			case Settings::CustomItem::Battery:
 				if(const auto p{SysInfo::get_power()}; p && p->battery_)
@@ -221,10 +328,11 @@ void stop() {
 	ticker = {};
 	SysInfo::Usage::stop();
 	context->destroy(row);
-	row     = {};
-	cpu     = {};
-	memory  = {};
-	battery = {};
+	row        = {};
+	cpu        = {};
+	memory     = {};
+	battery    = {};
+	workspaces = {};
 }
 
 bool is_alive() {

@@ -2,7 +2,6 @@
 
 #include <array>
 #include <cstdint>
-#include <expected>
 #include <optional>
 #include <string>
 
@@ -55,7 +54,6 @@ struct Client {
 
 }
 
-using WmInfo::Error;
 using WmInfo::Image;
 using WmInfo::k_workspace_count;
 using WmInfo::Monitor;
@@ -63,15 +61,15 @@ using WmInfo::Update;
 using WmInfo::Window;
 using WmInfo::Workspace;
 
-std::expected<void, Error>                    start();
-void                                          stop();
-bool                                          is_active();
-int                                           get_fd();
-void                                          process();
-void                                          set_listener(void (*listener)(Update));
-std::span<const Monitor>                      get_monitors();
-std::span<const Workspace, k_workspace_count> get_workspaces();
-int32_t                                       get_active_workspace();
+bool                                            start();
+void                                            stop();
+bool                                            is_active();
+int                                             get_fd();
+void                                            process();
+void                                            set_listener(void (*listener)(Update));
+std::span<const Monitor>                        get_monitors();
+const std::array<Workspace, k_workspace_count>& get_workspaces();
+int32_t                                         get_active_workspace();
 
 }
 
@@ -79,13 +77,13 @@ namespace Hyprland::Windows {
 
 using WmInfo::Windows::Options;
 
-std::expected<void, Error> start(const Options& options = {});
-void                       stop();
-bool                       is_active();
-std::span<const Window>    get_windows();
-bool                       watch(uint64_t address);
-void                       unwatch(uint64_t address);
-void                       unwatch_all();
-const WmInfo::Image*       get_image(uint64_t address);
+bool                    start(const Options& options = {});
+void                    stop();
+bool                    is_active();
+std::span<const Window> get_windows();
+bool                    watch(uint64_t address);
+void                    unwatch(uint64_t address);
+void                    unwatch_all();
+const WmInfo::Image*    get_image(uint64_t address);
 
 }
