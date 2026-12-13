@@ -232,7 +232,7 @@ void refresh_outputs() {
 	if(!reply)
 		return;
 	Niri::Raw::OutputsReply parsed;
-	if(const auto error{.count = glz::read<k_read_opts>(parsed, *reply)}) {
+	if(const auto error{glz::read<k_read_opts>(parsed, *reply)}) {
 		Log::logger(Log::LogLevel::Warning, "Niri: bad Outputs reply: {}", glz::format_error(error, *reply));
 		return;
 	}

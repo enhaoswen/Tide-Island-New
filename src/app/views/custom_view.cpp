@@ -275,14 +275,16 @@ void redraw_workspace_bar() {
 	const auto&   all{WmInfo::get_workspaces()};
 	const auto    is_active = [active](size_t i) { return cmp_equal(i + 1, active); };
 
-	// Workspaces 1 up to the highest one in use, so each keeps its place while lower ones come and go.
-	size_t last{};
+	// Workspaces 1 up to the highest one in use, so each keeps its place while lower ones come and go. While a
+	// window manager is connected, at least `limit` columns are shown, empty ones as placeholders.
+	const size_t limit{min<size_t>(Settings::get_settings().custom_workspaces_, all.size())};
+	size_t       last{WmInfo::is_active() ? limit : 0};
 	for(size_t i{}; i < all.size(); ++i)
 		if(all[i].is_present || is_active(i))
-			last = i + 1;
+			last = max(last, i + 1);
 
 	// Past the limit, a window of `count` columns centered on the active workspace, kept inside 1 to last.
-	const size_t count{min<size_t>(last, Settings::get_settings().custom_workspaces_)};
+	const size_t count{min(last, limit)};
 	const auto   center{static_cast<ptrdiff_t>(active) - 1 - static_cast<ptrdiff_t>(count / 2)};
 	const auto   first{static_cast<size_t>(clamp<ptrdiff_t>(center, 0, static_cast<ptrdiff_t>(last - count)))};
 	const auto   is_shown = [](size_t i, size_t from, size_t n) { return i >= from && i < from + n; };
