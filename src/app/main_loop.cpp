@@ -14,7 +14,7 @@
 #include "backend/timer.hpp"
 #include "backend/wayland.hpp"
 #include "backend/sysinfo/sysinfo.hpp"
-#include "backend/wminfo/hyprland.hpp"
+#include "backend/wminfo/wminfo.hpp"
 #include "music/media.hpp"
 #include "music/spotify_bridge.hpp"
 #include "utils/log.hpp"
@@ -60,7 +60,7 @@ bool wait(bool is_animating, nanoseconds frame_delay) {
 	// A negative fd is ignored by poll and keeps the slot layout fixed.
 	fds.push_back({.fd = is_stdin_open ? STDIN_FILENO : -1, .events = POLLIN, .revents = 0});
 	fds.push_back({.fd = SysInfo::get_fd(), .events = POLLIN, .revents = 0});
-	fds.push_back({.fd = Hyprland::get_fd(), .events = POLLIN, .revents = 0});
+	fds.push_back({.fd = WmInfo::get_fd(), .events = POLLIN, .revents = 0});
 	Media::append_poll_fds(fds);
 	const size_t media_end{fds.size()};
 	SpotifyBridge::append_poll_fds(fds);
@@ -116,7 +116,7 @@ bool wait(bool is_animating, nanoseconds frame_delay) {
 		SysInfo::process();
 
 	if(fds[4].revents != 0)
-		Hyprland::process();
+		WmInfo::process();
 
 	if(fds[1].revents & POLLIN) {
 		Timer::handle_events();

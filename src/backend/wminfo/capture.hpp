@@ -3,7 +3,7 @@
 #include <chrono>
 #include <cstdint>
 
-#include "backend/wminfo/hyprland.hpp"
+#include "backend/wminfo/wminfo.hpp"
 
 struct wl_display;
 
@@ -42,6 +42,6 @@ void retain();
 void sync_scale();
 
 /// @brief Returns the latest frame of a watched window, or nullptr before the first one.
-const Hyprland::Image* get_image(uint64_t address);
+const WmInfo::Image* get_image(uint64_t address);
 
 }

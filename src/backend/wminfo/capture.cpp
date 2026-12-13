@@ -15,17 +15,17 @@
 #include <unistd.h>
 #include <wayland-client.h>
 
+#include "backend/timer.hpp"
+#include "backend/wminfo/detail.hpp"
 #include "ext-foreign-toplevel-list-v1-client-protocol.h"
 #include "ext-image-capture-source-v1-client-protocol.h"
 #include "ext-image-copy-capture-v1-client-protocol.h"
-#include "backend/timer.hpp"
-#include "backend/wminfo/detail.hpp"
 #include "utils/log.hpp"
 #include "utils/page_resource.hpp"
 
 using namespace std;
 using namespace std::chrono;
-using WmDetail::parse_hex;
+using WmInfo::Detail::parse_hex;
 
 namespace Capture {
 
@@ -40,7 +40,7 @@ constexpr uint32_t     k_max_extent{16384};
 constexpr milliseconds k_retry_base{25};
 constexpr milliseconds k_retry_max{1500};
 // A column sum over this many rows of 8-bit values still fits 16 bits.
-constexpr uint32_t     k_max_u16_rows{UINT16_MAX / UINT8_MAX};
+constexpr uint32_t k_max_u16_rows{UINT16_MAX / UINT8_MAX};
 
 struct Toplevel {
 	ext_foreign_toplevel_handle_v1* handle{};
@@ -77,7 +77,7 @@ struct Watch {
 	ShmBuffer                          buffer;
 	Clock::time_point                  next_frame;
 	Clock::time_point                  next_reopen;
-	Hyprland::Image                    image;
+	WmInfo::Image                      image;
 	double                             factor{};              // buffer to image ratio of the current Image
 	bool                               is_buffer_stale{true}; // not the last frame: damage all of it
 	bool                               has_frame_data{};      // buffer holds the last complete frame
@@ -158,12 +158,14 @@ bool ensure_buffer(Watch& w, uint32_t width, uint32_t height, uint32_t format) {
 	// libwayland duplicates the fd while marshaling, so it can be closed right away.
 	wl_shm_pool* const pool{wl_shm_create_pool(shm, fd, static_cast<int32_t>(size))};
 	close(fd);
-	wl_buffer* const buffer{wl_shm_pool_create_buffer(pool,
-		0,
-		static_cast<int32_t>(width),
-		static_cast<int32_t>(height),
-		static_cast<int32_t>(stride),
-		format),};
+	wl_buffer* const buffer{
+		wl_shm_pool_create_buffer(pool,
+			0,
+			static_cast<int32_t>(width),
+			static_cast<int32_t>(height),
+			static_cast<int32_t>(stride),
+			format),
+	};
 	wl_shm_pool_destroy(pool);
 
 	b = {
@@ -399,7 +401,7 @@ void session_dmabuf_format(void*, ext_image_copy_capture_session_v1*, uint32_t, 
 
 void session_done(void* data, ext_image_copy_capture_session_v1*) {
 	Watch& w{*static_cast<Watch*>(data)};
-	w.current          = w.pending;
+	w.current = w.pending;
 	// Every batch resends the full set, in no particular order.
 	w.pending.has_argb = false;
 	w.pending.has_xrgb = false;
@@ -663,13 +665,12 @@ void unwatch_all() {
 }
 
 void retain() {
-	const auto erased{ranges::remove_if(watches,
-		[&](const WatchPtr& p) {
-			if(!options.is_window_alive || options.is_window_alive(p->address))
-				return false;
-			destroy_watch(*p);
-			return true;
-		})};
+	const auto erased{ranges::remove_if(watches, [&](const WatchPtr& p) {
+		if(!options.is_window_alive || options.is_window_alive(p->address))
+			return false;
+		destroy_watch(*p);
+		return true;
+	})};
 	if(erased.empty())
 		return;
 	watches.erase(erased.begin(), erased.end());
@@ -678,7 +679,7 @@ void retain() {
 	schedule_tick();
 }
 
-const Hyprland::Image* get_image(uint64_t address) {
+const WmInfo::Image* get_image(uint64_t address) {
 	const Watch* const w{find_watch(address)};
 	return w && w->has_image ? &w->image : nullptr;
 }

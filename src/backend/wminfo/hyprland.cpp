@@ -1,6 +1,4 @@
 #include "backend/wminfo/hyprland.hpp"
-#include "backend/wminfo/capture.hpp"
-#include "backend/wminfo/detail.hpp"
 
 #include <algorithm>
 #include <array>
@@ -32,53 +30,13 @@
 #include "ext-image-copy-capture-v1-client-protocol.h"
 #include "backend/timer.hpp"
 #include "backend/wayland.hpp"
+#include "backend/wminfo/capture.hpp"
+#include "backend/wminfo/detail.hpp"
 #include "utils/log.hpp"
 #include "utils/page_resource.hpp"
 
 using namespace std;
 using namespace std::chrono;
-
-namespace Hyprland::Raw {
-
-struct WorkspaceRef {
-	optional<int32_t> id;
-};
-
-struct Monitor {
-	int32_t           id{};
-	string            name;
-	int32_t           width{};
-	int32_t           height{};
-	int32_t           x{};
-	int32_t           y{};
-	float             scale{1.f};
-	int32_t           transform{};
-	array<int32_t, 4> reserved{};
-	WorkspaceRef      active_workspace;
-	bool              focused{};
-	bool              disabled{};
-};
-
-struct Workspace {
-	optional<int32_t> id;
-	optional<int32_t> monitor_id;
-	int32_t           windows{};
-};
-
-struct Client {
-	string            address;
-	bool              mapped{};
-	bool              hidden{};
-	array<int32_t, 2> at{};
-	array<int32_t, 2> size{};
-	WorkspaceRef      workspace;
-	bool              floating{};
-	int32_t           monitor{};
-	int32_t           focus_history_id{};
-	string            stable_id;
-};
-
-}
 
 template<>
 struct glz::meta<Hyprland::Raw::Monitor> {
@@ -143,7 +101,7 @@ struct glz::meta<Hyprland::Raw::Client> {
 namespace {
 
 using Hyprland::Update;
-using WmDetail::parse_hex;
+using WmInfo::Detail::parse_hex;
 
 constexpr glz::opts    k_read_opts{.error_on_unknown_keys = false};
 constexpr timeval      k_ipc_timeout{.tv_sec = 1, .tv_usec = 0};
