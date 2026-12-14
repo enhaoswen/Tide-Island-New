@@ -7,7 +7,7 @@ Item {
     id: editor
 
     // itemId matches Config::CustomItem.
-    readonly property var definitions: [
+    readonly property var allDefinitions: [
         {itemId: 0, name: "CPU", icon: "custom-icons/cpu.png", sample: "50%"},
         {itemId: 1, name: "Memory", icon: "custom-icons/ram.png", sample: "50%"},
         {itemId: 2, name: "Battery", icon: "charging-icons/static/battery.png", sample: "50%"},
@@ -21,10 +21,18 @@ Item {
             active: 3
         }
     ]
+    readonly property int workspacesId: 3
+    // What the island can show on this compositor; without any workspace support the item is not offered.
+    readonly property bool hasWorkspaces: ConfigStore.workspace_support !== 0
+    readonly property bool hasWindowCounts: ConfigStore.workspace_support === 2
+    readonly property var definitions: allDefinitions.filter(d => d.itemId !== workspacesId || hasWorkspaces)
 
-    readonly property real gap: 14
+    // Same gap as the island leaves between items.
+    readonly property real gap: ConfigStore.custom_gap
     // Mirrors `selected` as a plain array so bindings that read it update.
     property var ids: []
+    // Configured items this compositor cannot show; kept on save so the config still works elsewhere.
+    property var hiddenIds: []
 
     property bool dragActive: false
     property int dragItemId: -1
@@ -69,6 +77,7 @@ Item {
     function load() {
         selected.clear()
         const items = ConfigStore.custom_items
+        hiddenIds = items.filter(id => !definition(id) && allDefinitions.some(d => d.itemId === id))
         for (let i = 0; i < items.length; i++) {
             if (definition(items[i]) && !isSelected(items[i])) {
                 selected.append({itemId: items[i]})
@@ -79,7 +88,7 @@ Item {
 
     function save() {
         sync()
-        ConfigStore.custom_items = ids
+        ConfigStore.custom_items = ids.concat(hiddenIds)
     }
 
     function contains(target, x, y) {
@@ -347,11 +356,33 @@ Item {
                 mipmap: true
             }
 
+            // Workspaces preview without window counts, drawn like the island: a dot per workspace, the
+            // active one stretched into a pill.
+            Row {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: chip.showBars && !editor.hasWindowCounts
+                spacing: 5
+
+                Repeater {
+                    model: chip.shownBars
+
+                    Rectangle {
+                        required property var modelData
+                        readonly property bool isActive: modelData.workspaceId === chip.def.active
+
+                        width: isActive ? 20 : 6
+                        height: 6
+                        radius: 3
+                        color: isActive ? "#ffffff" : "#66ffffff"
+                    }
+                }
+            }
+
             // Workspaces preview, drawn like the island: one column per workspace standing on the baseline of
             // the value text; white = active, dim = has windows, faint single square = empty.
             Item {
                 anchors.verticalCenter: parent.verticalCenter
-                visible: chip.showBars
+                visible: chip.showBars && editor.hasWindowCounts
                 width: bars.width
                 height: valueMetrics.height
 

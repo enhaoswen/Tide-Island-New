@@ -3,10 +3,12 @@
 #include <algorithm>
 
 #include "backend/config.hpp"
+#include "backend/wminfo/probe.hpp"
 
 ConfigStore::ConfigStore(QObject* parent) : QObject{parent} {
 	Config::init();
-	config_ = Config::get_config();
+	config_            = Config::get_config();
+	workspace_support_ = static_cast<int>(WmInfo::probe_support());
 }
 
 template<typename T, typename U>
@@ -76,4 +78,8 @@ void ConfigStore::set_custom_workspaces(int value) {
 	update(config_.custom_workspaces,
 		static_cast<uint8_t>(
 			std::clamp(value, int{Config::k_custom_workspaces_min}, int{Config::k_custom_workspaces_max})));
+}
+
+void ConfigStore::set_custom_gap(int value) {
+	update(config_.custom_gap, std::clamp(value, int{Config::k_custom_gap_min}, int{Config::k_custom_gap_max}));
 }

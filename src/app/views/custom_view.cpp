@@ -30,7 +30,6 @@ namespace {
 
 constexpr float k_icon{22.f};
 constexpr float k_icon_gap{5.f};
-constexpr float k_item_gap{14.f};
 constexpr float k_padding{19.f};
 constexpr float k_width_step{8.f};
 
@@ -436,7 +435,7 @@ void start(Object::Context& ctx, Handle page, FontHandle arg_font, void (*arg_on
 	font    = arg_font;
 
 	row = ctx.create_group(page, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = Widgets::k_page_height});
-	ctx.set_layout(row, Widgets::row(k_item_gap));
+	ctx.set_layout(row, Widgets::row(static_cast<float>(Settings::get_settings().custom_gap_)));
 	ctx.set_size_mode(row, Object::Axis::Horizontal, Object::SizeMode::Fit);
 
 	WmInfo::set_listener([](const WmInfo::Update changed) {
@@ -458,7 +457,10 @@ void start(Object::Context& ctx, Handle page, FontHandle arg_font, void (*arg_on
 				break;
 
 			case Settings::CustomItem::Workspaces: {
+				// Without a backend for this compositor the item is left out, gap included.
 				WmInfo::start();
+				if(!WmInfo::is_active())
+					break;
 
 				workspaces.root_ = ctx.create_group(row,
 					Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = Widgets::k_page_height});
