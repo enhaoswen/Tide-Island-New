@@ -63,7 +63,7 @@ enum class PointerButton : uint8_t {
 // flushed before a button, so `button` sees the position it happened at.
 /// @brief Callbacks for pointer input; null members are ignored.
 struct PointerCallbacks {
-	void (*motion_)(float x, float y){};
+	void (*motion_)(float x, float y, float center_x){};
 	void (*button_)(PointerButton button, bool is_pressed){};
 	void (*leave_)(){};
 };

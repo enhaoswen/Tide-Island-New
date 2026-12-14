@@ -65,6 +65,8 @@ unique_ptr<ext_background_effect_surface_v1, DeleteWayland<ext_background_effect
 
 uint32_t current_width{};
 uint32_t current_height{};
+uint32_t configured_width{};
+uint32_t prev_configured_width{};
 uint32_t requested_width{};
 uint32_t requested_height{};
 uint32_t asked_width{};
@@ -78,6 +80,8 @@ float    surface_scale{1.0f};
 
 float pointer_x{};
 float pointer_y{};
+float pointer_center_x{};
+float last_rel_x{};
 bool  is_pointer_inside{};
 bool  is_pointer_motion_pending{};
 bool  has_pointer_frames{}; // wl_pointer >= v5 groups events with wl_pointer.frame
@@ -187,13 +191,26 @@ void flush_blur() {
 
 void flush_pointer_motion() {
 	if(exchange(is_pointer_motion_pending, false) && pointer_callbacks.motion_) {
-		pointer_callbacks.motion_(pointer_x, pointer_y);
+		pointer_callbacks.motion_(pointer_x, pointer_y, pointer_center_x);
 	}
 }
 
 void queue_pointer_motion(wl_fixed_t surface_x, wl_fixed_t surface_y) {
-	pointer_x                 = static_cast<float>(wl_fixed_to_double(surface_x));
-	pointer_y                 = static_cast<float>(wl_fixed_to_double(surface_y));
+	pointer_x = static_cast<float>(wl_fixed_to_double(surface_x));
+	pointer_y = static_cast<float>(wl_fixed_to_double(surface_y));
+
+	// An in-flight motion event may still use the pre-configure surface width.
+	float center_x{static_cast<float>(configured_width) * .5f};
+	if(prev_configured_width != 0) {
+		const float old_center{static_cast<float>(prev_configured_width) * .5f};
+		if(abs((pointer_x - old_center) - last_rel_x) < abs((pointer_x - center_x) - last_rel_x)) {
+			center_x = old_center;
+		} else {
+			prev_configured_width = 0;
+		}
+	}
+	pointer_center_x          = center_x;
+	last_rel_x                = pointer_x - center_x;
 	is_pointer_motion_pending = true;
 	if(!has_pointer_frames) {
 		flush_pointer_motion();
@@ -204,6 +221,7 @@ void release_pointer_focus() {
 	if(!exchange(is_pointer_inside, false)) {
 		return;
 	}
+	prev_configured_width     = 0;
 	is_pointer_motion_pending = false;
 	if(pointer_callbacks.leave_) {
 		pointer_callbacks.leave_();
@@ -234,6 +252,7 @@ void pointer_enter(void*,
 	}
 
 	is_pointer_inside = true;
+	prev_configured_width = 0;
 	queue_pointer_motion(surface_x, surface_y);
 }
 
@@ -418,6 +437,10 @@ void apply_pending() {
 	}
 	current_width      = pending_width;
 	current_height     = pending_height;
+
+	if(!GpuSurface::is_created())
+		configured_width = current_width;
+
 	buffer_width       = pending_buffer_width;
 	buffer_height      = pending_buffer_height;
 	has_pending        = false;
@@ -504,12 +527,24 @@ constexpr wp_fractional_scale_v1_listener k_fractional_scale_listener{
 void layer_surface_configure(void*, zwlr_layer_surface_v1* layer, uint32_t serial, uint32_t width, uint32_t height) {
 	zwlr_layer_surface_v1_ack_configure(layer, serial);
 
+	if(width != 0 && width != configured_width) {
+		prev_configured_width = configured_width;
+		configured_width      = width;
+	}
+
 	if(is_surface_configured) {
+		const uint32_t effective_width{width != 0 ? width : current_width};
+		if(effective_width != configured_width) {
+			prev_configured_width = configured_width;
+			configured_width      = effective_width;
+		}
 		return;
 	}
 
 	current_width         = width != 0 ? width : requested_width;
 	current_height        = height != 0 ? height : requested_height;
+	configured_width      = current_width;
+	prev_configured_width = 0;
 	is_surface_configured = true;
 	stage_size(current_width, current_height);
 }
@@ -659,6 +694,9 @@ void swap_buffer() {
 		wl_callback_destroy(frame_callback);
 		frame_callback     = nullptr;
 		has_pending_redraw = true;
+	} else if(current_width != configured_width) {
+		prev_configured_width = configured_width;
+		configured_width      = current_width;
 	}
 }
 
