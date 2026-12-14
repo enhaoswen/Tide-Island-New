@@ -30,6 +30,7 @@ void init() {
 		clamp(config.custom_interval, Config::k_custom_interval_min, Config::k_custom_interval_max);
 	settings.custom_workspaces_ =
 		clamp(config.custom_workspaces, Config::k_custom_workspaces_min, Config::k_custom_workspaces_max);
+	settings.custom_gap_ = clamp(config.custom_gap, Config::k_custom_gap_min, Config::k_custom_gap_max);
 
 	settings.custom_items_.clear();
 	for(const CustomItem item : config.custom_items) {

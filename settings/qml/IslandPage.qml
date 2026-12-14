@@ -112,6 +112,20 @@ SettingsPage {
         }
 
         SettingRow {
+            title: "Item spacing"
+            description: "Space between the items on the page."
+
+            NumberField {
+                value: ConfigStore.custom_gap
+                from: ConfigStore.custom_gap_min
+                to: ConfigStore.custom_gap_max
+                suffix: "px"
+                onCommitted: value => ConfigStore.custom_gap = value
+            }
+        }
+
+        SettingRow {
+            visible: ConfigStore.workspace_support !== 0
             title: "Workspaces shown"
             description: "Most workspaces the page shows at once. With more, it shows the ones around the active workspace."
 

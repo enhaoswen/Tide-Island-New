@@ -26,7 +26,12 @@ class ConfigStore : public QObject {
 	Q_PROPERTY(int custom_workspaces READ get_custom_workspaces WRITE set_custom_workspaces NOTIFY changed)
 	Q_PROPERTY(int custom_workspaces_min READ get_custom_workspaces_min CONSTANT)
 	Q_PROPERTY(int custom_workspaces_max READ get_custom_workspaces_max CONSTANT)
+	Q_PROPERTY(int custom_gap READ get_custom_gap WRITE set_custom_gap NOTIFY changed)
+	Q_PROPERTY(int custom_gap_min READ get_custom_gap_min CONSTANT)
+	Q_PROPERTY(int custom_gap_max READ get_custom_gap_max CONSTANT)
 	Q_PROPERTY(QString resource_dir READ get_resource_dir CONSTANT)
+	// 0: no workspaces on this compositor, 1: workspaces without window counts, 2: with window counts.
+	Q_PROPERTY(int workspace_support READ get_workspace_support CONSTANT)
 
 public:
 	/// @brief Loads the config file, creating it with defaults if it is missing.
@@ -45,7 +50,11 @@ public:
 	int         get_custom_workspaces() const { return config_.custom_workspaces; }
 	int         get_custom_workspaces_min() const { return Config::k_custom_workspaces_min; }
 	int         get_custom_workspaces_max() const { return Config::k_custom_workspaces_max; }
+	int         get_custom_gap() const { return config_.custom_gap; }
+	int         get_custom_gap_min() const { return Config::k_custom_gap_min; }
+	int         get_custom_gap_max() const { return Config::k_custom_gap_max; }
 	QString     get_resource_dir() const { return QStringLiteral(TIDE_RESOURCE_DIR); }
+	int         get_workspace_support() const { return workspace_support_; }
 
 	void set_zone(int value);
 	void set_anchor_top(int value);
@@ -56,12 +65,14 @@ public:
 	void set_custom_items(const QList<int>& value);
 	void set_custom_interval(int value);
 	void set_custom_workspaces(int value);
+	void set_custom_gap(int value);
 
 signals:
 	void changed();
 
 private:
 	Config::TideConfig config_{};
+	int                workspace_support_{};
 
 	template<typename T, typename U>
 	void update(T& field, U value);
