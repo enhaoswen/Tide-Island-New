@@ -365,6 +365,10 @@ public:
 	/// @brief Returns the visual scale of the node.
 	[[nodiscard]] float get_scale(Handle h) const;
 
+	/// @brief Sets whether children follow the node's own scale, as they do by default; when off, they keep
+	/// their size and place while the node scales.
+	void set_scale_inherited(Handle h, bool is_inherited);
+
 	/// @brief Enables or disables clipping to the node bounds.
 	void set_clip(Handle h, bool is_enabled);
 
@@ -513,13 +517,13 @@ private:
 
 	[[nodiscard]] float text_zoom(uint16_t i) const;
 
-	[[nodiscard]] static uint64_t raster_key(const TextData& d, float scale, int phase_x, int phase_y);
+	[[nodiscard]] static uint64_t raster_key(const TextData& d, float scale);
 
 	[[nodiscard]] static Texture raster_text(const TextData& d, float scale, float sub_x, float sub_y);
 
 	void rasterize(uint16_t i, TextData& d);
 
-	[[nodiscard]] Frame prepare_text_draw(TextData& d, const Frame& abs) const;
+	[[nodiscard]] static Frame prepare_text_draw(TextData& d, const Frame& abs);
 
 	void set_flag(Handle h, uint16_t bit, bool is_on);
 
@@ -608,22 +612,20 @@ inline Placed Context::place(const Node& n, const Placed& parent) const {
 	if(n.transform_ != k_none)
 		t = transforms_[n.transform_];
 
-	const float s{parent.scale_ * t.scale_};
-	const float w{n.frame_.width_ * s};
-	const float h{n.frame_.height_ * s};
-	const float px{parent.frame_.x_ + (n.frame_.x_ + n.frame_.width_ * t.pivot_x_) * parent.scale_};
-	const float py{parent.frame_.y_ + (n.frame_.y_ + n.frame_.height_ * t.pivot_y_) * parent.scale_};
-
-	return {
-		.frame_ =
-		{
-			.x_      = px - w * t.pivot_x_,
-			.y_      = py - h * t.pivot_y_,
-			.width_  = w,
-			.height_ = h,
-		},
-		.scale_ = s,
+	const float base{parent.inner_scale_};
+	const float px{parent.inner_.x_ + (n.frame_.x_ + n.frame_.width_ * t.pivot_x_) * base};
+	const float py{parent.inner_.y_ + (n.frame_.y_ + n.frame_.height_ * t.pivot_y_) * base};
+	const auto  around_pivot = [&](float s) {
+		const float w{n.frame_.width_ * s};
+		const float h{n.frame_.height_ * s};
+		return Frame{.x_ = px - w * t.pivot_x_, .y_ = py - h * t.pivot_y_, .width_ = w, .height_ = h};
 	};
+
+	const float s{base * t.scale_};
+	const Frame frame{around_pivot(s)};
+	if(n.flags_ & Flag::k_unscaled_children)
+		return {.frame_ = frame, .scale_ = s, .inner_ = around_pivot(base), .inner_scale_ = base};
+	return {.frame_ = frame, .scale_ = s, .inner_ = frame, .inner_scale_ = s};
 }
 
 inline RectView::operator bool() const {

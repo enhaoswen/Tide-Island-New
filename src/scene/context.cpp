@@ -392,6 +392,10 @@ void Context::set_opacity(Handle h, float v) {
 		n->opacity_ = quantize_opacity(v);
 }
 
+void Context::set_scale_inherited(Handle h, bool is_inherited) {
+	set_flag(h, Flag::k_unscaled_children, !is_inherited);
+}
+
 void Context::set_clip(Handle h, bool is_enabled) {
 	set_flag(h, Flag::k_clip, is_enabled);
 }
@@ -654,10 +658,8 @@ float Context::text_zoom(uint16_t i) const {
 	return z > 0.f ? z : 1.f;
 }
 
-uint64_t Context::raster_key(const TextData& d, float scale, int phase_x, int phase_y) {
-	const uint64_t size =
-		d.raster_ ? static_cast<uint64_t>(lround(scale * 1024.f)) + 1 : Text::raster_size(d.font_, scale);
-	return size ? size << 4 | static_cast<uint64_t>(phase_x) << 2 | static_cast<uint64_t>(phase_y) : 0;
+uint64_t Context::raster_key(const TextData& d, float scale) {
+	return d.raster_ ? static_cast<uint64_t>(lround(scale * 1024.f)) + 1 : Text::raster_size(d.font_, scale);
 }
 
 Texture Context::raster_text(const TextData& d, float scale, float sub_x, float sub_y) {
@@ -671,10 +673,10 @@ Texture Context::raster_text(const TextData& d, float scale, float sub_x, float 
 void Context::rasterize(uint16_t i, TextData& d) {
 	const float want{Renderer::get_text_scale() * text_zoom(i)};
 	d.set_content(raster_text(d, want, 0.f, 0.f));
-	d.raster_key_ = raster_key(d, want, 0, 0);
+	d.raster_key_ = raster_key(d, want);
 }
 
-Frame Context::prepare_text_draw(TextData& d, const Frame& abs) const {
+Frame Context::prepare_text_draw(TextData& d, const Frame& abs) {
 	if(!d.texture_.is_valid() || (!d.raster_ && d.text_.empty()))
 		return abs;
 
@@ -682,23 +684,11 @@ Frame Context::prepare_text_draw(TextData& d, const Frame& abs) const {
 	const float zoom{d.natural_w_ > 0.f ? abs.width_ / d.natural_w_ : 1.f};
 	const float want{scale * zoom};
 
-	const auto split = [](float v, float& whole) {
-		const float quarters{round(v * 4.f)};
-		whole = floor(quarters / 4.f);
-		return quarters / 4.f - whole;
-	};
-	float       whole_x{}, whole_y{};
-	const float sub_x{split((abs.x_ - d.natural_origin_x_ * zoom) * scale, whole_x)};
-	const float sub_y{split((abs.y_ - d.natural_origin_y_ * zoom) * scale, whole_y)};
-
-	// Moving text would get a new raster, and so a new GPU texture, at every quarter pixel; the driver keeps
-	// the upload memory that churn needs. While anything animates, a raster of the right size is kept, and
-	// the frame after the animation ends rasterizes at the final position.
-	const bool     is_same_size{std::abs(d.texture_.get_scale() - want) <= want * 0.01f};
-	const bool     should_defer{is_same_size && is_animating()};
-	const uint64_t key{raster_key(d, want, static_cast<int>(sub_x * 4.f), static_cast<int>(sub_y * 4.f))};
-	if(key != 0 && key != d.raster_key_ && !should_defer) {
-		if(Texture t = raster_text(d, want, sub_x, sub_y); t.is_valid()) {
+	const float    x{round((abs.x_ - d.natural_origin_x_ * zoom) * scale)};
+	const float    y{round((abs.y_ - d.natural_origin_y_ * zoom) * scale)};
+	const uint64_t key{raster_key(d, want)};
+	if(key != 0 && key != d.raster_key_) {
+		if(Texture t = raster_text(d, want, 0.f, 0.f); t.is_valid()) {
 			d.texture_    = std::move(t);
 			d.raster_key_ = key;
 		}
@@ -707,8 +697,8 @@ Frame Context::prepare_text_draw(TextData& d, const Frame& abs) const {
 	// The key may keep a raster from a zoom a hair away; still draw it 1:1 instead of blurring.
 	const float k{std::abs(d.texture_.get_scale() - want) <= want * 0.01f ? d.texture_.get_scale() / scale : zoom};
 	return {
-		.x_      = whole_x / scale + d.texture_.get_origin_x() * k,
-		.y_      = whole_y / scale + d.texture_.get_origin_y() * k,
+		.x_      = x / scale + d.texture_.get_origin_x() * k,
+		.y_      = y / scale + d.texture_.get_origin_y() * k,
 		.width_  = d.texture_.get_logical_width() * k,
 		.height_ = d.texture_.get_logical_height() * k,
 	};

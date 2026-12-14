@@ -276,6 +276,7 @@ inline constexpr uint16_t k_interactive{k_clickable | k_hoverable | k_draggable}
 inline constexpr unsigned k_size_shift_h{7};
 inline constexpr unsigned k_size_shift_v{9};
 inline constexpr uint16_t k_frozen{1u << 11u};
+inline constexpr uint16_t k_unscaled_children{1u << 12u}; // children ignore the node's own scale
 
 /// @brief Returns the bit shift that stores the size mode of an axis.
 [[nodiscard]] constexpr unsigned size_shift(Axis a) {
@@ -337,6 +338,8 @@ struct Transform {
 struct Placed {
 	Frame frame_{};
 	float scale_{1.f};
+	Frame inner_{};        // where the children are placed: frame_, unless the node keeps its scale to itself
+	float inner_scale_{1.f};
 };
 
 /// @brief Cancels an inherited scale on a placed frame, keeping its center.

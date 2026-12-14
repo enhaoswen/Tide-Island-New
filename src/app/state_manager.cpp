@@ -241,6 +241,8 @@ void init(const Resources& arg_resources) {
 	ctx.on_click(bg, on_bg_click);
 	ctx.set_drag_threshold(k_drag_threshold);
 	ctx.set_pivot(bg, .5f, 0.f);
+	// Hover grows only the capsule: scaled content would move its items by fractions of a pixel each frame.
+	ctx.set_scale_inherited(bg, false);
 	ctx.on(bg, Object::EventType::HoverEnter | Object::EventType::HoverLeave, on_hovered);
 
 	SysInfoView::init(ctx, {.value_ = resources.main_font_, .label_ = resources.title_}, StateManager::switch_state);
