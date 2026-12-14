@@ -674,7 +674,7 @@ void Context::rasterize(uint16_t i, TextData& d) {
 	d.raster_key_ = raster_key(d, want, 0, 0);
 }
 
-Frame Context::prepare_text_draw(TextData& d, const Frame& abs) {
+Frame Context::prepare_text_draw(TextData& d, const Frame& abs) const {
 	if(!d.texture_.is_valid() || (!d.raster_ && d.text_.empty()))
 		return abs;
 
@@ -691,8 +691,13 @@ Frame Context::prepare_text_draw(TextData& d, const Frame& abs) {
 	const float sub_x{split((abs.x_ - d.natural_origin_x_ * zoom) * scale, whole_x)};
 	const float sub_y{split((abs.y_ - d.natural_origin_y_ * zoom) * scale, whole_y)};
 
+	// Moving text would get a new raster, and so a new GPU texture, at every quarter pixel; the driver keeps
+	// the upload memory that churn needs. While anything animates, a raster of the right size is kept, and
+	// the frame after the animation ends rasterizes at the final position.
+	const bool     is_same_size{std::abs(d.texture_.get_scale() - want) <= want * 0.01f};
+	const bool     should_defer{is_same_size && is_animating()};
 	const uint64_t key{raster_key(d, want, static_cast<int>(sub_x * 4.f), static_cast<int>(sub_y * 4.f))};
-	if(key != 0 && key != d.raster_key_) {
+	if(key != 0 && key != d.raster_key_ && !should_defer) {
 		if(Texture t = raster_text(d, want, sub_x, sub_y); t.is_valid()) {
 			d.texture_    = std::move(t);
 			d.raster_key_ = key;

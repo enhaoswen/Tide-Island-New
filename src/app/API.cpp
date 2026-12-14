@@ -126,6 +126,10 @@ void unload_font(FontHandle font) {
 	Text::unload_font(font);
 }
 
+void release_font_fallbacks() {
+	Text::release_fallbacks();
+}
+
 const Island::IslandState& get_island() {
 	return *island;
 }

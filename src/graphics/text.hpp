@@ -56,6 +56,9 @@ draw(std::string_view text, FontHandle font, float scale = 1.f, float sub_x = 0.
 // Font size draw would rasterize at, in 1/64 pixels; 0 if the font or scale is invalid.
 /// @brief Font size `draw` would rasterize at, in 1/64 pixels; 0 if font or scale is invalid.
 [[nodiscard]] unsigned raster_size(FontHandle font, float scale);
+/// @brief Releases the fallback faces every font loaded for characters its own face lacks, with their glyphs;
+/// the next draw that needs one looks it up again.
+void release_fallbacks();
 /// @brief Releases all loaded fonts and the FreeType library.
 void shutdown();
 

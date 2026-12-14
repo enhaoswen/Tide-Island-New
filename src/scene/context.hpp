@@ -519,7 +519,7 @@ private:
 
 	void rasterize(uint16_t i, TextData& d);
 
-	[[nodiscard]] static Frame prepare_text_draw(TextData& d, const Frame& abs);
+	[[nodiscard]] Frame prepare_text_draw(TextData& d, const Frame& abs) const;
 
 	void set_flag(Handle h, uint16_t bit, bool is_on);
 

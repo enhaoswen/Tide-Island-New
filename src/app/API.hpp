@@ -23,6 +23,9 @@ FontHandle load_font(std::string_view family, unsigned pixel_size, Text::Weight 
 /// @brief Releases a font handle.
 void unload_font(FontHandle font);
 
+/// @brief Releases the fallback faces fonts loaded for scripts their own face lacks, e.g. CJK titles.
+void release_font_fallbacks();
+
 /// @brief Schedules a callback after duration with the given priority.
 Timer::EventHandle push_event(std::chrono::microseconds duration, void (*callback)(), float priority);
 

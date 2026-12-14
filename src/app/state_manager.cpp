@@ -1,7 +1,11 @@
 #include "app/state_manager.hpp"
 
 #include <cmath>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 
+#include "app/API.hpp"
 #include "app/island.hpp"
 #include "app/settings.hpp"
 #include "app/views/music_player.hpp"
@@ -269,6 +273,11 @@ void sync_surface() {
 
 void switch_state(const StateType state) {
 	stop();
+	// The next state looks up again whatever fallback it needs, e.g. for a CJK title.
+	Api::release_font_fallbacks();
+#ifdef __GLIBC__
+	static_cast<void>(malloc_trim(0));
+#endif
 
 	Island::set_state(state);
 	if(ctx.get_scale(bg) != 1.f || ctx.is_animating(bg, Prop::Scale))

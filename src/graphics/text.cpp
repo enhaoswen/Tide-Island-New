@@ -892,6 +892,20 @@ Text::Bitmap draw(string_view text, FontHandle handle, float scale, float sub_x,
 	return bitmap;
 }
 
+void release_fallbacks() {
+	for(auto& font : loaded_fonts | views::values) {
+		// Face 0 is the font's own; fallbacks are appended after it.
+		if(font->faces_.size() > 1) {
+			for(auto& state : font->faces_ | views::drop(1))
+				LoadedFont::release_face(state);
+			font->faces_.erase(font->faces_.begin() + 1, font->faces_.end());
+			erase_if(font->glyph_cache_, [](const auto& entry) { return entry.first >> 36 != 0; });
+		}
+		unordered_set<uint32_t>{}.swap(font->unsupported_codepoints_);
+	}
+	erase_if(shared_faces, [](const auto& entry) { return entry.second.expired(); });
+}
+
 void shutdown() {
 	loaded_fonts.clear();
 	if(ft_library) {
