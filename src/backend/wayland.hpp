@@ -15,6 +15,10 @@ void init(uint16_t width, uint16_t height, int32_t exclusive_zone, int32_t margi
 /// @brief Requests a new logical surface size.
 void request_resize(uint16_t width, uint16_t height);
 
+// The island stays centered at the top; the padding is transparent but still takes pointer input.
+/// @brief Grows the surface beyond the requested size by `side` on each side and `below` underneath.
+void set_surface_padding(uint16_t side, uint16_t below);
+
 // Call once per frame right before drawing. Applies a staged resize once the GPU
 // driver hands out buffers of the new size.
 /// @brief Applies a staged resize for this frame; returns true if the surface size changed.

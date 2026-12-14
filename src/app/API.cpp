@@ -36,10 +36,21 @@ const Island::IslandState* island{};
 
 Renderer::GpuRenderer renderer{};
 
+// Leaving the surface ends a drag, so the surface grows while one runs. Not on press: growing
+// shifts the pointer's x, which would count towards the drag threshold.
+constexpr uint16_t k_drag_padding_side{320};
+constexpr uint16_t k_drag_padding_below{150};
+
+void sync_drag_padding() {
+	const bool is_dragging{StateManager::get_context().is_dragging()};
+	Wayland::set_surface_padding(is_dragging ? k_drag_padding_side : 0, is_dragging ? k_drag_padding_below : 0);
+}
+
 // Wayland input only feeds the scene's state machine and queues events; callbacks run later
 // from Api::run via dispatch_events(), outside Wayland dispatch.
 void on_pointer_motion(float x, float y) {
 	StateManager::get_context().pointer_move(x, y);
+	sync_drag_padding();
 }
 
 void on_pointer_button(Wayland::PointerButton button, bool is_pressed) {
@@ -58,10 +69,12 @@ void on_pointer_button(Wayland::PointerButton button, bool is_pressed) {
 			return;
 	}
 	StateManager::get_context().pointer_button(b, is_pressed);
+	sync_drag_padding();
 }
 
 void on_pointer_leave() {
 	StateManager::get_context().pointer_cancel();
+	sync_drag_padding();
 }
 
 }

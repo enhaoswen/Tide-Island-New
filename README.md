@@ -116,8 +116,8 @@ The custom page can show your workspaces and how many windows each one holds.
 
 | Compositor                           | Talks to it through           | Window counts     | Status                                           |
 |--------------------------------------|-------------------------------|-------------------|--------------------------------------------------|
-| Hyprland                             | Hyprland IPC                  | yes               | reviewed                                         |
-| niri                                 | niri IPC                      | yes               | reviewed                                         |
+| Hyprland                             | Hyprland IPC                  | yes               | ok                                         |
+| niri                                 | niri IPC                      | yes               | ok                                         |
 | Sway                                 | i3 IPC                        | yes               | AI-written, tested only against a simulated Sway |
 | KDE Plasma 6                         | D-Bus and a small KWin script | yes               | AI-written, tested only against a simulated KWin |
 | COSMIC, labwc, Jay, Mango and others | `ext-workspace-v1`            | no, shown as dots | AI-written, tested on niri                       |

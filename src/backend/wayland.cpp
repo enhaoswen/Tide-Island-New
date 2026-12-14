@@ -69,6 +69,8 @@ uint32_t requested_width{};
 uint32_t requested_height{};
 uint32_t asked_width{};
 uint32_t asked_height{};
+uint32_t padding_side{};
+uint32_t padding_below{};
 uint32_t buffer_width{};
 uint32_t buffer_height{};
 bool     is_surface_configured{false};
@@ -470,8 +472,8 @@ uint32_t fit_extent(uint32_t v, bool is_even) {
 }
 
 void apply_size() {
-	const uint32_t width{fit_extent(asked_width, true)};
-	const uint32_t height{fit_extent(asked_height, false)};
+	const uint32_t width{fit_extent(asked_width + 2 * padding_side, true)};
+	const uint32_t height{fit_extent(asked_height + padding_below, false)};
 	if(width == requested_width && height == requested_height) {
 		return;
 	}
@@ -682,6 +684,15 @@ void request_resize(uint16_t width, uint16_t height) {
 	asked_width  = static_cast<uint32_t>(width) + 1;
 	asked_height = static_cast<uint32_t>(height) + 1;
 	apply_size();
+}
+
+void set_surface_padding(uint16_t side, uint16_t below) {
+	if(side == padding_side && below == padding_below)
+		return;
+	padding_side  = side;
+	padding_below = below;
+	if(is_surface_configured && GpuSurface::is_created())
+		apply_size();
 }
 
 array<uint32_t, 2> get_surface_size() {

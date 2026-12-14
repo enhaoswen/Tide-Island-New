@@ -469,6 +469,9 @@ public:
 	/// @brief Returns the currently hovered node.
 	[[nodiscard]] Handle get_hovered() const { return hovered_; }
 
+	/// @brief Returns true while a press has turned into a drag.
+	[[nodiscard]] bool is_dragging() const { return is_dragging_; }
+
 	/// @brief Sets the distance a pointer must move to start a drag.
 	void set_drag_threshold(float px) { drag_threshold_ = px; }
 
