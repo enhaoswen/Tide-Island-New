@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "utils/page_allocator.hpp"
@@ -18,6 +19,7 @@ enum class Update : uint8_t {
 	Workspaces = 2, // monitors or workspaces, including window counts
 	Windows    = 4, // window positions, sizes or membership
 	Images     = 8, // at least one watched window has a new frame
+	Focus      = 16, // the focused window, or its title or app id
 };
 
 /// @brief Combines update flags.
@@ -58,6 +60,12 @@ struct Workspace {
 	bool     is_present{}; // the compositor only keeps workspaces that hold windows or are shown
 	/// @brief Compares all fields.
 	bool operator==(const Workspace&) const = default;
+};
+
+/// @brief The focused window; both fields are empty when no window has focus or the backend cannot tell.
+struct FocusedWindow {
+	std::string_view title;
+	std::string_view app_id; // the Wayland app id, or the class of an X11 window
 };
 
 /// @brief A mapped window on workspaces 1 to k_workspace_count. Position is in global layout coordinates:
@@ -118,6 +126,13 @@ void set_listener(void (*listener)(Update));
 /// @brief Returns true if Workspace::window_count is known. Some compositors publish no window list; their
 /// counts stay 0, which must not be read as empty.
 [[nodiscard]] bool has_window_counts();
+
+/// @brief Returns true if the active backend reports the focused window: Hyprland, niri and Sway do.
+[[nodiscard]] bool has_focused_window();
+
+/// @brief Returns the focused window. Its views stay valid until the next process() or stop(). Always empty
+/// when has_focused_window() is false.
+[[nodiscard]] FocusedWindow get_focused_window();
 
 namespace Windows {
 

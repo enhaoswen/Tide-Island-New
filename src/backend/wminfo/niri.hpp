@@ -22,8 +22,11 @@ struct Workspace {
 };
 
 struct Window {
-	uint64_t                id{};
-	std::optional<uint64_t> workspace_id;
+	uint64_t                   id{};
+	std::optional<uint64_t>    workspace_id;
+	std::optional<std::string> title;
+	std::optional<std::string> app_id;
+	bool                       is_focused{};
 };
 
 struct Logical {
@@ -55,5 +58,6 @@ void                                            set_listener(void (*listener)(Up
 std::span<const Monitor>                        get_monitors();
 const std::array<Workspace, k_workspace_count>& get_workspaces();
 int32_t                                         get_active_workspace();
+WmInfo::FocusedWindow                           get_focused_window();
 
 }

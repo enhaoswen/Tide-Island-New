@@ -28,15 +28,36 @@ namespace Sway::Raw {
 
 struct WindowEvent {
 	std::string change;
+	Node        container;
 };
 
 }
 
 template<>
+struct glz::meta<Sway::Raw::WindowProperties> {
+	using T                     = Sway::Raw::WindowProperties;
+	static constexpr auto value = glz::object("class", &T::class_name);
+};
+
+template<>
 struct glz::meta<Sway::Raw::Node> {
-	using T = Sway::Raw::Node;
-	static constexpr auto value =
-		glz::object("type", &T::type, "num", &T::num, "nodes", &T::nodes, "floating_nodes", &T::floating_nodes);
+	using T                     = Sway::Raw::Node;
+	static constexpr auto value = glz::object("type",
+		&T::type,
+		"num",
+		&T::num,
+		"focused",
+		&T::focused,
+		"name",
+		&T::name,
+		"app_id",
+		&T::app_id,
+		"window_properties",
+		&T::window_properties,
+		"nodes",
+		&T::nodes,
+		"floating_nodes",
+		&T::floating_nodes);
 };
 
 namespace {
@@ -71,6 +92,7 @@ pmr::string event_buffer{&arena};
 Monitors    monitors{&arena};
 Workspaces  workspaces{absent_workspaces()};
 int32_t     active_workspace{};
+Focus       focus{&arena};
 
 Timer::EventHandle refresh_timer{};
 
@@ -163,6 +185,31 @@ void count_workspaces(const Sway::Raw::Node& node, array<uint16_t, Sway::k_works
 		count_workspaces(child, counts);
 }
 
+bool is_window(const Sway::Raw::Node& node) {
+	return (node.type == "con" || node.type == "floating_con") && node.nodes.empty() && node.floating_nodes.empty();
+}
+
+const Sway::Raw::Node* find_focused(const Sway::Raw::Node& node) {
+	if(node.focused)
+		return &node;
+	for(const auto* children : {&node.nodes, &node.floating_nodes})
+		for(const auto& child : *children)
+			if(const auto* found{find_focused(child)})
+				return found;
+	return nullptr;
+}
+
+// A focused workspace or split container is not a window, so it clears the focus.
+Update set_focus(const Sway::Raw::Node* node) {
+	if(!node || !is_window(*node))
+		return focus.clear();
+	const auto  text{[](const optional<string>& s) { return s ? string_view{*s} : string_view{}; }};
+	string_view app_id{text(node->app_id)};
+	if(app_id.empty() && node->window_properties)
+		app_id = text(node->window_properties->class_name);
+	return focus.set(text(node->name), app_id);
+}
+
 Update refresh() {
 	const int fd{connect_unix(socket_path, "Sway")};
 	if(fd == -1)
@@ -230,7 +277,8 @@ Update refresh() {
 			.is_present   = true,
 		};
 	}
-	return commit(monitors, workspaces, active_workspace, std::move(new_monitors), new_workspaces, new_active);
+	return commit(monitors, workspaces, active_workspace, std::move(new_monitors), new_workspaces, new_active) |
+		set_focus(find_focused(tree));
 }
 
 void on_refresh_timer() {
@@ -243,16 +291,22 @@ void schedule_refresh() {
 		refresh_timer = Timer::push(k_refresh_delay, on_refresh_timer, 0.f);
 }
 
-// Title, mark and urgency changes arrive often and change no count.
-bool is_relevant_window_event(string_view payload) {
+// Focus and title changes carry the window, so they need no refresh; marks and urgency change nothing tracked.
+Update handle_window_event(string_view payload) {
 	Sway::Raw::WindowEvent event;
-	if(glz::read<k_read_opts>(event, payload))
-		return true;
-	return event.change == "new" || event.change == "close" || event.change == "move";
+	if(glz::read<k_read_opts>(event, payload)) {
+		schedule_refresh();
+		return Update::None;
+	}
+	if(event.change == "focus" || (event.change == "title" && event.container.focused))
+		return set_focus(&event.container);
+	if(event.change == "new" || event.change == "close" || event.change == "move")
+		schedule_refresh();
+	return Update::None;
 }
 
 // Handles every complete message in the buffer; returns false on shutdown or a corrupt stream.
-bool handle_events() {
+bool handle_events(Update& changed) {
 	size_t start{};
 	while(event_buffer.size() - start >= k_header_size) {
 		const string_view header{string_view{event_buffer}.substr(start, k_header_size)};
@@ -277,7 +331,9 @@ bool handle_events() {
 			Log::logger(Log::LogLevel::Warning, "Sway: compositor is shutting down");
 			return false;
 		}
-		if((type & k_event_bit) != 0 && (type != k_event_window || is_relevant_window_event(payload)))
+		if(type == k_event_window)
+			changed = changed | handle_window_event(payload);
+		else if((type & k_event_bit) != 0)
 			schedule_refresh();
 	}
 	event_buffer.erase(0, start);
@@ -334,6 +390,7 @@ void stop() {
 	release(socket_path);
 	release(event_buffer);
 	release(monitors);
+	focus.release();
 	arena.release();
 	workspaces       = absent_workspaces();
 	active_workspace = 0;
@@ -352,10 +409,12 @@ void process() {
 	if(event_fd == -1)
 		return;
 	const bool is_open{read_available(event_fd, event_buffer, "Sway")};
-	if(!handle_events() || !is_open) {
+	Update     changed{};
+	if(!handle_events(changed) || !is_open) {
 		stop();
-		notify(listener, Update::Active | Update::Workspaces);
+		changed = Update::Active | Update::Workspaces | Update::Focus;
 	}
+	notify(listener, changed);
 }
 
 void set_listener(void (*l)(Update)) {
@@ -372,6 +431,10 @@ const array<Workspace, k_workspace_count>& get_workspaces() {
 
 int32_t get_active_workspace() {
 	return active_workspace;
+}
+
+WmInfo::FocusedWindow get_focused_window() {
+	return focus.get();
 }
 
 }

@@ -52,6 +52,11 @@ struct Client {
 	std::string            stable_id;
 };
 
+struct ActiveWindow {
+	std::string title;
+	std::string class_name;
+};
+
 }
 
 using WmInfo::Image;
@@ -70,6 +75,7 @@ void                                            set_listener(void (*listener)(Up
 std::span<const Monitor>                        get_monitors();
 const std::array<Workspace, k_workspace_count>& get_workspaces();
 int32_t                                         get_active_workspace();
+WmInfo::FocusedWindow                           get_focused_window();
 
 }
 

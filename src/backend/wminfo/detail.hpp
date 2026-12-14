@@ -53,6 +53,39 @@ void release(C& c) {
 	C{c.get_allocator()}.swap(c);
 }
 
+/// @brief The focused window's strings, kept in a backend's arena.
+class Focus {
+public:
+	explicit Focus(std::pmr::memory_resource* resource) :
+		title_{resource},
+		app_id_{resource} {}
+
+	/// @brief Stores a new focused window; returns Update::Focus if it differs from the stored one.
+	[[nodiscard]] Update set(std::string_view title, std::string_view app_id) {
+		if(title == title_ && app_id == app_id_)
+			return Update::None;
+		title_.assign(title);
+		app_id_.assign(app_id);
+		return Update::Focus;
+	}
+
+	/// @brief Forgets the focused window; returns Update::Focus if one was stored.
+	[[nodiscard]] Update clear() { return set({}, {}); }
+
+	/// @brief Frees both strings; call before releasing the arena.
+	void release() {
+		std::pmr::string{title_.get_allocator()}.swap(title_);
+		std::pmr::string{app_id_.get_allocator()}.swap(app_id_);
+	}
+
+	/// @brief Returns views of the stored strings.
+	[[nodiscard]] FocusedWindow get() const { return {.title = title_, .app_id = app_id_}; }
+
+private:
+	std::pmr::string title_;
+	std::pmr::string app_id_;
+};
+
 /// @brief Returns freed heap memory to the system.
 void trim_heap();
 

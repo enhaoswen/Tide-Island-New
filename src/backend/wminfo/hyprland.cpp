@@ -74,6 +74,12 @@ struct glz::meta<Hyprland::Raw::Workspace> {
 };
 
 template<>
+struct glz::meta<Hyprland::Raw::ActiveWindow> {
+	using T                     = Hyprland::Raw::ActiveWindow;
+	static constexpr auto value = glz::object("title", &T::title, "class", &T::class_name);
+};
+
+template<>
 struct glz::meta<Hyprland::Raw::Client> {
 	using T                     = Hyprland::Raw::Client;
 	static constexpr auto value = glz::object("address",
@@ -141,6 +147,7 @@ constexpr array<Hyprland::Workspace, Hyprland::k_workspace_count> absent_workspa
 
 array<Hyprland::Workspace, Hyprland::k_workspace_count> workspaces{absent_workspaces()};
 int32_t                                                 active_workspace{};
+WmInfo::Detail::Focus                                   focus{&core_arena};
 
 Timer::EventHandle            refresh_timer{};
 bool                          is_windows_active{};
@@ -349,6 +356,14 @@ Update refresh_workspaces() {
 	return changed;
 }
 
+// The reply is {} while no window has focus, which leaves both fields empty.
+Update refresh_focus() {
+	Hyprland::Raw::ActiveWindow raw;
+	if(!query("j/activewindow", raw))
+		return Update::None;
+	return focus.set(raw.title, raw.class_name);
+}
+
 Update refresh_windows() {
 	pmr::vector<Hyprland::Raw::Client> raw_clients{&windows_arena};
 	if(!query("j/clients", raw_clients))
@@ -439,6 +454,12 @@ Update handle_event(string_view line) {
 		changed = changed | set_active(*id);
 		if(!is_known)
 			schedule_refresh();
+	} else if(name == "activewindow") {
+		// "class,title", sent again when the focused window's title changes; a class holds no comma.
+		const size_t comma{data.find(',')};
+		if(comma == string_view::npos)
+			return Update::None;
+		changed = focus.set(data.substr(comma + 1), data.substr(0, comma));
 	}
 
 	if(ranges::contains(k_refresh_events, name))
@@ -484,6 +505,7 @@ bool start() {
 	}
 
 	static_cast<void>(refresh_workspaces());
+	static_cast<void>(refresh_focus());
 	Log::logger(Log::LogLevel::Debug,
 		"Hyprland: started, {} monitors, active workspace {}",
 		monitors.size(),
@@ -500,6 +522,7 @@ void stop() {
 	release(socket_dir);
 	release(line_buffer);
 	release(monitors);
+	focus.release();
 	core_arena.release();
 	workspaces       = absent_workspaces();
 	active_workspace = 0;
@@ -549,7 +572,7 @@ void process() {
 
 	if(is_closed) {
 		stop();
-		changed = Update::Active | Update::Workspaces | Update::Windows | Update::Images;
+		changed = Update::Active | Update::Workspaces | Update::Windows | Update::Images | Update::Focus;
 	}
 	notify(changed);
 }
@@ -568,6 +591,10 @@ const array<Workspace, k_workspace_count>& get_workspaces() {
 
 int32_t get_active_workspace() {
 	return active_workspace;
+}
+
+WmInfo::FocusedWindow get_focused_window() {
+	return focus.get();
 }
 
 }

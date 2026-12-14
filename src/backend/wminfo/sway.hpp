@@ -40,11 +40,19 @@ struct Output {
 	bool                       focused{};
 };
 
+struct WindowProperties {
+	std::optional<std::string> class_name;
+};
+
 struct Node {
-	std::string            type;
-	std::optional<int32_t> num;
-	std::vector<Node>      nodes;
-	std::vector<Node>      floating_nodes;
+	std::string                     type;
+	std::optional<int32_t>          num;
+	bool                            focused{};
+	std::optional<std::string>      name;              // the title of a window
+	std::optional<std::string>      app_id;            // null for X11 windows
+	std::optional<WindowProperties> window_properties; // X11 windows only
+	std::vector<Node>               nodes;
+	std::vector<Node>               floating_nodes;
 };
 
 }
@@ -63,5 +71,6 @@ void                                            set_listener(void (*listener)(Up
 std::span<const Monitor>                        get_monitors();
 const std::array<Workspace, k_workspace_count>& get_workspaces();
 int32_t                                         get_active_workspace();
+WmInfo::FocusedWindow                           get_focused_window();
 
 }

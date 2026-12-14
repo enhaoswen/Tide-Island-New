@@ -45,6 +45,8 @@ struct Backend {
 	const array<Workspace, k_workspace_count>& (*get_workspaces)();
 	int32_t (*get_active_workspace)();
 	bool (*has_window_counts)();
+	bool (*has_focused_window)();
+	FocusedWindow (*get_focused_window)();
 	const WindowsBackend* windows;
 };
 
@@ -71,6 +73,8 @@ constexpr Backend k_hyprland{
 	.get_workspaces       = Hyprland::get_workspaces,
 	.get_active_workspace = Hyprland::get_active_workspace,
 	.has_window_counts    = [] { return true; },
+	.has_focused_window   = [] { return true; },
+	.get_focused_window   = Hyprland::get_focused_window,
 	.windows              = &k_hyprland_windows,
 };
 
@@ -86,6 +90,8 @@ constexpr Backend k_niri{
 	.get_workspaces       = Niri::get_workspaces,
 	.get_active_workspace = Niri::get_active_workspace,
 	.has_window_counts    = [] { return true; },
+	.has_focused_window   = [] { return true; },
+	.get_focused_window   = Niri::get_focused_window,
 	.windows              = nullptr,
 };
 
@@ -101,6 +107,8 @@ constexpr Backend k_sway{
 	.get_workspaces       = Sway::get_workspaces,
 	.get_active_workspace = Sway::get_active_workspace,
 	.has_window_counts    = [] { return true; },
+	.has_focused_window   = [] { return true; },
+	.get_focused_window   = Sway::get_focused_window,
 	.windows              = nullptr,
 };
 
@@ -117,6 +125,8 @@ constexpr Backend k_kwin{
 	.get_workspaces       = KWin::get_workspaces,
 	.get_active_workspace = KWin::get_active_workspace,
 	.has_window_counts    = KWin::has_window_counts,
+	.has_focused_window   = [] { return false; },
+	.get_focused_window   = [] { return FocusedWindow{}; },
 	.windows              = nullptr,
 };
 #endif
@@ -133,6 +143,8 @@ constexpr Backend k_ext_workspace{
 	.get_workspaces       = ExtWorkspace::get_workspaces,
 	.get_active_workspace = ExtWorkspace::get_active_workspace,
 	.has_window_counts    = [] { return false; },
+	.has_focused_window   = [] { return false; },
+	.get_focused_window   = [] { return FocusedWindow{}; },
 	.windows              = nullptr,
 };
 
@@ -180,7 +192,7 @@ const Detection& get_detection() {
 			get_name(d.compositor),
 			get_name(d.source));
 		return d;
-	}()};
+	}(),};
 	return detection;
 }
 
@@ -243,6 +255,14 @@ int32_t get_active_workspace() {
 
 bool has_window_counts() {
 	return backend && backend->has_window_counts();
+}
+
+bool has_focused_window() {
+	return backend && backend->has_focused_window();
+}
+
+FocusedWindow get_focused_window() {
+	return backend ? backend->get_focused_window() : FocusedWindow{};
 }
 
 namespace Windows {

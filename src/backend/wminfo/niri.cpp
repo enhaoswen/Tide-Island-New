@@ -49,12 +49,17 @@ struct WindowClosed {
 	uint64_t id{};
 };
 
+struct WindowFocusChanged {
+	optional<uint64_t> id;
+};
+
 struct Event {
 	optional<WorkspacesChanged>     workspaces_changed;
 	optional<WorkspaceActivated>    workspace_activated;
 	optional<WindowsChanged>        windows_changed;
 	optional<WindowOpenedOrChanged> window_opened_or_changed;
 	optional<WindowClosed>          window_closed;
+	optional<WindowFocusChanged>    window_focus_changed;
 };
 
 struct OutputsResponse {
@@ -80,7 +85,9 @@ struct glz::meta<Niri::Raw::Event> {
 		"WindowOpenedOrChanged",
 		&T::window_opened_or_changed,
 		"WindowClosed",
-		&T::window_closed);
+		&T::window_closed,
+		"WindowFocusChanged",
+		&T::window_focus_changed);
 };
 
 template<>
@@ -129,6 +136,7 @@ Monitors                          monitors{&arena};
 
 Workspaces workspaces{absent_workspaces()};
 int32_t    active_workspace{};
+Focus      focus{&arena};
 
 void (*listener)(Update){};
 
@@ -250,6 +258,19 @@ Update rebuild() {
 	return commit(monitors, workspaces, active_workspace, std::move(new_monitors), new_workspaces, new_active);
 }
 
+Update refresh_focus() {
+	const auto it{ranges::find_if(raw_windows, &Niri::Raw::Window::is_focused)};
+	if(it == raw_windows.end())
+		return focus.clear();
+	return focus.set(it->title ? string_view{*it->title} : string_view{},
+		it->app_id ? string_view{*it->app_id} : string_view{});
+}
+
+void focus_window(optional<uint64_t> id) {
+	for(auto& w : raw_windows)
+		w.is_focused = id == w.id;
+}
+
 void activate(uint64_t id, bool is_focused) {
 	const auto target{ranges::find(raw_workspaces, id, &Niri::Raw::Workspace::id)};
 	if(target == raw_workspaces.end())
@@ -290,6 +311,8 @@ bool handle_event(string_view line) {
 	}
 	if(event.window_opened_or_changed) {
 		const auto& win{event.window_opened_or_changed->window};
+		if(win.is_focused)
+			focus_window(win.id);
 		if(const auto it{ranges::find(raw_windows, win.id, &Niri::Raw::Window::id)}; it != raw_windows.end())
 			*it = win;
 		else
@@ -298,6 +321,10 @@ bool handle_event(string_view line) {
 	}
 	if(event.window_closed) {
 		erase_if(raw_windows, [id{event.window_closed->id}](const auto& w) { return w.id == id; });
+		is_changed = true;
+	}
+	if(event.window_focus_changed) {
+		focus_window(event.window_focus_changed->id);
 		is_changed = true;
 	}
 	return is_changed;
@@ -361,6 +388,7 @@ bool start() {
 		}
 	}
 	static_cast<void>(rebuild());
+	static_cast<void>(refresh_focus());
 
 	Log::logger(Log::LogLevel::Debug,
 		"Niri: started, {} monitors, active workspace {}",
@@ -381,6 +409,7 @@ void stop() {
 	release(raw_workspaces);
 	release(raw_windows);
 	release(monitors);
+	focus.release();
 	arena.release();
 	workspaces       = absent_workspaces();
 	active_workspace = 0;
@@ -402,11 +431,11 @@ void process() {
 	bool is_changed{};
 	if(!read_events(is_changed)) {
 		stop();
-		notify(listener, Update::Active | Update::Workspaces);
+		notify(listener, Update::Active | Update::Workspaces | Update::Focus);
 		return;
 	}
 	if(is_changed)
-		notify(listener, rebuild());
+		notify(listener, rebuild() | refresh_focus());
 }
 
 void set_listener(void (*l)(Update)) {
@@ -423,6 +452,10 @@ const array<Workspace, k_workspace_count>& get_workspaces() {
 
 int32_t get_active_workspace() {
 	return active_workspace;
+}
+
+WmInfo::FocusedWindow get_focused_window() {
+	return focus.get();
 }
 
 }

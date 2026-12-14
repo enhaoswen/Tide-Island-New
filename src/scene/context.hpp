@@ -205,6 +205,9 @@ public:
 	/// @brief Returns the logical texture height.
 	[[nodiscard]] float get_texture_height() const;
 
+	/// @brief Returns the logical offset from the baseline down to the texture's top edge; negative above it.
+	[[nodiscard]] float get_origin_y() const;
+
 	/// @brief Sets the text and rasterizes it with the stored font.
 	TextView& set_text(std::string_view s); // rasterizes with the stored font; keeps the string for scale changes
 	/// @brief Sets the font used for rasterization.
@@ -756,6 +759,11 @@ inline float TextView::get_texture_width() const {
 inline float TextView::get_texture_height() const {
 	const auto* d{data()};
 	return d ? d->natural_h_ : 0.f;
+}
+
+inline float TextView::get_origin_y() const {
+	const auto* d{data()};
+	return d ? d->natural_origin_y_ : 0.f;
 }
 
 inline TextView& TextView::set_texture(Texture t) {

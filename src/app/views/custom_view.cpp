@@ -10,11 +10,13 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "app/API.hpp"
 #include "app/island.hpp"
 #include "app/settings.hpp"
 #include "app/views/widgets.hpp"
+#include "backend/app_info.hpp"
 #include "backend/sysinfo/sysinfo.hpp"
 #include "backend/sysinfo/usage.hpp"
 #include "backend/wminfo/wminfo.hpp"
@@ -62,6 +64,11 @@ constexpr float  k_empty_alpha{.15f};
 constexpr Timing k_fade{.duration_ = 250.f, .ease_ = Ease::OutCubic};
 constexpr Timing k_slide{.duration_ = 320.f, .ease_ = Ease::OutCubic};
 
+// The focused window's app: a window glyph and the app's name, white like the readings.
+constexpr float  k_app_name_max{200.f};
+constexpr Color  k_desktop_color{1.f, 1.f, 1.f, .5f};
+constexpr size_t k_app_cache_size{8};
+
 // CPU needs a second sample, so the first refresh comes early instead of a whole interval later.
 constexpr milliseconds k_first_refresh{250};
 
@@ -91,11 +98,26 @@ struct Workspaces {
 	bool                                      is_placed_{};
 };
 
-Object::Context* context{};
-FontHandle       font{};
-Handle           row{};
-Item             cpu{}, memory{}, battery{};
-Workspaces       workspaces{};
+struct WindowItem {
+	Item   item_{};     // value_ sits in box_ instead of the item's row
+	Handle box_{};      // page-high, without layout, so the name's y sticks
+	string app_id_{};   // app shown now
+	string app_text_{}; // text of the value, elided
+	bool   is_shown_{};
+};
+
+struct CachedApp {
+	string app_id_{};
+	string name_{};
+};
+
+Object::Context*  context{};
+FontHandle        font{};
+Handle            row{};
+Item              cpu{}, memory{}, battery{};
+Workspaces        workspaces{};
+WindowItem        window{};
+vector<CachedApp> app_cache{}; // the most recently looked up apps, oldest first
 
 Timer::EventHandle ticker{};
 
@@ -218,11 +240,12 @@ Handle make_dot(Object::Context& ctx, bool is_active, float alpha) {
 }
 
 // Gap from the value text's baseline to the page bottom. Values are centered by their ink box, which for
-// digits ends at the baseline.
+// digits ends at the baseline. Measured at the output's text scale, whose hinting moves the box slightly.
 float baseline_inset() {
-	const Text::Bitmap sample{Text::draw("0%", font)};
-	const float        top{(Widgets::k_page_height - static_cast<float>(sample.height_)) * .5f};
-	return Widgets::k_page_height - (top - static_cast<float>(sample.offset_y_));
+	const float        scale{Renderer::get_text_scale()};
+	const Text::Bitmap sample{Text::draw("0%", font, scale)};
+	const float        top{(Widgets::k_page_height - static_cast<float>(sample.height_) / scale) * .5f};
+	return Widgets::k_page_height - (top - static_cast<float>(sample.offset_y_) / scale);
 }
 
 // Destroys every child; always takes the current first child, since destroying invalidates the range.
@@ -342,7 +365,7 @@ void redraw_workspace_bar() {
 		if(!ws.is_dots_)
 			return alpha_of(all[i], is_active(i));
 		return is_active(i) ? k_active_alpha : k_dot_alpha;
-	}};
+	},};
 
 	const bool is_rebuilt{rects != ws.rects_};
 	if(is_rebuilt) {
@@ -363,7 +386,7 @@ void redraw_workspace_bar() {
 					.to_                               = is_active(i) ? k_dot_active_width : k_dot_size,
 					.s_                                = Springs::k_smooth,
 					.delay_                            = 0.f,
-					.p_                                = Prop::W});
+					.p_                                = Prop::W,});
 				continue;
 			}
 			for(const Handle rect : context->children(ws.columns_[i]))
@@ -400,6 +423,74 @@ void redraw_workspace_bar() {
 	}
 
 	Island::request_redraw(true);
+}
+
+// Looking an app up reads desktop entries, so the last few are kept for switching back and forth.
+string get_app_name(string_view app_id) {
+	if(const auto it{ranges::find(app_cache, app_id, &CachedApp::app_id_)}; it != app_cache.end())
+		return it->name_;
+	if(app_cache.size() >= k_app_cache_size)
+		app_cache.erase(app_cache.begin());
+	app_cache.push_back({.app_id_ = string{app_id}, .name_ = AppInfo::get_name(app_id)});
+	return app_cache.back().name_;
+}
+
+// Shows the focused window's app as it is now; with nothing focused, a dimmed "Desktop".
+void apply_window() {
+	const string_view app_id{WmInfo::get_focused_window().app_id};
+	if(window.is_shown_ && app_id == window.app_id_)
+		return;
+	window.app_id_   = app_id;
+	window.is_shown_ = true;
+
+	const bool  is_desktop{app_id.empty()};
+	const Color color{is_desktop ? k_desktop_color : Color::k_white};
+	const Item& item{window.item_};
+	context->image(item.icon_).set_tint(color);
+	context->text(item.value_).set_color(color);
+	string text{Widgets::elide(is_desktop ? string{"Desktop"} : get_app_name(app_id), font, k_app_name_max)};
+	if(text == window.app_text_)
+		return;
+	window.app_text_ = std::move(text);
+
+	// Centering the ink box would move the baseline with the letters, e.g. up for a "y"; the name stands on
+	// the readings' baseline instead.
+	auto        value{context->text(item.value_)};
+	const float baseline{Widgets::k_page_height - baseline_inset()};
+	value.set_text(window.app_text_);
+	context->set_pos(item.value_, 0.f, baseline + value.get_origin_y());
+	context->set_size(window.box_, value.get_texture_width(), Widgets::k_page_height);
+}
+
+// Another window of the same app changes nothing.
+void on_focus_changed() {
+	if(!window.item_.group_ || WmInfo::get_focused_window().app_id == window.app_id_)
+		return;
+	apply_window();
+	relayout();
+	Island::request_redraw(true);
+}
+
+WindowItem make_window_item() {
+	Object::Context& ctx{*context};
+	WindowItem       w{.item_ = {.sprite_ = "custom-icons/window.png"}};
+	Item&            item{w.item_};
+	item.group_ = ctx.create_group(row, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = 0.f});
+	ctx.set_size_mode(item.group_, Object::Axis::Horizontal, Object::SizeMode::Fit);
+	ctx.set_size_mode(item.group_, Object::Axis::Vertical, Object::SizeMode::Fit);
+	ctx.set_layout(item.group_, Widgets::row(k_icon_gap));
+
+	item.icon_ = ctx.create_image(item.group_,
+		Object::ImageDesc{.frame_ = {.x_ = 0.f, .y_ = 0.f, .width_ = k_icon, .height_ = k_icon}});
+	ctx.set_size_mode(item.icon_, Object::Axis::Horizontal, Object::SizeMode::Fixed);
+	ctx.set_size_mode(item.icon_, Object::Axis::Vertical, Object::SizeMode::Fixed);
+
+	w.box_ = ctx.create_group(item.group_, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = Widgets::k_page_height});
+	ctx.set_size_mode(w.box_, Object::Axis::Horizontal, Object::SizeMode::Fixed);
+	ctx.set_size_mode(w.box_, Object::Axis::Vertical, Object::SizeMode::Fixed);
+	item.value_ = Widgets::make_text(ctx, w.box_, font, Color::k_white);
+	load_icon(item);
+	return w;
 }
 
 void show_all() {
@@ -442,6 +533,8 @@ void start(Object::Context& ctx, Handle page, FontHandle arg_font, void (*arg_on
 		if(WmInfo::has_flag(changed, WmInfo::Update::Workspaces)
 			|| WmInfo::has_flag(changed, WmInfo::Update::Active))
 			redraw_workspace_bar();
+		if(WmInfo::has_flag(changed, WmInfo::Update::Focus))
+			on_focus_changed();
 	});
 
 	// Children are laid out in creation order, so the config order is the on-screen order.
@@ -470,6 +563,15 @@ void start(Object::Context& ctx, Handle page, FontHandle arg_font, void (*arg_on
 				redraw_workspace_bar();
 				break;
 			}
+
+			case Settings::CustomItem::Window:
+				// Left out like the workspaces when the backend cannot tell which window has focus.
+				WmInfo::start();
+				if(!WmInfo::has_focused_window())
+					break;
+				window = make_window_item();
+				apply_window();
+				break;
 
 			case Settings::CustomItem::Battery:
 				if(const auto p{SysInfo::get_power()}; p && p->battery_)
@@ -500,6 +602,9 @@ void stop() {
 	memory     = {};
 	battery    = {};
 	workspaces = {};
+	// Moved out so their strings are freed; assigning {} would keep the buffers.
+	static_cast<void>(exchange(window, {}));
+	vector<CachedApp>{}.swap(app_cache);
 }
 
 bool is_alive() {

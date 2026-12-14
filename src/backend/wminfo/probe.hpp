@@ -16,4 +16,7 @@ enum class Support : uint8_t {
 /// window-counting script loads.
 [[nodiscard]] Support probe_support();
 
+/// @brief Predicts whether WmInfo::has_focused_window would be true, the same way as probe_support.
+[[nodiscard]] bool probe_focused_window();
+
 }

@@ -60,10 +60,8 @@ bool offers_ext_workspace() {
 	return is_answered && is_offered;
 }
 
-}
-
-// Mirrors the backend order of WmInfo::start: the compositor's own IPC first, then ext-workspace-v1.
-Support probe_support() {
+// The compositor whose own IPC WmInfo::start would use, or Unknown when none is reachable.
+Compositor reachable_ipc() {
 	const bool has_hyprland{has_hyprland_socket()};
 	const bool has_niri{is_socket(get_env("NIRI_SOCKET"))};
 	const bool has_sway{is_socket(get_env("SWAYSOCK"))};
@@ -73,29 +71,38 @@ Support probe_support() {
 	constexpr bool k_has_kwin{false};
 #endif
 
-	bool has_ipc{};
-	switch(detect_compositor().compositor) {
+	switch(const Compositor compositor{detect_compositor().compositor}) {
 		case Compositor::Hyprland:
-			has_ipc = has_hyprland;
-			break;
+			return has_hyprland ? compositor : Compositor::Unknown;
 		case Compositor::Niri:
-			has_ipc = has_niri;
-			break;
+			return has_niri ? compositor : Compositor::Unknown;
 		case Compositor::Sway:
-			has_ipc = has_sway;
-			break;
+			return has_sway ? compositor : Compositor::Unknown;
 		case Compositor::KWin:
-			has_ipc = k_has_kwin;
-			break;
+			return k_has_kwin ? compositor : Compositor::Unknown;
 		case Compositor::Unknown:
-			has_ipc = has_hyprland || has_niri || has_sway;
-			break;
+			if(has_hyprland)
+				return Compositor::Hyprland;
+			if(has_niri)
+				return Compositor::Niri;
+			return has_sway ? Compositor::Sway : Compositor::Unknown;
 		default:
-			break;
+			return Compositor::Unknown;
 	}
-	if(has_ipc)
+}
+
+}
+
+// Mirrors the backend order of WmInfo::start: the compositor's own IPC first, then ext-workspace-v1.
+Support probe_support() {
+	if(reachable_ipc() != Compositor::Unknown)
 		return Support::WindowCounts;
 	return offers_ext_workspace() ? Support::Workspaces : Support::None;
+}
+
+bool probe_focused_window() {
+	const Compositor compositor{reachable_ipc()};
+	return compositor == Compositor::Hyprland || compositor == Compositor::Niri || compositor == Compositor::Sway;
 }
 
 }

@@ -8,7 +8,8 @@
 ConfigStore::ConfigStore(QObject* parent) : QObject{parent} {
 	Config::init();
 	config_            = Config::get_config();
-	workspace_support_ = static_cast<int>(WmInfo::probe_support());
+	workspace_support_           = static_cast<int>(WmInfo::probe_support());
+	is_focused_window_supported_ = WmInfo::probe_focused_window();
 }
 
 template<typename T, typename U>

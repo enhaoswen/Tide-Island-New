@@ -19,13 +19,17 @@ Item {
             // Sample window counts of workspaces 1..5, and the active workspace, for the preview.
             bars: [2, 1, 3, 0, 1],
             active: 3
-        }
+        },
+        {itemId: 4, name: "Window", icon: "custom-icons/window.png", sample: "Ghostty"}
     ]
     readonly property int workspacesId: 3
+    readonly property int windowId: 4
     // What the island can show on this compositor; without any workspace support the item is not offered.
     readonly property bool hasWorkspaces: ConfigStore.workspace_support !== 0
     readonly property bool hasWindowCounts: ConfigStore.workspace_support === 2
-    readonly property var definitions: allDefinitions.filter(d => d.itemId !== workspacesId || hasWorkspaces)
+    readonly property bool hasFocusedWindow: ConfigStore.focused_window_support
+    readonly property var definitions: allDefinitions.filter(d => (d.itemId !== workspacesId || hasWorkspaces)
+        && (d.itemId !== windowId || hasFocusedWindow))
 
     // Same gap as the island leaves between items.
     readonly property real gap: ConfigStore.custom_gap
