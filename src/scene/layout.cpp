@@ -15,6 +15,16 @@ GrowParams Context::grow_params(uint16_t id, Axis axis) const {
 	return axis == Axis::Horizontal ? it->second.h_ : it->second.v_;
 }
 
+float Context::ascent_of(uint16_t id, float height) const {
+	const Node& n{nodes_[id]};
+	if(n.kind_ != Kind::Text)
+		return height;
+	const TextData& d{texts_[n.data_]};
+	if(d.natural_h_ <= 0.f)
+		return height;
+	return -d.natural_origin_y_ * height / d.natural_h_;
+}
+
 bool Context::layout() {
 	bool has_work{false};
 	for(const Handle root : roots_) {
@@ -66,8 +76,12 @@ void Context::measure(uint16_t i) {
 		return size_mode(ch.flags_, a) == SizeMode::Grow ? grow_params(c, a).min_ : extent(ch.frame_, a);
 	};
 
+	const bool is_baseline{is_row && l.align_ == Alignment::Baseline};
+
 	float    main{0.f};
 	float    cross{0.f};
+	float    ascent{0.f};
+	float    descent{0.f};
 	unsigned count{0};
 
 	for(uint16_t c = n.first_; c != k_none; c = nodes_[c].next_) {
@@ -75,8 +89,16 @@ void Context::measure(uint16_t i) {
 			continue;
 		++count;
 		main += contribution(c, main_axis);
-		cross = max(cross, contribution(c, cross_axis));
+		const float h{contribution(c, cross_axis)};
+		cross = max(cross, h);
+		if(is_baseline) {
+			const float a{ascent_of(c, h)};
+			ascent  = max(ascent, a);
+			descent = max(descent, h - a);
+		}
 	}
+	if(is_baseline)
+		cross = ascent + descent;
 	if(count > 1)
 		main += l.spacing_ * static_cast<float>(count - 1);
 
@@ -218,6 +240,21 @@ void Context::arrange_children(Node& n) {
 			break;
 	}
 
+	// Baselines line up under the tallest ascent; a child growing across will take the whole cross extent.
+	const bool is_baseline{is_row && l.align_ == Alignment::Baseline};
+	const auto cross_extent = [&](uint16_t c) {
+		const Node& ch{nodes_[c]};
+		if(size_mode(ch.flags_, cross_axis) != SizeMode::Grow)
+			return extent(ch.frame_, cross_axis);
+		const GrowParams p{grow_params(c, cross_axis)};
+		return clamp(avail_cross, p.min_, p.max_);
+	};
+	float max_ascent{0.f};
+	if(is_baseline)
+		for(uint16_t c = n.first_; c != k_none; c = nodes_[c].next_)
+			if(nodes_[c].flags_ & Flag::k_visible)
+				max_ascent = max(max_ascent, ascent_of(c, cross_extent(c)));
+
 	float cursor{pad_main_start + lead};
 	for(uint16_t c = n.first_; c != k_none; c = nodes_[c].next_) {
 		Node& ch{nodes_[c]};
@@ -228,8 +265,7 @@ void Context::arrange_children(Node& n) {
 		float&      x{extent(ch.frame_, cross_axis)};
 
 		if(size_mode(ch.flags_, cross_axis) == SizeMode::Grow) {
-			const GrowParams p{grow_params(c, cross_axis)};
-			const float      s{clamp(avail_cross, p.min_, p.max_)};
+			const float s{cross_extent(c)};
 			if(x != s) {
 				x = s;
 				ch.flags_ |= Flag::k_dirty;
@@ -245,6 +281,10 @@ void Context::arrange_children(Node& n) {
 				break;
 			case Alignment::End:
 				cross_pos += avail_cross - x;
+				break;
+			case Alignment::Baseline:
+				if(is_baseline)
+					cross_pos += max_ascent - ascent_of(c, x);
 				break;
 		}
 

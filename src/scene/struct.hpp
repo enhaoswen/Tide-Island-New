@@ -242,6 +242,7 @@ enum class Alignment : uint8_t {
 	Start,
 	Center,
 	End,
+	Baseline, // rows only: text baselines on one line, other nodes stand on it; Start in columns
 };
 
 /// @brief Main-axis distribution of layout children.

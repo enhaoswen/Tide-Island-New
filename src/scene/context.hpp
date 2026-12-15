@@ -540,6 +540,8 @@ private:
 
 	[[nodiscard]] GrowParams grow_params(uint16_t id, Axis axis) const;
 
+	[[nodiscard]] float ascent_of(uint16_t id, float height) const;
+
 	[[nodiscard]] float radius_of(const Node& n) const;
 
 	[[nodiscard]] Transform& transform_of(Node& n);
