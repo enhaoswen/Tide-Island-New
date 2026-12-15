@@ -143,7 +143,7 @@ void Context::emit(const Handle target, const EventType type, const Button b, co
 		if(Event& last = events_.back(); last.type_ == EventType::Drag && last.target_ == target) {
 			last.x_       = px_;
 			last.y_       = py_;
-			last.center_x = center_x_;
+			last.center_x_ = center_x_;
 			last.dx_ += dx;
 			last.dy_ += dy;
 			return;

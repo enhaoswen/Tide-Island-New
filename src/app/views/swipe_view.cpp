@@ -263,7 +263,7 @@ void begin_drag(const Object::Event& e) {
 		context->get_prop(n.custom_, Prop::Opacity).value_or(0.f);
 	s->drag_ = Drag{
 		.start_progress_ = s->progress_,
-		.last_x_         = e.x_ - e.center_x - e.dx_,
+		.last_x_         = e.x_ - e.center_x_ - e.dx_,
 		.press_y_        = e.y_ - e.dy_,
 	};
 
@@ -297,7 +297,7 @@ void begin_drag(const Object::Event& e) {
 
 void update_drag(const Object::Event& e) {
 	Drag&       d{*s->drag_};
-	const float x{e.x_ - e.center_x};
+	const float x{e.x_ - e.center_x_};
 	const float dx{x - exchange(d.last_x_, x)};
 	if(abs(e.y_ - d.press_y_) >= k_vertical_tolerance)
 		return;
