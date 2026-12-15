@@ -112,10 +112,13 @@ void resize(const uint32_t width, const uint32_t height, bool is_expended, float
 					Island::set_priority(Island::k_priority_normal);
 
 					// Hover events were dropped during the transition; catch up with the pointer.
-					if(ctx.get_hovered() == bg)
+					if(ctx.get_hovered() == bg) {
 						hover(true);
-					else
-						Wayland::request_resize(width, height);
+					} else {
+						const float scale{max(1.f, ctx.get_scale(bg))};
+						Wayland::request_resize(static_cast<uint32_t>(ceil(static_cast<float>(width) * scale)),
+							static_cast<uint32_t>(ceil(static_cast<float>(height) * scale)));
+					}
 				} else {
 					Wayland::request_resize(width, height);
 				}
@@ -203,8 +206,15 @@ void on_swipe_page(const StateType page) {
 	const StateSize size{size_of(page)};
 	resize(size.width_, size.height_, false, size.radius_);
 	// The hover-leave of a drag released outside is dropped during the transition.
-	if(ctx.get_hovered() != bg && (ctx.get_scale(bg) != 1.f || ctx.is_animating(bg, Prop::Scale)))
-		scale_bg(1.f);
+	if(ctx.get_hovered() != bg && (ctx.get_scale(bg) != 1.f || ctx.is_animating(bg, Prop::Scale))) {
+		scale_bg(1.f, [] {
+			if(Island::get_island().current_priority_ > Island::k_priority_hover)
+				return;
+			const StateSize now{size_of(Island::get_state())};
+			Wayland::request_resize(now.width_, now.height_);
+			Island::request_redraw(true);
+		});
+	}
 	Island::request_redraw(true);
 }
 }
