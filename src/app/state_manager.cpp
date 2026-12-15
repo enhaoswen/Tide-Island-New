@@ -101,30 +101,17 @@ void resize(const uint32_t width, const uint32_t height, bool is_expended, float
 
 	Island::set_priority(is_expended ? Island::k_priority_expended : Island::k_priority_transition);
 
-	const auto [sw, sh] = Wayland::get_surface_size();
-
 	AnimCallback on_done{};
 
-	if(!is_expended || width < sw || height < sh) {
-		on_done = [width, height, is_expended] {
-			if(!ctx.is_animating(bg, Prop::W) && !ctx.is_animating(bg, Prop::H)) {
-				if(!is_expended) {
-					Island::set_priority(Island::k_priority_normal);
-
-					// Hover events were dropped during the transition; catch up with the pointer.
-					if(ctx.get_hovered() == bg) {
-						hover(true);
-					} else {
-						const float scale{max(1.f, ctx.get_scale(bg))};
-						Wayland::request_resize(static_cast<uint32_t>(ceil(static_cast<float>(width) * scale)),
-							static_cast<uint32_t>(ceil(static_cast<float>(height) * scale)));
-					}
-				} else {
-					Wayland::request_resize(width, height);
-				}
-
-				Island::request_redraw(true);
-			}
+	if(!is_expended) {
+		on_done = [] {
+			if(ctx.is_animating(bg, Prop::W) || ctx.is_animating(bg, Prop::H))
+				return;
+			Island::set_priority(Island::k_priority_normal);
+			// Hover events were dropped during the transition; catch up with the pointer.
+			if(ctx.get_hovered() == bg)
+				hover(true);
+			Island::request_redraw(true);
 		};
 	}
 
@@ -156,42 +143,46 @@ void resize(const uint32_t width, const uint32_t height, bool is_expended, float
 			.on_done_ = nullptr,
 		});
 	}
-
-	if(width > sw || height > sh)
-		Wayland::request_resize(max(width, sw), max(height, sh));
 }
 
-void scale_bg(const float to, AnimCallback on_done = {}) {
+void scale_bg(const float to) {
 	ctx.animate(Object::SAnimDesc{
 		.h_       = bg,
 		.to_      = to,
 		.s_       = Springs::k_gentle,
 		.delay_   = 0,
 		.p_       = Prop::Scale,
-		.on_done_ = std::move(on_done),
 	});
 }
 
 void hover(const bool is_on) {
-	const StateSize size{size_of(Island::get_state())};
+	scale_bg(is_on ? k_hover_scale : 1.f);
+}
 
-	if(is_on) {
-		const auto grown = [](const uint32_t v) {
-			return v + static_cast<uint32_t>(ceil(static_cast<float>(v) * (k_hover_scale - 1.f)));
-		};
-		Wayland::request_resize(grown(size.width_), grown(size.height_));
-		scale_bg(k_hover_scale);
-	} else {
-		scale_bg(1.f,
-			[] {
-				// A swipe or transition may have taken over the surface size while the scale settled.
-				if(Island::get_island().current_priority_ > Island::k_priority_hover)
-					return;
-				const StateSize now{size_of(Island::get_state())};
-				Wayland::request_resize(now.width_, now.height_);
-				Island::request_redraw(true);
-			});
+// The only place that sizes the surface: it grows at once to fit where the island is heading,
+// and shrinks only once the island has settled, so it never clips the capsule mid-animation.
+void fit_surface() {
+	const Frame f{ctx.get_frame(bg)};
+	const auto  peak = [](Prop p, float now) { return max(now, ctx.get_anim_target(bg, p).value_or(now)); };
+	const float scale{max(1.f, peak(Prop::Scale, ctx.get_scale(bg)))};
+	const float w{max(peak(Prop::W, f.width_), SwipeView::get_drag_width())};
+	const float h{peak(Prop::H, f.height_)};
+
+	static uint16_t asked_w{}, asked_h{};
+	auto            need_w{static_cast<uint16_t>(ceil(w * scale))};
+	auto            need_h{static_cast<uint16_t>(ceil(h * scale))};
+	const bool      is_settling{ctx.is_animating(bg, Prop::W) || ctx.is_animating(bg, Prop::H) ||
+		ctx.is_animating(bg, Prop::Scale) || SwipeView::get_drag_width() > 0.f};
+	if(is_settling) {
+		need_w = max(need_w, asked_w);
+		need_h = max(need_h, asked_h);
 	}
+	if(need_w == 0 || need_h == 0 || (need_w == asked_w && need_h == asked_h))
+		return;
+	asked_w = need_w;
+	asked_h = need_h;
+	Wayland::request_resize(need_w, need_h);
+	Island::request_redraw(true);
 }
 
 void on_hovered([[maybe_unused]] const Object::Event& event) {
@@ -214,15 +205,8 @@ void on_swipe_page(const StateType page) {
 	const StateSize size{size_of(page)};
 	resize(size.width_, size.height_, false, size.radius_);
 	// The hover-leave of a drag released outside is dropped during the transition.
-	if(ctx.get_hovered() != bg && (ctx.get_scale(bg) != 1.f || ctx.is_animating(bg, Prop::Scale))) {
-		scale_bg(1.f, [] {
-			if(Island::get_island().current_priority_ > Island::k_priority_hover)
-				return;
-			const StateSize now{size_of(Island::get_state())};
-			Wayland::request_resize(now.width_, now.height_);
-			Island::request_redraw(true);
-		});
-	}
+	if(ctx.get_hovered() != bg && (ctx.get_scale(bg) != 1.f || ctx.is_animating(bg, Prop::Scale)))
+		scale_bg(1.f);
 	Island::request_redraw(true);
 }
 }
@@ -272,6 +256,8 @@ Object::Context& get_context() {
 }
 
 void sync_surface() {
+	if(root)
+		fit_surface();
 	// Root follows the surface: it may only change in the frame the new buffer is used.
 	Wayland::sync_surface();
 	if(!root)

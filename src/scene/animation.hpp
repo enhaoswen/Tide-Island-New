@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <vector>
 
 #include "struct.hpp"
@@ -100,6 +101,9 @@ public:
 
 	/// @brief Returns true if the property is currently animated.
 	[[nodiscard]] bool is_active(Object::Handle h, Prop p) const;
+
+	/// @brief Returns the value the property is heading to, if it is animated.
+	[[nodiscard]] std::optional<float> get_target(Object::Handle h, Prop p) const;
 
 	/// @brief Returns true if no animations are running.
 	[[nodiscard]] bool is_empty() const { return entries_.empty(); }

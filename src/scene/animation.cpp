@@ -171,6 +171,13 @@ bool Animator::is_active(Object::Handle h, Prop p) const {
 	return ranges::any_of(entries_, [h, p](const Entry& e) { return e.h_ == h && e.prop_ == p; });
 }
 
+std::optional<float> Animator::get_target(Object::Handle h, Prop p) const {
+	for(const Entry& e : entries_)
+		if(e.h_ == h && e.prop_ == p)
+			return e.target_;
+	return std::nullopt;
+}
+
 // dt_ms in milliseconds. Springs are solved in seconds internally.
 bool Animator::step(Entry& e, float dt_ms) {
 	if(e.mode_ == Mode::Spring) {

@@ -24,6 +24,9 @@ void start(Object::Handle bg, StateType page);
 /// @brief Destroys the pages and unbinds the drag handlers.
 void stop();
 
+/// @brief Returns the width a drag can reach, or 0 when no drag is running.
+[[nodiscard]] float get_drag_width();
+
 /// @brief Returns the island width in pixels for a collapsed page.
 [[nodiscard]] uint32_t get_width(StateType state);
 

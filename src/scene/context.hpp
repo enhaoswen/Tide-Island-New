@@ -430,6 +430,9 @@ public:
 	/// @brief Returns true if the property is animated.
 	[[nodiscard]] bool is_animating(Handle h, Prop p) const { return anim_.is_active(h, p); }
 
+	/// @brief Returns the value an animated property is heading to.
+	[[nodiscard]] std::optional<float> get_anim_target(Handle h, Prop p) const { return anim_.get_target(h, p); }
+
 	/// @brief Returns true if any animation is running.
 	[[nodiscard]] bool is_animating() const { return !anim_.is_empty(); }
 

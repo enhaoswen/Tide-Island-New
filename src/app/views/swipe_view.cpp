@@ -13,7 +13,6 @@
 #include "app/views/lyrics_view.hpp"
 #include "app/views/widgets.hpp"
 #include "backend/timer.hpp"
-#include "backend/wayland.hpp"
 #include "music/media.hpp"
 #include "utils/log.hpp"
 
@@ -168,21 +167,13 @@ void show_clock() {
 		ClockView::start(*context, s->n_.clock_, fonts.clock_);
 }
 
-void resize_for_drag() {
-	const float widest{max({LyricsView::get_width(), k_clock_w, CustomView::get_width()})};
-	const float scale{context->get_scale(s->bg_)};
-	Wayland::request_resize(static_cast<uint16_t>(ceil(widest * scale)), static_cast<uint16_t>(ceil(k_height * scale)));
-}
-
 void on_custom_resize() {
 	if(!s)
 		return;
-	if(s->drag_) {
-		resize_for_drag();
+	if(s->drag_)
 		follow_pointer();
-	} else if(s->page_ == StateType::Custom) {
+	else if(s->page_ == StateType::Custom)
 		on_page(s->page_);
-	}
 }
 
 void show_custom() {
@@ -249,13 +240,10 @@ void refresh(bool should_animate) {
 	update_bars();
 	schedule_tick();
 
-	if(s->drag_) {
-		if(old_width != LyricsView::get_width())
-			resize_for_drag();
+	if(s->drag_)
 		follow_pointer();
-	} else if(s->page_ == StateType::Lyrics && old_width != LyricsView::get_width()) {
+	else if(s->page_ == StateType::Lyrics && old_width != LyricsView::get_width())
 		on_page(s->page_);
-	}
 }
 
 void on_media(Media::Update u) {
@@ -300,8 +288,6 @@ void begin_drag(const Object::Event& e) {
 	Media::resync_position();
 	LyricsView::refresh_artwork();
 	refresh(false);
-
-	resize_for_drag();
 }
 
 void update_drag(const Object::Event& e) {
@@ -412,6 +398,12 @@ void start(Handle bg, StateType page) {
 	Media::set_listener(on_media);
 	if(page == StateType::Lyrics)
 		Media::resync_position();
+}
+
+float get_drag_width() {
+	if(!s || !s->drag_)
+		return 0.f;
+	return max({LyricsView::get_width(), k_clock_w, CustomView::get_width()});
 }
 
 void stop() {
