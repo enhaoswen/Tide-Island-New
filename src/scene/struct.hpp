@@ -404,10 +404,12 @@ struct TextData {
 	uintptr_t   raster_arg_{};
 	// Logical size from when the content was set; layout uses it so re-rasterizing at
 	// another zoom (whose hinting changes the extent slightly) never re-lays out.
+	// Text is as wide as its ink and as tall as its font's line, so the baseline sits
+	// natural_ascent_ below the top whatever the letters; other content is its ink box.
 	float natural_w_{};
 	float natural_h_{};
 	float natural_origin_x_{};
-	float natural_origin_y_{};
+	float natural_ascent_{};
 	// Identifies the pixels a raster at some scale would produce; equal keys never re-raster.
 	uint64_t raster_key_{};
 
@@ -417,7 +419,7 @@ struct TextData {
 		natural_w_        = texture_.is_valid() ? texture_.get_logical_width() : 0.f;
 		natural_h_        = texture_.is_valid() ? texture_.get_logical_height() : 0.f;
 		natural_origin_x_ = texture_.get_origin_x();
-		natural_origin_y_ = texture_.get_origin_y();
+		natural_ascent_   = -texture_.get_origin_y();
 	}
 
 	/// @brief Clears the draw data.
@@ -431,7 +433,7 @@ struct TextData {
 		natural_w_        = 0.f;
 		natural_h_        = 0.f;
 		natural_origin_x_ = 0.f;
-		natural_origin_y_ = 0.f;
+		natural_ascent_   = 0.f;
 		raster_key_       = 0;
 	}
 };

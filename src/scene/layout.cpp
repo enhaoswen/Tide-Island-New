@@ -22,7 +22,7 @@ float Context::ascent_of(uint16_t id, float height) const {
 	const TextData& d{texts_[n.data_]};
 	if(d.natural_h_ <= 0.f)
 		return height;
-	return -d.natural_origin_y_ * height / d.natural_h_;
+	return d.natural_ascent_ * height / d.natural_h_;
 }
 
 bool Context::layout() {

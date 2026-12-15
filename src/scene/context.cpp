@@ -674,6 +674,11 @@ void Context::rasterize(uint16_t i, TextData& d) {
 	const float want{Renderer::get_text_scale() * text_zoom(i)};
 	d.set_content(raster_text(d, want, 0.f, 0.f));
 	d.raster_key_ = raster_key(d, want);
+	if(d.raster_ || !d.font_.id_)
+		return;
+	const Text::Metrics m{Text::get_metrics(d.font_)};
+	d.natural_h_      = m.ascender_ + m.descender_;
+	d.natural_ascent_ = m.ascender_;
 }
 
 Frame Context::prepare_text_draw(TextData& d, const Frame& abs) {
@@ -685,7 +690,7 @@ Frame Context::prepare_text_draw(TextData& d, const Frame& abs) {
 	const float want{scale * zoom};
 
 	const float    x{round((abs.x_ - d.natural_origin_x_ * zoom) * scale)};
-	const float    y{round((abs.y_ - d.natural_origin_y_ * zoom) * scale)};
+	const float    y{round((abs.y_ + d.natural_ascent_ * zoom) * scale)};
 	const uint64_t key{raster_key(d, want)};
 	if(key != 0 && key != d.raster_key_) {
 		if(Texture t = raster_text(d, want, 0.f, 0.f); t.is_valid()) {

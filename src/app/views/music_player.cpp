@@ -827,7 +827,7 @@ void build(const MusicPlayerView::Fonts& f) {
 	{
 		Object::LayoutData l{};
 		l.dir_     = Object::Direction::Column;
-		l.spacing_ = 4.f;
+		l.spacing_ = 0.f; // the lines' own descent and ascent already part title and artist
 		l.justify_ = Object::Justify::Center;
 		context->set_layout(info, l);
 	}

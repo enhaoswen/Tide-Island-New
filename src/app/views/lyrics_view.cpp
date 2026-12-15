@@ -34,7 +34,6 @@ const Color k_art_placeholder{"#2c2c2e"};
 
 struct Line {
 	Handle h_{};
-	float  y_{};
 	float  width_{};
 };
 
@@ -48,13 +47,8 @@ Object::Context* context{};
 FontHandle       font{};
 Nodes            n{};
 string           shown{};
+float            line_top{}; // every line is centered on the page by its font's line, whatever its letters
 float            width{Widgets::k_page_min_width};
-
-[[nodiscard]] float line_y(string_view s) {
-	const Text::Bitmap sample{Text::draw("Ag国", font)};
-	const float        center{static_cast<float>(sample.offset_y_) + static_cast<float>(sample.height_) * .5f};
-	return Widgets::k_page_height * .5f - center + static_cast<float>(Text::draw(s, font).offset_y_);
-}
 
 [[nodiscard]] string get_lyric_text() {
 	const auto* s{Media::get_state()};
@@ -79,7 +73,6 @@ void update_line(bool should_slide) {
 	const string fitted{Widgets::elide(shown, font, Widgets::k_page_max_width - k_chrome)};
 	context->text(n.line_.h_).set_text(fitted);
 	n.line_.width_ = context->text(n.line_.h_).get_texture_width();
-	n.line_.y_     = line_y(fitted);
 	width          = clamp(ceil(n.line_.width_) + k_chrome, Widgets::k_page_min_width, Widgets::k_page_max_width);
 
 	for(const Handle h : {n.line_.h_, n.previous_.h_}) {
@@ -88,7 +81,7 @@ void update_line(bool should_slide) {
 	}
 	const float x{(context->get_frame(n.viewport_).width_ - n.line_.width_) * .5f};
 	context->cancel_animation(n.line_.h_, Prop::X);
-	context->set_pos(n.line_.h_, x, n.line_.y_ + (is_sliding ? k_slide_in : 0.f));
+	context->set_pos(n.line_.h_, x, line_top + (is_sliding ? k_slide_in : 0.f));
 	context->set_opacity(n.line_.h_, is_sliding ? 0.f : 1.f);
 	if(!is_sliding) {
 		context->set_opacity(n.previous_.h_, 0.f);
@@ -98,9 +91,9 @@ void update_line(bool should_slide) {
 	const auto slide = [&](Handle h, Prop p, float v) {
 		context->animate(Object::TAnimDesc{.h_ = h, .to_ = v, .t_ = k_line_change, .delay_ = 0.f, .p_ = p});
 	};
-	slide(n.line_.h_, Prop::Y, n.line_.y_);
+	slide(n.line_.h_, Prop::Y, line_top);
 	slide(n.line_.h_, Prop::Opacity, 1.f);
-	slide(n.previous_.h_, Prop::Y, n.previous_.y_ - k_slide_out);
+	slide(n.previous_.h_, Prop::Y, line_top - k_slide_out);
 	slide(n.previous_.h_, Prop::Opacity, 0.f);
 }
 
@@ -124,6 +117,9 @@ void start(Object::Context& ctx, Handle page, FontHandle arg_font) {
 	font    = arg_font;
 	n       = {};
 	shown   = {};
+
+	const Text::Metrics m{Text::get_metrics(font)};
+	line_top = (Widgets::k_page_height - m.ascender_ - m.descender_) * .5f;
 
 	constexpr Frame cover{0.f, (Widgets::k_page_height - k_cover) * .5f, k_cover, k_cover};
 	n.art_   = Widgets::make_art(ctx, page, cover, k_art_placeholder);

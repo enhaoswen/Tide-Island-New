@@ -748,6 +748,22 @@ unsigned raster_size(FontHandle handle, float scale) {
 	return size < static_cast<float>(numeric_limits<int32_t>::max()) ? static_cast<unsigned>(size) : 0;
 }
 
+Metrics get_metrics(FontHandle handle) {
+	LoadedFont* const font{require_font(handle)};
+	if(!font || font->faces_.empty() || !get_face(*font, 0))
+		return {};
+	// Design units keep the line the same at every raster scale, unlike the hinted size metrics.
+	const FT_Face face{font->faces_[0].face_};
+	const float   px{static_cast<float>(font->pixel_size_)};
+	if(!FT_IS_SCALABLE(face) || face->units_per_EM == 0)
+		return {.ascender_ = px * .8f, .descender_ = px * .2f};
+	const float k{px / static_cast<float>(face->units_per_EM)};
+	return {
+		.ascender_  = static_cast<float>(face->ascender) * k,
+		.descender_ = -static_cast<float>(face->descender) * k,
+	};
+}
+
 Text::Bitmap draw(string_view text, FontHandle handle, float scale, float sub_x, float sub_y) {
 	LoadedFont* const font{require_font(handle)};
 	Bitmap            bitmap{};

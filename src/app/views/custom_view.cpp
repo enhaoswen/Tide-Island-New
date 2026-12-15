@@ -99,8 +99,7 @@ struct Workspaces {
 };
 
 struct WindowItem {
-	Item   item_{};     // value_ sits in box_ instead of the item's row
-	Handle box_{};      // page-high, without layout, so the name's y sticks
+	Item   item_{};
 	string app_id_{};   // app shown now
 	string app_text_{}; // text of the value, elided
 	bool   is_shown_{};
@@ -239,13 +238,10 @@ Handle make_dot(Object::Context& ctx, bool is_active, float alpha) {
 		});
 }
 
-// Gap from the value text's baseline to the page bottom. Values are centered by their ink box, which for
-// digits ends at the baseline. Measured at the output's text scale, whose hinting moves the box slightly.
-float baseline_inset() {
-	const float        scale{Renderer::get_text_scale()};
-	const Text::Bitmap sample{Text::draw("0%", font, scale)};
-	const float        top{(Widgets::k_page_height - static_cast<float>(sample.height_) / scale) * .5f};
-	return Widgets::k_page_height - (top - static_cast<float>(sample.offset_y_) / scale);
+// Where the readings' baseline lies: each value's line is centered on the page, whatever its letters.
+float baseline_y() {
+	const Text::Metrics m{Text::get_metrics(font)};
+	return (Widgets::k_page_height + m.ascender_ - m.descender_) * .5f;
 }
 
 // Destroys every child; always takes the current first child, since destroying invalidates the range.
@@ -269,7 +265,7 @@ void make_strip(bool is_dots) {
 	ws.root_    = root;
 	ws.is_dots_ = is_dots;
 
-	const float y{is_dots ? 0.f : Widgets::k_page_height - baseline_inset() - k_column_height};
+	const float y{is_dots ? 0.f : baseline_y() - k_column_height};
 	const float h{is_dots ? Widgets::k_page_height : k_column_height};
 	ws.strip_ = ctx.create_group(ws.root_, Frame{.x_ = 0.f, .y_ = y, .width_ = 0.f, .height_ = h});
 	Object::LayoutData layout{};
@@ -452,14 +448,7 @@ void apply_window() {
 	if(text == window.app_text_)
 		return;
 	window.app_text_ = std::move(text);
-
-	// Centering the ink box would move the baseline with the letters, e.g. up for a "y"; the name stands on
-	// the readings' baseline instead.
-	auto        value{context->text(item.value_)};
-	const float baseline{Widgets::k_page_height - baseline_inset()};
-	value.set_text(window.app_text_);
-	context->set_pos(item.value_, 0.f, baseline + value.get_origin_y());
-	context->set_size(window.box_, value.get_texture_width(), Widgets::k_page_height);
+	context->text(item.value_).set_text(window.app_text_);
 }
 
 // Another window of the same app changes nothing.
@@ -469,28 +458,6 @@ void on_focus_changed() {
 	apply_window();
 	relayout();
 	Island::request_redraw(true);
-}
-
-WindowItem make_window_item() {
-	Object::Context& ctx{*context};
-	WindowItem       w{.item_ = {.sprite_ = "custom-icons/window.png"}};
-	Item&            item{w.item_};
-	item.group_ = ctx.create_group(row, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = 0.f});
-	ctx.set_size_mode(item.group_, Object::Axis::Horizontal, Object::SizeMode::Fit);
-	ctx.set_size_mode(item.group_, Object::Axis::Vertical, Object::SizeMode::Fit);
-	ctx.set_layout(item.group_, Widgets::row(k_icon_gap));
-
-	item.icon_ = ctx.create_image(item.group_,
-		Object::ImageDesc{.frame_ = {.x_ = 0.f, .y_ = 0.f, .width_ = k_icon, .height_ = k_icon}});
-	ctx.set_size_mode(item.icon_, Object::Axis::Horizontal, Object::SizeMode::Fixed);
-	ctx.set_size_mode(item.icon_, Object::Axis::Vertical, Object::SizeMode::Fixed);
-
-	w.box_ = ctx.create_group(item.group_, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = Widgets::k_page_height});
-	ctx.set_size_mode(w.box_, Object::Axis::Horizontal, Object::SizeMode::Fixed);
-	ctx.set_size_mode(w.box_, Object::Axis::Vertical, Object::SizeMode::Fixed);
-	item.value_ = Widgets::make_text(ctx, w.box_, font, Color::k_white);
-	load_icon(item);
-	return w;
 }
 
 void show_all() {
@@ -569,7 +536,7 @@ void start(Object::Context& ctx, Handle page, FontHandle arg_font, void (*arg_on
 				WmInfo::start();
 				if(!WmInfo::has_focused_window())
 					break;
-				window = make_window_item();
+				window = {.item_ = make_item("custom-icons/window.png")};
 				apply_window();
 				break;
 

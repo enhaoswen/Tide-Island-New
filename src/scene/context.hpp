@@ -198,15 +198,15 @@ public:
 	/// @brief Sets a procedural glyph renderer.
 	TextView& set_raster(RasterFn fn, uintptr_t arg);
 
-	// Logical size of the current texture (0 x 0 if none).
-	/// @brief Returns the logical texture width.
+	// Logical layout size: the ink's width, and for text the font's line height, else the ink's height.
+	/// @brief Returns the logical content width.
 	[[nodiscard]] float get_texture_width() const;
 
-	/// @brief Returns the logical texture height.
+	/// @brief Returns the logical content height.
 	[[nodiscard]] float get_texture_height() const;
 
-	/// @brief Returns the logical offset from the baseline down to the texture's top edge; negative above it.
-	[[nodiscard]] float get_origin_y() const;
+	/// @brief Returns the logical distance from the top of the content to its baseline.
+	[[nodiscard]] float get_ascent() const;
 
 	/// @brief Sets the text and rasterizes it with the stored font.
 	TextView& set_text(std::string_view s); // rasterizes with the stored font; keeps the string for scale changes
@@ -770,9 +770,9 @@ inline float TextView::get_texture_height() const {
 	return d ? d->natural_h_ : 0.f;
 }
 
-inline float TextView::get_origin_y() const {
+inline float TextView::get_ascent() const {
 	const auto* d{data()};
-	return d ? d->natural_origin_y_ : 0.f;
+	return d ? d->natural_ascent_ : 0.f;
 }
 
 inline TextView& TextView::set_texture(Texture t) {
