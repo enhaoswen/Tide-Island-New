@@ -1,8 +1,12 @@
 #include "app/views/widgets.hpp"
 
+#include <algorithm>
+#include <cctype>
+#include <chrono>
 #include <cmath>
 #include <format>
 
+#include "app/settings.hpp"
 #include "backend/sysinfo/spectrum.hpp"
 #include "graphics/text.hpp"
 #include "music/media.hpp"
@@ -121,6 +125,18 @@ string elide(string_view text, FontHandle font, float max_width) {
 			high = mid - 1;
 	}
 	return cut(low);
+}
+
+string format_time() {
+	const bool is_24h{Settings::get_settings().is_24h_};
+	const auto local{chrono::current_zone()->to_local(chrono::system_clock::now())};
+	string     s{is_24h ? format("{:%H:%M}", local) : format("{:%I:%M %p}", local)};
+	if(!is_24h) {
+		if(s.front() == '0')
+			s.erase(0, 1);
+		ranges::transform(s, s.begin(), [](unsigned char c) { return static_cast<char>(tolower(c)); });
+	}
+	return s;
 }
 
 }

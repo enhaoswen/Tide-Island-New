@@ -8,6 +8,7 @@
 #include "app/API.hpp"
 #include "app/island.hpp"
 #include "app/settings.hpp"
+#include "app/views/control_center.hpp"
 #include "app/views/music_player.hpp"
 #include "app/views/swipe_view.hpp"
 #include "app/views/sysinfo.hpp"
@@ -40,7 +41,6 @@ using namespace std;
 // Size of NotificationExpanded: 520*(84–240)                 radius 28
 
 namespace {
-
 struct StateSize {
 	uint32_t width_{};
 	uint32_t height_{};
@@ -158,7 +158,7 @@ void resize(const uint32_t width, const uint32_t height, bool is_expended, float
 	}
 
 	if(width > sw || height > sh)
-	Wayland::request_resize(max(width, sw), max(height, sh));
+		Wayland::request_resize(max(width, sw), max(height, sh));
 }
 
 void scale_bg(const float to, AnimCallback on_done = {}) {
@@ -198,6 +198,14 @@ void on_hovered([[maybe_unused]] const Object::Event& event) {
 	if(is_expended(Island::get_state()) || Island::get_island().current_priority_ > Island::k_priority_hover)
 		return;
 	hover(ctx.get_hovered() == bg);
+}
+
+void on_wifi_clicked() {
+
+}
+
+void on_bt_clicked() {
+
 }
 
 void on_swipe_page(const StateType page) {
@@ -295,21 +303,43 @@ void switch_state(const StateType state) {
 	if(ctx.get_scale(bg) != 1.f || ctx.is_animating(bg, Prop::Scale))
 		scale_bg(1.f);
 
-	if(state == StateType::Clock || state == StateType::Lyrics || state == StateType::Custom) {
-		SwipeView::start(bg, state);
-		resize(SwipeView::get_width(state), 38, false, 19);
-	} else if(state == StateType::MusicPlayer) {
-		resize(410, 165, true, 32);
-		MusicPlayerView::start(ctx,
-			bg,
-			{
-				.title_  = resources.title_,
-				.artist_ = resources.artist_,
-				.time_   = resources.time_,
-			});
-	} else if(state == StateType::Osd) {
-		resize(SysInfoView::get_width(), 38, false, 19);
-		SysInfoView::start(bg);
+	switch(state) {
+		case StateType::Clock:
+		case StateType::Lyrics:
+		case StateType::Custom:
+			SwipeView::start(bg, state);
+			resize(SwipeView::get_width(state), 38, false, 19);
+			break;
+
+		case StateType::MusicPlayer:
+			resize(410, 165, true, 32);
+			MusicPlayerView::start(ctx,
+				bg,
+				{
+					.title_  = resources.title_,
+					.artist_ = resources.artist_,
+					.time_   = resources.time_,
+				});
+			break;
+
+		case StateType::ControlCenter:
+			resize(420, 352, true, 28);
+			ControlCenter::start(ctx,
+				bg,
+				{
+					.major_font = resources.main_font_,
+					.minor_font = resources.artist_,
+				},
+				{
+					.on_wifi_clicked = on_wifi_clicked,
+					.on_bt_clicked   = on_bt_clicked,
+				}
+				);
+
+		case StateType::Osd:
+			resize(SysInfoView::get_width(), 38, false, 19);
+			SysInfoView::start(bg);
+			break;
 	}
 
 	Island::request_redraw(true);

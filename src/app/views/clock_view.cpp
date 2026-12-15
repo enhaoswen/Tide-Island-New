@@ -1,13 +1,10 @@
 #include "app/views/clock_view.hpp"
 
-#include <algorithm>
-#include <cctype>
 #include <chrono>
-#include <format>
 #include <string>
 
 #include "app/API.hpp"
-#include "app/settings.hpp"
+#include "app/views/widgets.hpp"
 #include "backend/timer.hpp"
 #include "utils/log.hpp"
 
@@ -22,19 +19,10 @@ bool               is_running{};
 string             last{};
 
 void update() {
-	const auto now{chrono::system_clock::now()};
-	auto       view{context->text(time_text)};
-
-	const auto& settings{Settings::get_settings()};
-	const auto  local{chrono::current_zone()->to_local(now)};
-	string      s{settings.is_24h_ ? format("{:%H:%M}", local) : format("{:%I:%M %p}", local)};
-	if(s.front() == '0' && !settings.is_24h_)
-		s.erase(0, 1);
-	if(!settings.is_24h_)
-		ranges::transform(s, s.begin(), [](unsigned char c) { return static_cast<char>(tolower(c)); });
+	string s{Widgets::format_time()};
 	if(s != last) {
 		last = s;
-		view.set_text(s);
+		context->text(time_text).set_text(s);
 	}
 }
 
