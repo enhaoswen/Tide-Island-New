@@ -256,7 +256,6 @@ void refresh(bool should_animate) {
 	} else if(s->page_ == StateType::Lyrics && old_width != LyricsView::get_width()) {
 		on_page(s->page_);
 	}
-
 }
 
 void on_media(Media::Update u) {
