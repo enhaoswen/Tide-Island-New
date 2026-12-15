@@ -321,7 +321,7 @@ void switch_state(const StateType state) {
 					.on_bt_clicked   = on_bt_clicked,
 				}
 				);
-
+			break; 
 		case StateType::Osd:
 			resize(SysInfoView::get_width(), 38, false, 19);
 			SysInfoView::start(bg);
