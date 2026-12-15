@@ -19,10 +19,10 @@ bool               is_running{};
 string             last{};
 
 void update() {
-	string s{Widgets::format_time()};
-	if(s != last) {
-		last = s;
-		context->text(time_text).set_text(s);
+	string const time{Widgets::format_time()};
+	if(time != last) {
+		last = time;
+		context->text(time_text).set_text(time);
 	}
 }
 

@@ -15,6 +15,7 @@
 #include "backend/config.hpp"
 #include "backend/wayland.hpp"
 #include "scene/animation.hpp"
+#include "utils/log.hpp"
 
 using namespace std;
 
@@ -92,6 +93,8 @@ bool is_expended(StateType type) {
 void on_bg_click(const Object::Event& e) {
 	if(e.button_ == Object::Button::Left) {
 		StateManager::switch_state(is_expended(Island::get_state()) ? resting_state : StateType::MusicPlayer);
+	} else if(e.button_ == Object::Button::Right) {
+		StateManager::switch_state(is_expended(Island::get_state()) ? resting_state : StateType::ControlCenter);
 	}
 }
 
@@ -147,11 +150,11 @@ void resize(const uint32_t width, const uint32_t height, bool is_expended, float
 
 void scale_bg(const float to) {
 	ctx.animate(Object::SAnimDesc{
-		.h_       = bg,
-		.to_      = to,
-		.s_       = Springs::k_gentle,
-		.delay_   = 0,
-		.p_       = Prop::Scale,
+		.h_     = bg,
+		.to_    = to,
+		.s_     = Springs::k_gentle,
+		.delay_ = 0,
+		.p_     = Prop::Scale,
 	});
 }
 
@@ -321,6 +324,7 @@ void switch_state(const StateType state) {
 					.on_bt_clicked   = on_bt_clicked,
 				}
 				);
+			break;
 
 		case StateType::Osd:
 			resize(SysInfoView::get_width(), 38, false, 19);
@@ -344,6 +348,10 @@ void stop() {
 		case StateType::Osd:
 			SysInfoView::stop();
 			break;
+		case StateType::ControlCenter:
+			ControlCenter::stop();
+			break;
+
 		default:
 			break;
 	}

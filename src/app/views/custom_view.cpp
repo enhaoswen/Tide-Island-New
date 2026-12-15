@@ -31,6 +31,7 @@ using Object::Handle;
 namespace {
 
 constexpr float k_icon{22.f};
+constexpr float k_battery_icon{28.f}; // the battery is wide and flat, so it needs a larger cell to read
 constexpr float k_icon_gap{5.f};
 constexpr float k_padding{19.f};
 constexpr float k_width_step{8.f};
@@ -80,6 +81,7 @@ enum class Level : uint8_t {
 
 struct Item {
 	string_view sprite_{};
+	float       size_{k_icon};
 	Handle      group_{}, icon_{}, value_{};
 	Level       level_{};
 };
@@ -150,7 +152,7 @@ Level battery_level(uint8_t v, bool is_plugged) {
 
 void load_icon(const Item& item) {
 	const float scale{Renderer::get_text_scale()};
-	const int   side{max(1, static_cast<int>(lround(k_icon * scale)))};
+	const int   side{max(1, static_cast<int>(lround(item.size_ * scale)))};
 	const auto  path{format("{}/{}", TIDE_RESOURCE_DIR, item.sprite_)};
 	const auto  px{Image::load_strip(path.c_str(), 1, side)};
 	if(!px)
@@ -176,18 +178,18 @@ void load_icon(const Item& item) {
 			.u1_ = static_cast<float>(right + 1) / w,
 			.v1_ = 1.f,
 		});
-	context->set_size(item.icon_, static_cast<float>(right + 1 - left) / w * k_icon, k_icon);
+	context->set_size(item.icon_, static_cast<float>(right + 1 - left) / w * item.size_, item.size_);
 }
 
-Item make_item(string_view sprite) {
-	Item item{.sprite_ = sprite};
+Item make_item(string_view sprite, float size = k_icon) {
+	Item item{.sprite_ = sprite, .size_ = size};
 	item.group_ = context->create_group(row, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = 0.f});
 	context->set_size_mode(item.group_, Object::Axis::Horizontal, Object::SizeMode::Fit);
 	context->set_size_mode(item.group_, Object::Axis::Vertical, Object::SizeMode::Fit);
 	context->set_layout(item.group_, Widgets::row(k_icon_gap));
 
 	item.icon_ = context->create_image(item.group_,
-		Object::ImageDesc{.frame_ = {.x_ = 0.f, .y_ = 0.f, .width_ = k_icon, .height_ = k_icon}});
+		Object::ImageDesc{.frame_ = {.x_ = 0.f, .y_ = 0.f, .width_ = size, .height_ = size}});
 	context->set_size_mode(item.icon_, Object::Axis::Horizontal, Object::SizeMode::Fixed);
 	context->set_size_mode(item.icon_, Object::Axis::Vertical, Object::SizeMode::Fixed);
 	item.value_ = Widgets::make_text(*context, item.group_, font, Color::k_white);
@@ -542,7 +544,7 @@ void start(Object::Context& ctx, Handle page, FontHandle arg_font, void (*arg_on
 
 			case Settings::CustomItem::Battery:
 				if(const auto p{SysInfo::get_power()}; p && p->battery_)
-					battery = make_item("charging-icons/static/battery.png");
+					battery = make_item("charging-icons/static/battery.png", k_battery_icon);
 				break;
 		}
 	}
