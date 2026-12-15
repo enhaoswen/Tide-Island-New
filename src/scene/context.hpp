@@ -463,7 +463,7 @@ public:
 
 	// Only events that have a bound callback are queued, so unhandled input costs nothing.
 	/// @brief Updates the pointer position.
-	void pointer_move(float x, float y);
+	void pointer_move(float x, float y, float center_x);
 
 	/// @brief Handles a pointer button press or release.
 	void pointer_button(Button b, bool is_down);
@@ -581,7 +581,9 @@ private:
 	Handle             pressed_{};
 	Button             pressed_button_{Button::None};
 	float              px_{},      py_{};
+	float              center_x_{};
 	float              press_x_{}, press_y_{};
+	float              press_center_x_{};
 	float              drag_threshold_{4.f};
 	bool               has_pointer_{false};
 	bool               is_dragging_{false};

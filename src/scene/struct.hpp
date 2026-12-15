@@ -58,12 +58,14 @@ inline constexpr unsigned k_event_type_count{std::to_underlying(EventType::DragE
 
 // x / y are surface coordinates of the pointer when the event was generated.
 // dx / dy: pointer delta for Drag, total offset from the press for DragStart, zero otherwise.
+// center_x is the surface's horizontal center associated with x / y.
 /// @brief Input event delivered to a bound callback.
 struct Event {
 	Handle    target_;
 	uint32_t  tag_{};
 	float     x_{}, y_{};
 	float     dx_{}, dy_{};
+	float     center_x{};
 	EventType type_{};
 	Button    button_{Button::None};
 };

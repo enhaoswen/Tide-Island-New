@@ -141,15 +141,16 @@ void Context::emit(const Handle target, const EventType type, const Button b, co
 	// Pointer motion can outpace the frame loop; fold consecutive undispatched drags into one.
 	if(type == EventType::Drag && event_head_ < events_.size()) {
 		if(Event& last = events_.back(); last.type_ == EventType::Drag && last.target_ == target) {
-			last.x_ = px_;
-			last.y_ = py_;
+			last.x_       = px_;
+			last.y_       = py_;
+			last.center_x = center_x_;
 			last.dx_ += dx;
 			last.dy_ += dy;
 			return;
 		}
 	}
 
-	events_.push_back(Event{target, n->tag_, px_, py_, dx, dy, type, b});
+	events_.push_back(Event{target, n->tag_, px_, py_, dx, dy, center_x_, type, b});
 }
 
 void Context::validate_input() {
@@ -179,13 +180,14 @@ void Context::update_hover() {
 		emit(h, EventType::HoverEnter, Button::None, 0.f, 0.f);
 }
 
-void Context::pointer_move(float x, float y) {
+void Context::pointer_move(float x, float y, float center_x) {
 	validate_input();
 
-	const float dx{x - px_};
+	const float dx{(x - center_x) - (px_ - center_x_)};
 	const float dy{y - py_};
 	px_          = x;
 	py_          = y;
+	center_x_    = center_x;
 	has_pointer_ = true;
 
 	if(pressed_) {
@@ -195,7 +197,7 @@ void Context::pointer_move(float x, float y) {
 		}
 
 		if(const Node* n = node(pressed_); n && (n->flags_ & Flag::k_draggable)) {
-			const float tx{x - press_x_};
+			const float tx{(x - center_x) - (press_x_ - press_center_x_)};
 			const float ty{y - press_y_};
 			if(tx * tx + ty * ty >= drag_threshold_ * drag_threshold_) {
 				is_dragging_ = true;
@@ -227,6 +229,7 @@ void Context::pointer_button(Button b, bool is_down) {
 		pressed_button_ = b;
 		press_x_        = px_;
 		press_y_        = py_;
+		press_center_x_ = center_x_;
 		is_dragging_    = false;
 		emit(pressed_, EventType::Press, b, 0.f, 0.f);
 		return;

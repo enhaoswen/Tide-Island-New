@@ -48,8 +48,8 @@ void sync_drag_padding() {
 
 // Wayland input only feeds the scene's state machine and queues events; callbacks run later
 // from Api::run via dispatch_events(), outside Wayland dispatch.
-void on_pointer_motion(float x, float y) {
-	StateManager::get_context().pointer_move(x, y);
+void on_pointer_motion(float x, float y, float center_x) {
+	StateManager::get_context().pointer_move(x, y, center_x);
 	sync_drag_padding();
 }
 
