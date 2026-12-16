@@ -19,19 +19,25 @@ SettingsPage {
                     implicitWidth: 28
                     implicitHeight: 28
                     radius: 14
-                    color: ConfigStore.color
+                    color: {
+                        const hex = ConfigStore.color
+                        return hex.length === 9
+                            ? "#" + hex.slice(7, 9) + hex.slice(1, 7)
+                            : hex
+                    }
                     border.width: 1
                     border.color: Theme.lineColor
                 }
 
                 FieldInput {
                     text: ConfigStore.color
+                    placeholderText: "#000000ff"
                     validator: RegularExpressionValidator {
-                        regularExpression: /#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})/
+                        regularExpression: /#?[0-9a-fA-F]{6}([0-9a-fA-F]{2})?/
                     }
                     onEditingFinished: {
                         if (acceptableInput)
-                            ConfigStore.color = text
+                            ConfigStore.color = text.startsWith("#") ? text : "#" + text
                         text = Qt.binding(() => ConfigStore.color)
                     }
                 }
