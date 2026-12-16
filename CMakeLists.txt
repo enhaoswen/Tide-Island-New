@@ -66,6 +66,7 @@ add_subdirectory(src/gpu)
 add_subdirectory(src/graphics)
 add_subdirectory(src/scene)
 add_subdirectory(src/backend/sysinfo)
+add_subdirectory(src/backend/wifi)
 
 if(TIDE_BUILD_SETTINGS)
     add_subdirectory(settings)
@@ -117,6 +118,7 @@ target_link_libraries(tide_app PUBLIC
         tide_gfx
         tide_scene
         tide_sysinfo
+        tide_wifi
 )
 
 target_compile_options(tide_app PRIVATE
