@@ -396,6 +396,9 @@ public:
 	/// @brief Returns the frame after applying parent scaling.
 	[[nodiscard]] Frame get_absolute_frame(Handle h) const; // after scaling
 
+	/// @brief Returns the scale the node is drawn at, its own and inherited combined.
+	[[nodiscard]] float get_absolute_scale(Handle h) const;
+
 	/// @brief Returns the caller tag of the node.
 	[[nodiscard]] uint32_t get_tag(Handle h) const;
 

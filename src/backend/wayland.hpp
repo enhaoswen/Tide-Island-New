@@ -10,6 +10,9 @@ struct wl_display;
 
 namespace Wayland {
 
+/// @brief Layer-shell namespace of the island surface, which compositor rules match on.
+inline constexpr std::string_view k_layer_namespace{"tide-island"};
+
 /// @brief Connects Wayland, creates the layer-shell surface and GPU surface, and configures blur.
 void init(uint16_t width, uint16_t height, int32_t exclusive_zone, int32_t margin_top);
 
@@ -48,6 +51,9 @@ void apply_config(uint16_t width, uint16_t height, int32_t exclusive_zone, int32
 
 /// @brief Enables or disables background blur, warning once if unsupported.
 void set_blur(bool is_enabled);
+
+/// @brief Clips blur to the shape's bounding box only, for a compositor that already follows the surface's alpha.
+void set_blur_shaped(bool is_shaped);
 
 /// @brief Sets the rectangular blur region in surface coordinates.
 void set_blur_shape(float x, float y, float width, float height, float radius);

@@ -278,7 +278,7 @@ void sync_surface() {
 	Wayland::set_blur(is_blur);
 	if(is_blur) {
 		const Frame f{ctx.get_absolute_frame(bg)};
-		Wayland::set_blur_shape(f.x_, f.y_, f.width_, f.height_, ctx.rect(bg).get_radius());
+		Wayland::set_blur_shape(f.x_, f.y_, f.width_, f.height_, ctx.rect(bg).get_radius() * ctx.get_absolute_scale(bg));
 	}
 }
 

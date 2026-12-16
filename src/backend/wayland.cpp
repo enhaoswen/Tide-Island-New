@@ -131,6 +131,7 @@ struct BlurShape {
 bool                       is_blur_capable{false};
 bool                       is_blur_enabled{false};
 bool                       has_blur_warned{false};
+bool                       is_blur_shaped{false};
 BlurShape                  blur_shape{};
 vector<array<int32_t, 4> > blur_sent{};
 vector<array<int32_t, 4> > blur_scratch{};
@@ -153,22 +154,33 @@ void build_blur_rects(const BlurShape& shape, vector<array<int32_t, 4> >& out) {
 	out.clear();
 	if(!(shape.width_ > 0.f) || !(shape.height_ > 0.f))
 		return;
+	if(is_blur_shaped) {
+		const int left{static_cast<int>(floor(shape.x_))};
+		const int top{static_cast<int>(floor(shape.y_))};
+		out.push_back({left,
+			top,
+			static_cast<int>(ceil(shape.x_ + shape.width_)) - left,
+			static_cast<int>(ceil(shape.y_ + shape.height_)) - top});
+		return;
+	}
 	const float r{clamp(shape.radius_, 0.f, min(shape.width_, shape.height_) * 0.5f)};
 	const float top_center{shape.y_ + r};
 	const float bottom_center{shape.y_ + shape.height_ - r};
-	const int   first_row{static_cast<int>(ceil(shape.y_))};
-	const int   last_row{static_cast<int>(floor(shape.y_ + shape.height_))};
+	// The compositor clips blur to whole logical pixels with no antialiasing: sample the curve at pixel centers so the
+	// edge error stays within half a pixel on either side.
+	const int   first_row{static_cast<int>(round(shape.y_))};
+	const int   last_row{static_cast<int>(round(shape.y_ + shape.height_))};
 
 	for(int row{first_row}; row < last_row; ++row) {
-		// Distance from the corner circle center to the row edge farther from it, so each strip stays inside the curve.
-		float d{0.f};
-		if(static_cast<float>(row) < top_center)
-			d = top_center - static_cast<float>(row);
-		else if(static_cast<float>(row + 1) > bottom_center)
-			d = static_cast<float>(row + 1) - bottom_center;
+		const float cy{static_cast<float>(row) + .5f};
+		float       d{0.f};
+		if(cy < top_center)
+			d = top_center - cy;
+		else if(cy > bottom_center)
+			d = cy - bottom_center;
 		const float inset{d > 0.f ? r - sqrt(max(0.f, r * r - d * d)) : 0.f};
-		const int   left{static_cast<int>(ceil(shape.x_ + inset))};
-		const int   right{static_cast<int>(floor(shape.x_ + shape.width_ - inset))};
+		const int   left{static_cast<int>(round(shape.x_ + inset))};
+		const int   right{static_cast<int>(round(shape.x_ + shape.width_ - inset))};
 		if(right <= left)
 			continue;
 
@@ -841,7 +853,7 @@ void init(uint16_t island_width, uint16_t island_height, int32_t exclusive_zone,
 		surface.get(),
 		nullptr,
 		ZWLR_LAYER_SHELL_V1_LAYER_TOP,
-		"tide-island"));
+		k_layer_namespace.data()));
 
 	if(!layer_surface) {
 		Log::fatal("Failed to create layer surface");
@@ -963,6 +975,11 @@ void set_blur(bool is_enabled) {
 			"Compositor does not support blur via ext-background-effect-v1; background blur is disabled");
 	}
 	is_blur_enabled = is_enabled;
+}
+
+void set_blur_shaped(bool is_shaped) {
+	if(exchange(is_blur_shaped, is_shaped) != is_shaped)
+		has_pending_redraw = true;
 }
 
 void set_blur_shape(float x, float y, float width, float height, float radius) {

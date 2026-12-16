@@ -450,6 +450,10 @@ Frame Context::get_absolute_frame(Handle h) const {
 	return node(h) ? placed(h.id_).frame_ : Frame{};
 }
 
+float Context::get_absolute_scale(Handle h) const {
+	return node(h) ? placed(h.id_).scale_ : 1.f;
+}
+
 Placed Context::placed(uint16_t i) const {
 	const Node& n{nodes_[i]};
 	return place(n, n.parent_ == k_none ? Placed{} : placed(n.parent_));

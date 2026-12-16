@@ -12,6 +12,7 @@
 #include "app/views/clock_view.hpp"
 #include "app/views/sysinfo.hpp"
 #include "backend/config.hpp"
+#include "backend/effects/compositor_effects.hpp"
 #include "backend/timer.hpp"
 #include "backend/wayland.hpp"
 #include "backend/sysinfo/sysinfo.hpp"
@@ -108,6 +109,9 @@ void init() {
 
 	SysInfo::init();
 	Log::logger(Log::LogLevel::Debug, "Sysinfo initialized successfully");
+
+	if(Settings::get_settings().is_blur_)
+		CompositorEffects::start(config.color.get_rgba()[3]);
 
 	Wayland::set_pointer_callbacks({
 		.motion_ = on_pointer_motion,
@@ -206,6 +210,7 @@ void shutdown() {
 	Media::shutdown();
 	SysInfo::shutdown();
 	WmInfo::stop();
+	CompositorEffects::stop();
 	Timer::shutdown();
 	Text::shutdown();
 	Renderer::shutdown();

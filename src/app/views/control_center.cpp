@@ -25,11 +25,18 @@ constexpr float k_toggle_size{48.f};
 constexpr float k_toggle_icon{24.f};
 constexpr Color k_toggle_color{.04f, .5f, 1.f, 1.f};
 
+struct Cell {
+	Handle cell{};
+	Handle icon{}, icon_bg{}, button{};
+};
+
 struct Nodes {
 	Handle content_{};
 	Handle header_{};
 	Handle time_{},         date_{};
 	Handle battery_icon_{}, battery_num_{};
+	Cell   wifi_{},         bt{};
+
 };
 
 ControlCenter::Fonts fonts{};
@@ -64,10 +71,12 @@ Handle make_box(Handle parent, const Object::LayoutData& layout) {
 	return h;
 }
 
-Handle make_cell(Handle parent, string_view icon) {
-	const Handle h{context->create_group(parent)};
+Cell make_cell(const Handle parent, const string_view icon) {
+	Cell cell{};
 
-	context->set_layout(h,
+	cell.cell = {context->create_group(parent)};
+
+	context->set_layout(cell.cell,
 	{
 		.padding_ = {.left_ = k_toggle_padding, .right_ = k_toggle_padding},
 		.dir_     = Object::Direction::Column,
@@ -75,23 +84,24 @@ Handle make_cell(Handle parent, string_view icon) {
 		.justify_ = Object::Justify::Center,
 	});
 
-	const Handle circle{context->create_rect(parent,
+	cell.icon_bg = {context->create_rect(cell.cell,
 		Object::RectDesc{
 			.frame_  = {.width_ = k_toggle_size, .height_ = k_toggle_size},
 			.color_  = k_toggle_color,
 			.radius_ = k_toggle_size / 2.f,
 		}),};
-	context->set_layout(circle, {.align_ = Object::Alignment::Center, .justify_ = Object::Justify::Center});
-	const Handle glyph{context->create_image(circle,
-		Object::ImageDesc{.frame_ = {.width_ = k_toggle_icon, .height_ = k_toggle_icon}}),};
-	context->set_size_mode(glyph, Object::Axis::Horizontal, Object::SizeMode::Fixed);
-	context->set_size_mode(glyph, Object::Axis::Vertical, Object::SizeMode::Fixed);
-	context->image(glyph).set_image(icon);
+	context->set_layout(cell.icon_bg, {.align_ = Object::Alignment::Center, .justify_ = Object::Justify::Start});
 
-	return h;
+	cell.icon = {context->create_image(cell.icon,
+		Object::ImageDesc{.frame_ = {.width_ = k_toggle_icon, .height_ = k_toggle_icon}}),};
+	context->set_size_mode(cell.icon, Object::Axis::Horizontal, Object::SizeMode::Fixed);
+	context->set_size_mode(cell.icon, Object::Axis::Vertical, Object::SizeMode::Fixed);
+	context->image(cell.icon).set_image(icon);
+
+	return cell;
 }
 
-Handle make_toggle(Handle parent) {
+[[maybe_unused]] Handle make_toggle(Handle parent) {
 	const Handle h{context->create_group(parent)};
 
 	return h;
@@ -142,7 +152,7 @@ void build_header() {
 }
 
 void build_wifi_bt() {
-
+	n.wifi_ = make_cell(n.content_, TIDE_RESOURCE_DIR "/charging-icons/static/battery-charging.png");
 }
 
 }
@@ -162,6 +172,7 @@ void ControlCenter::start(Object::Context& ctx, Handle page, Fonts arg_fonts, Ca
 	ctx.set_size_mode(n.content_, Object::Axis::Vertical, Object::SizeMode::Grow);
 
 	build_header();
+	build_wifi_bt();
 
 	on_tick();
 }

@@ -11,6 +11,7 @@
 #include <poll.h>
 #include <unistd.h>
 
+#include "backend/effects/compositor_effects.hpp"
 #include "backend/timer.hpp"
 #include "backend/wayland.hpp"
 #include "backend/sysinfo/sysinfo.hpp"
@@ -63,6 +64,7 @@ bool wait(bool is_animating, nanoseconds frame_delay) {
 	fds.push_back({.fd = SysInfo::get_fd(), .events = POLLIN, .revents = 0});
 	fds.push_back({.fd = WmInfo::get_fd(), .events = POLLIN, .revents = 0});
 	fds.push_back({.fd = Wifi::get_fd(), .events = POLLIN, .revents = 0});
+	fds.push_back({.fd = CompositorEffects::get_fd(), .events = POLLIN, .revents = 0});
 	Media::append_poll_fds(fds);
 	const size_t media_end{fds.size()};
 	SpotifyBridge::append_poll_fds(fds);
@@ -101,7 +103,7 @@ bool wait(bool is_animating, nanoseconds frame_delay) {
 	}
 
 	{
-		constexpr size_t         k_fixed{6};
+		constexpr size_t         k_fixed{7};
 		const span<const pollfd> media_fds{fds.begin() + k_fixed, fds.begin() + static_cast<ptrdiff_t>(media_end)};
 		if(const bool is_ready{ranges::any_of(media_fds, [](const pollfd& p) { return p.revents != 0; })};
 			is_ready || (media_deadline && steady_clock::now() >= *media_deadline))
@@ -122,6 +124,9 @@ bool wait(bool is_animating, nanoseconds frame_delay) {
 
 	if(fds[5].revents != 0)
 		Wifi::process();
+
+	if(fds[6].revents != 0)
+		CompositorEffects::process();
 
 	if(fds[1].revents & POLLIN) {
 		Timer::handle_events();
