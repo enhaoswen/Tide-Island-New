@@ -88,11 +88,13 @@ Handle make_cell(Handle parent, string_view icon) {
 	context->set_size_mode(glyph, Object::Axis::Vertical, Object::SizeMode::Fixed);
 	context->image(glyph).set_image(icon);
 
-
+	return h;
 }
 
-Handle make_toggle() {
+Handle make_toggle(Handle parent) {
+	const Handle h{context->create_group(parent)};
 
+	return h;
 }
 
 void update_header() {
