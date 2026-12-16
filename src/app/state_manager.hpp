@@ -1,5 +1,6 @@
 #pragma once
 
+#include "backend/wayland.hpp"
 #include "scene/context.hpp"
 #include "utils/struct.hpp"
 
@@ -22,6 +23,9 @@ void sync_surface();
 
 /// @brief Stops the active view and switches to the given state.
 void switch_state(StateType state);
+
+/// @brief Handles a key pressed while the island has keyboard focus.
+void handle_key(const Wayland::KeyEvent& event);
 
 /// @brief Stops the active view and destroys the root.
 void stop();

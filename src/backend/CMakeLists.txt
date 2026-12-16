@@ -19,7 +19,7 @@ target_include_directories(tide_platform
 
 target_link_libraries(tide_platform
         PUBLIC tide_utils
-        PRIVATE ${WAYLAND_CLIENT_LIBRARIES}
+        PRIVATE ${WAYLAND_CLIENT_LIBRARIES} PkgConfig::XKBCOMMON
 )
 
 target_compile_options(tide_platform PRIVATE -Wall -Wextra -Wpedantic -Werror)

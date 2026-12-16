@@ -1,6 +1,8 @@
 #include "app/state_manager.hpp"
 
 #include <cmath>
+
+#include <xkbcommon/xkbcommon-keysyms.h>
 #ifdef __GLIBC__
 #include <malloc.h>
 #endif
@@ -289,6 +291,7 @@ void switch_state(const StateType state) {
 #endif
 
 	Island::set_state(state);
+	Wayland::set_keyboard_focusable(is_expended(state));
 	if(ctx.get_scale(bg) != 1.f || ctx.is_animating(bg, Prop::Scale))
 		scale_bg(1.f);
 
@@ -333,6 +336,11 @@ void switch_state(const StateType state) {
 	}
 
 	Island::request_redraw(true);
+}
+
+void handle_key(const Wayland::KeyEvent& event) {
+	if(event.keysym == XKB_KEY_Escape && !event.is_repeat && is_expended(Island::get_state()))
+		switch_state(resting_state);
 }
 
 void stop() {

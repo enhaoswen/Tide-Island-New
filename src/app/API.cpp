@@ -115,6 +115,8 @@ void init() {
 		.leave_  = on_pointer_leave,
 	});
 
+	Wayland::set_keyboard_callbacks({.key = StateManager::handle_key});
+
 	Log::logger(Log::LogLevel::Debug, "Initialization completed successfully");
 }
 

@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <string_view>
 
 struct wl_display;
 
@@ -70,6 +71,35 @@ struct PointerCallbacks {
 
 /// @brief Registers pointer input callbacks.
 void set_pointer_callbacks(const PointerCallbacks& callbacks);
+
+/// @brief Modifier flags held during a key event.
+enum class KeyModifier : uint8_t {
+	None  = 0,
+	Shift = 1 << 0,
+	Ctrl  = 1 << 1,
+	Alt   = 1 << 2,
+	Super = 1 << 3,
+};
+
+/// @brief A key press or auto-repeat, translated with the active keymap.
+struct KeyEvent {
+	uint32_t         keysym{};
+	uint8_t          modifiers{}; // KeyModifier flags
+	std::string_view text;        // printable UTF-8 the key types; empty for control keys
+	bool             is_repeat{};
+};
+
+/// @brief Callbacks for keyboard input while the island has keyboard focus; null members are ignored.
+struct KeyboardCallbacks {
+	void (*key)(const KeyEvent& event){};
+	void (*leave)(){};
+};
+
+/// @brief Registers keyboard input callbacks.
+void set_keyboard_callbacks(const KeyboardCallbacks& callbacks);
+
+/// @brief Takes keyboard focus now and lets the user move it away, or gives it up; applied with the next frame.
+void set_keyboard_focusable(bool is_focusable);
 
 /// @brief Returns and clears the pending redraw flag.
 bool get_wayland_redraw();

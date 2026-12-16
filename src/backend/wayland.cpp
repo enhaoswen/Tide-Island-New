@@ -15,15 +15,20 @@
 #include <limits>
 #include <memory>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <linux/input-event-codes.h>
 #include <poll.h>
+#include <sys/mman.h>
 #include <sys/timerfd.h>
+#include <unistd.h>
 #include <wayland-client-core.h>
 #include <wayland-client-protocol.h>
 #include <wayland-client.h>
+#include <xkbcommon/xkbcommon.h>
 
+#include "backend/timer.hpp"
 #include "ext-background-effect-v1-client-protocol.h"
 #include "fractional-scale-v1-client-protocol.h"
 #include "gpu/gpu_surface.hpp"
@@ -57,6 +62,11 @@ unique_ptr<wp_viewport, DeleteWayland<wp_viewport_destroy> > viewport{nullptr};
 unique_ptr<zwlr_layer_surface_v1, DeleteWayland<zwlr_layer_surface_v1_destroy> > layer_surface{nullptr};
 unique_ptr<wl_seat, DeleteWayland<wl_seat_release> > seat{nullptr};
 unique_ptr<wl_pointer, DeleteWayland<wl_pointer_release> > pointer{nullptr};
+unique_ptr<wl_keyboard, DeleteWayland<wl_keyboard_release> > keyboard{nullptr};
+// Declared context → keymap → state so static destruction releases them in reverse.
+unique_ptr<xkb_context, DeleteWayland<xkb_context_unref> > xkb_ctx{nullptr};
+unique_ptr<xkb_keymap, DeleteWayland<xkb_keymap_unref> >   xkb_map{nullptr};
+unique_ptr<xkb_state, DeleteWayland<xkb_state_unref> >     xkb_kb_state{nullptr};
 unique_ptr<ext_background_effect_manager_v1, DeleteWayland<ext_background_effect_manager_v1_destroy> > effect_manager{
 	nullptr};
 unique_ptr<ext_background_effect_surface_v1, DeleteWayland<ext_background_effect_surface_v1_destroy> > background_effect
@@ -101,6 +111,18 @@ constexpr wl_callback_listener k_frame_listener{.done = frame_done};
 int wayland_fd{-1};
 
 Wayland::PointerCallbacks pointer_callbacks{};
+
+Wayland::KeyboardCallbacks keyboard_callbacks{};
+bool                       is_keyboard_focused{};
+bool                       is_keyboard_focusable{};
+bool                       has_interactivity_pending{};
+// ON_DEMAND only gets focus on hover or click, so focus is taken with EXCLUSIVE and
+// handed back to ON_DEMAND once it arrives; other windows can take it again from there.
+bool                       is_grabbing_keyboard{};
+int32_t                    repeat_rate{};  // keys per second; 0 disables repeat
+int32_t                    repeat_delay{}; // ms
+uint32_t                   repeat_key{};   // XKB keycode
+Timer::EventHandle         repeat_timer{};
 
 struct BlurShape {
 	float x_{}, y_{}, width_{}, height_{}, radius_{};
@@ -314,6 +336,154 @@ constexpr wl_pointer_listener k_pointer_listener{
 #endif
 };
 
+uint8_t get_modifiers() {
+	constexpr array<pair<const char*, Wayland::KeyModifier>, 4> k_names{{
+		{XKB_MOD_NAME_SHIFT, Wayland::KeyModifier::Shift},
+		{XKB_MOD_NAME_CTRL, Wayland::KeyModifier::Ctrl},
+		{XKB_VMOD_NAME_ALT, Wayland::KeyModifier::Alt},
+		{XKB_VMOD_NAME_SUPER, Wayland::KeyModifier::Super},
+	}};
+	uint8_t flags{};
+	for(const auto& [name, modifier] : k_names) {
+		if(xkb_state_mod_name_is_active(xkb_kb_state.get(), name, XKB_STATE_MODS_EFFECTIVE) > 0)
+			flags |= to_underlying(modifier);
+	}
+	return flags;
+}
+
+void emit_key(uint32_t code, bool is_repeat) {
+	if(!keyboard_callbacks.key)
+		return;
+	array<char, 64> utf8{};
+	const int       length{xkb_state_key_get_utf8(xkb_kb_state.get(), code, utf8.data(), utf8.size())};
+	string_view     text{utf8.data(), static_cast<size_t>(clamp(length, 0, static_cast<int>(utf8.size()) - 1))};
+	// Enter, Backspace, Escape, Ctrl+letter etc. come out as C0 controls; consumers match their keysym instead.
+	if(text.size() == 1 && (static_cast<unsigned char>(text[0]) < 0x20 || text[0] == 0x7f))
+		text = {};
+	keyboard_callbacks.key({
+		.keysym    = xkb_state_key_get_one_sym(xkb_kb_state.get(), code),
+		.modifiers = get_modifiers(),
+		.text      = text,
+		.is_repeat = is_repeat,
+	});
+}
+
+void stop_repeat() {
+	Timer::cancel(repeat_timer);
+	repeat_timer = {};
+	repeat_key   = 0;
+}
+
+void on_repeat() {
+	repeat_timer = {};
+	if(!is_keyboard_focused || !xkb_kb_state || repeat_key == 0 || repeat_rate <= 0)
+		return;
+	repeat_timer = Timer::push(chrono::microseconds{1'000'000 / repeat_rate}, on_repeat, 0.f);
+	emit_key(repeat_key, true);
+}
+
+void release_keyboard_focus() {
+	stop_repeat();
+	if(exchange(is_keyboard_focused, false) && keyboard_callbacks.leave)
+		keyboard_callbacks.leave();
+}
+
+void keyboard_keymap(void*, wl_keyboard*, uint32_t format, int32_t fd, uint32_t size) {
+	if(format != WL_KEYBOARD_KEYMAP_FORMAT_XKB_V1) {
+		close(fd);
+		return;
+	}
+	// Since wl_seat v7 the compositor may share the fd read-only, so it must be mapped private.
+	void* const data{mmap(nullptr, size, PROT_READ, MAP_PRIVATE, fd, 0)};
+	close(fd);
+	if(data == MAP_FAILED) {
+		Log::logger(Log::LogLevel::Error, "Failed to map keymap: {}", strerror(errno));
+		return;
+	}
+	stop_repeat();
+	xkb_kb_state.reset();
+	xkb_map.reset(xkb_keymap_new_from_string(xkb_ctx.get(),
+		static_cast<const char*>(data),
+		XKB_KEYMAP_FORMAT_TEXT_V1,
+		XKB_KEYMAP_COMPILE_NO_FLAGS));
+	munmap(data, size);
+	if(xkb_map)
+		xkb_kb_state.reset(xkb_state_new(xkb_map.get()));
+	if(!xkb_kb_state)
+		Log::logger(Log::LogLevel::Error, "Failed to compile keymap, keyboard input disabled");
+}
+
+void keyboard_enter(void*, wl_keyboard*, uint32_t, wl_surface* entered_surface, wl_array*) {
+	if(entered_surface != surface.get())
+		return;
+	is_keyboard_focused = true;
+	if(exchange(is_grabbing_keyboard, false)) {
+		has_interactivity_pending = true;
+		has_pending_redraw        = true;
+	}
+}
+
+void keyboard_leave(void*, wl_keyboard*, uint32_t, wl_surface* left_surface) {
+	if(left_surface == surface.get())
+		release_keyboard_focus();
+}
+
+void keyboard_key(void*, wl_keyboard*, uint32_t, uint32_t, uint32_t key, uint32_t state) {
+	if(!is_keyboard_focused || !xkb_kb_state)
+		return;
+	// Wayland sends evdev codes; XKB keycodes are offset by 8.
+	const uint32_t code{key + 8};
+	if(state != WL_KEYBOARD_KEY_STATE_PRESSED) {
+		if(code == repeat_key)
+			stop_repeat();
+		return;
+	}
+	stop_repeat();
+	if(repeat_rate > 0 && xkb_keymap_key_repeats(xkb_map.get(), code)) {
+		repeat_key   = code;
+		repeat_timer = Timer::push(chrono::milliseconds{repeat_delay}, on_repeat, 0.f);
+	}
+	emit_key(code, false);
+}
+
+void keyboard_modifiers(void*,
+	wl_keyboard*,
+	uint32_t,
+	uint32_t depressed,
+	uint32_t latched,
+	uint32_t locked,
+	uint32_t group) {
+	if(xkb_kb_state)
+		xkb_state_update_mask(xkb_kb_state.get(), depressed, latched, locked, 0, 0, group);
+}
+
+void keyboard_repeat_info(void*, wl_keyboard*, int32_t rate, int32_t delay) {
+	repeat_rate  = max(rate, 0);
+	repeat_delay = max(delay, 0);
+	if(repeat_rate == 0)
+		stop_repeat();
+}
+
+constexpr wl_keyboard_listener k_keyboard_listener{
+	.keymap      = keyboard_keymap,
+	.enter       = keyboard_enter,
+	.leave       = keyboard_leave,
+	.key         = keyboard_key,
+	.modifiers   = keyboard_modifiers,
+	.repeat_info = keyboard_repeat_info,
+};
+
+void flush_interactivity() {
+	if(!exchange(has_interactivity_pending, false) || !layer_surface)
+		return;
+	auto mode{ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE};
+	if(is_keyboard_focusable) {
+		mode = is_grabbing_keyboard ? ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE
+									: ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND;
+	}
+	zwlr_layer_surface_v1_set_keyboard_interactivity(layer_surface.get(), mode);
+}
+
 void seat_capabilities(void*, wl_seat* current_seat, uint32_t capabilities) {
 	const bool has_pointer{(capabilities & WL_SEAT_CAPABILITY_POINTER) != 0};
 
@@ -331,6 +501,29 @@ void seat_capabilities(void*, wl_seat* current_seat, uint32_t capabilities) {
 	} else if(!has_pointer && pointer) {
 		release_pointer_focus();
 		pointer.reset();
+	}
+
+	const bool has_keyboard{(capabilities & WL_SEAT_CAPABILITY_KEYBOARD) != 0};
+
+	if(has_keyboard && !keyboard) {
+		if(!xkb_ctx)
+			xkb_ctx.reset(xkb_context_new(XKB_CONTEXT_NO_FLAGS));
+		if(!xkb_ctx) {
+			Log::logger(Log::LogLevel::Error, "Failed to create XKB context, keyboard input disabled");
+			return;
+		}
+		keyboard.reset(wl_seat_get_keyboard(current_seat));
+		if(!keyboard) {
+			Log::fatal("Failed to create Wayland keyboard");
+		}
+		if(wl_keyboard_add_listener(keyboard.get(), &k_keyboard_listener, nullptr) == -1) {
+			Log::fatal("Failed to add Wayland keyboard listener");
+		}
+	} else if(!has_keyboard && keyboard) {
+		release_keyboard_focus();
+		keyboard.reset();
+		xkb_kb_state.reset();
+		xkb_map.reset();
 	}
 }
 
@@ -683,6 +876,7 @@ void init(uint16_t island_width, uint16_t island_height, int32_t exclusive_zone,
 
 void swap_buffer() {
 	flush_blur();
+	flush_interactivity();
 	// Must precede the swap to be part of its commit.
 	if(frame_callback)
 		wl_callback_destroy(frame_callback);
@@ -777,6 +971,25 @@ void set_blur_shape(float x, float y, float width, float height, float radius) {
 
 void set_pointer_callbacks(const PointerCallbacks& callbacks) {
 	pointer_callbacks = callbacks;
+}
+
+void set_keyboard_callbacks(const KeyboardCallbacks& callbacks) {
+	keyboard_callbacks = callbacks;
+}
+
+void set_keyboard_focusable(bool is_focusable) {
+	if(is_focusable == is_keyboard_focusable)
+		return;
+	if(is_focusable && layer_surface &&
+		zwlr_layer_surface_v1_get_version(layer_surface.get()) <
+		ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND_SINCE_VERSION) {
+		Log::logger(Log::LogLevel::Warning, "Compositor lacks layer-shell v4, keyboard input is unavailable");
+		return;
+	}
+	is_keyboard_focusable     = is_focusable;
+	is_grabbing_keyboard      = is_focusable;
+	has_interactivity_pending = true;
+	has_pending_redraw        = true;
 }
 
 void handle_events(short revents) {
