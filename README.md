@@ -158,7 +158,7 @@ normally.
 ```
 hl.layer_rule({
     name    = "tide-island-noanim",
-    match   = { namespace = "^tide-island\\$" },
+    match   = { namespace = "^tide-island$" },
     no_anim = true,
 })
 ```
