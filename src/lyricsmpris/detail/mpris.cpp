@@ -634,4 +634,32 @@ expected<void, Error> Mpris::control(string_view service, const char* method) {
 	return {};
 }
 
+expected<void, Error> Mpris::set_position(string_view service, string_view track_id, Milliseconds position) {
+	auto* player{find(service)};
+	if(!player || !player->is_valid_)
+		return unexpected(Error{ErrorCode::NoPlayer, 0, "No active MPRIS player"});
+	if(track_id.empty())
+		return unexpected(Error{ErrorCode::Unsupported, 0, "Player has no active track ID for SetPosition"});
+
+	const string  path{track_id};
+	const int64_t usec{max<int64_t>(0, position.count()) * 1000};
+	const auto    result{sd_bus_call_method_async(bus_,
+		nullptr,
+		player->owner_.c_str(),
+		k_player_path,
+		k_player_interface,
+		"SetPosition",
+		nullptr,
+		nullptr,
+		"ox",
+		path.c_str(),
+		usec)};
+	if(result < 0)
+		return unexpected(bus_error(result));
+
+	player->state_.position_   = Milliseconds{max<int64_t>(0, position.count())};
+	player->state_.sampled_at_ = Clock::now();
+	return {};
+}
+
 }

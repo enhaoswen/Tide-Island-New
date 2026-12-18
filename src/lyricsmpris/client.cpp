@@ -409,4 +409,18 @@ expected<void, Error> Client::previous() {
 	return impl_->command("Previous");
 }
 
+expected<void, Error> Client::set_position(Milliseconds position) {
+	const auto* player{impl_->choose()};
+	if(!player)
+		return unexpected(Error{ErrorCode::NoPlayer, 0, "No active MPRIS player"});
+	if(!player->state_.capabilities_.can_control_)
+		return unexpected(Error{ErrorCode::Unsupported, 0, "Player does not support seeking"});
+	auto result{impl_->mpris_->set_position(player->state_.service_, player->state_.track_id_, position)};
+	if(result && impl_->state_.service_ == player->state_.service_) {
+		impl_->state_.position_   = Milliseconds{max<int64_t>(0, position.count())};
+		impl_->state_.sampled_at_ = Clock::now();
+	}
+	return result;
+}
+
 }

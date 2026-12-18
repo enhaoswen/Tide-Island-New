@@ -94,7 +94,10 @@ uint64_t                next_request_id{1};
 }
 
 // Returns whether artwork_pixels changed synchronously.
-bool fetch_artwork(const string& url) {
+bool fetch_artwork(const string& raw_url) {
+	string url{raw_url};
+	if(const size_t pos{url.find("ab67616d00001e02")}; pos != string::npos)
+		url.replace(pos, 16, "ab67616d0000b273");
 	if(url == artwork_url)
 		return false;
 
@@ -236,6 +239,11 @@ void next() {
 void previous() {
 	if(client)
 		report("previous", client->previous());
+}
+
+void set_position(LyricsMpris::Milliseconds position) {
+	if(client)
+		report("set_position", client->set_position(position));
 }
 
 void set_listener(void (*l)(Update)) {

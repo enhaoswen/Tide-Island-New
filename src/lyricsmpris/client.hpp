@@ -201,6 +201,8 @@ public:
 	[[nodiscard]] std::expected<void, Error> next();
 	/// @brief Returns to the previous track.
 	[[nodiscard]] std::expected<void, Error> previous();
+	/// @brief Seeks to an absolute timestamp on the active track.
+	[[nodiscard]] std::expected<void, Error> set_position(Milliseconds position);
 
 private:
 	struct Impl;
