@@ -71,6 +71,7 @@ struct Capabilities {
 	bool can_pause_{};
 	bool can_next_{};
 	bool can_previous_{};
+	bool can_seek_{};
 };
 
 /// @brief Snapshot of the active player's state.
@@ -201,6 +202,8 @@ public:
 	[[nodiscard]] std::expected<void, Error> next();
 	/// @brief Returns to the previous track.
 	[[nodiscard]] std::expected<void, Error> previous();
+	/// @brief Seeks to an absolute timestamp on the active track.
+	[[nodiscard]] std::expected<void, Error> set_position(Milliseconds position);
 
 private:
 	struct Impl;

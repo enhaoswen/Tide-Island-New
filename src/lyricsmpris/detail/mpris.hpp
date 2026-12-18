@@ -58,6 +58,8 @@ public:
 	std::optional<Error> take_error();
 	/// @brief Sends a playback method call to the given player.
 	std::expected<void, Error> control(std::string_view service, const char* method);
+	/// @brief Seeks the given player to an absolute position on its current track.
+	std::expected<void, Error> set_position(std::string_view service, std::string_view track_id, Milliseconds position);
 	/// @brief Requests the current position from the given player.
 	void request_position(std::string_view service);
 

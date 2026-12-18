@@ -70,6 +70,9 @@ void next();
 /// @brief Returns to the previous track.
 void previous();
 
+/// @brief Seeks to an absolute playback timestamp on the current track.
+void set_position(LyricsMpris::Milliseconds position);
+
 /// @brief Registers the listener invoked with changed media aspects.
 void set_listener(void (*listener)(Update));
 

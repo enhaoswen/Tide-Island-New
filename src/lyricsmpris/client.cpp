@@ -56,8 +56,8 @@ bool is_metadata_equal(const State& a, const State& b) {
 }
 
 bool are_capabilities_equal(const Capabilities& a, const Capabilities& b) {
-	return tie(a.can_control_, a.can_play_, a.can_pause_, a.can_next_, a.can_previous_) ==
-		tie(b.can_control_, b.can_play_, b.can_pause_, b.can_next_, b.can_previous_);
+	return tie(a.can_control_, a.can_play_, a.can_pause_, a.can_next_, a.can_previous_, a.can_seek_) ==
+		tie(b.can_control_, b.can_play_, b.can_pause_, b.can_next_, b.can_previous_, b.can_seek_);
 }
 
 Detail::TrackQuery query_for(const State& state) {
@@ -409,4 +409,17 @@ expected<void, Error> Client::previous() {
 	return impl_->command("Previous");
 }
 
+expected<void, Error> Client::set_position(Milliseconds position) {
+	const auto* player{impl_->choose()};
+	if(!player)
+		return unexpected(Error{ErrorCode::NoPlayer, 0, "No active MPRIS player"});
+	if(!player->state_.capabilities_.can_control_ || !player->state_.capabilities_.can_seek_)
+		return unexpected(Error{ErrorCode::Unsupported, 0, "Player does not support seeking"});
+	auto result{impl_->mpris_->set_position(player->state_.service_, player->state_.track_id_, position)};
+	if(result && impl_->state_.service_ == player->state_.service_) {
+		impl_->state_.position_   = Milliseconds{max<int64_t>(0, position.count())};
+		impl_->state_.sampled_at_ = Clock::now();
+	}
+	return result;
+}
 }

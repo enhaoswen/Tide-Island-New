@@ -238,6 +238,11 @@ void previous() {
 		report("previous", client->previous());
 }
 
+void set_position(LyricsMpris::Milliseconds position) {
+	if(client)
+		report("set_position", client->set_position(position));
+}
+
 void set_listener(void (*l)(Update)) {
 	listener = l;
 }
