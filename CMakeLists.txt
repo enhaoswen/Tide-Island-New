@@ -60,6 +60,7 @@ message(STATUS "Vulkan executable: ${TIDE_BUILD_VULKAN}")
 
 add_subdirectory(src/lyricsmpris)
 add_subdirectory(src/utils)
+add_subdirectory(src/config)
 add_subdirectory(src/backend)
 add_subdirectory(src/backend/wminfo)
 add_subdirectory(src/gpu)
@@ -112,6 +113,7 @@ target_link_libraries(tide_app PUBLIC
         lyricsmpris_glaze
         LyricsMpris::LyricsMpris
         tide_utils
+        tide_config
         tide_platform
         tide_wminfo
         tide_gpu_common

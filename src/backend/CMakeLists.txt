@@ -1,6 +1,5 @@
 add_library(tide_platform STATIC
         app_info.cpp
-        config.cpp
         timer.cpp
         wayland.cpp
         effects/compositor_effects.cpp

@@ -2,8 +2,8 @@
 
 #include <algorithm>
 
-#include "backend/config.hpp"
 #include "backend/wminfo/probe.hpp"
+#include "config/config.hpp"
 
 ConfigStore::ConfigStore(QObject* parent) : QObject{parent} {
 	Config::init();

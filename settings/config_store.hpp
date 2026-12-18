@@ -5,7 +5,7 @@
 #include <QList>
 #include <QtQml/qqmlregistration.h>
 
-#include "backend/config.hpp"
+#include "config/config.hpp"
 
 /// @brief Exposes the island's config file to QML and saves every change immediately.
 class ConfigStore : public QObject {

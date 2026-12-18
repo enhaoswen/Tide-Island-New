@@ -14,8 +14,8 @@
 #include "app/views/music_player.hpp"
 #include "app/views/swipe_view.hpp"
 #include "app/views/sysinfo.hpp"
-#include "backend/config.hpp"
 #include "backend/wayland.hpp"
+#include "config/config.hpp"
 #include "scene/animation.hpp"
 #include "utils/log.hpp"
 

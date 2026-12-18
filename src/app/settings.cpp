@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <utility>
 
-#include "backend/config.hpp"
+#include "config/config.hpp"
 #include "utils/log.hpp"
 
 using namespace std;

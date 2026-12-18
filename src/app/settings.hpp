@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-#include "backend/config.hpp"
+#include "config/config.hpp"
 
 namespace Settings {
 
