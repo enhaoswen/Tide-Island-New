@@ -96,7 +96,6 @@ Timer::EventHandle ticker{};
 bool               is_scrubbing{};
 float              scrub_fraction{};
 
-
 string     shown_title{}, shown_artist{}, shown_time_l{}, shown_time_r{};
 string     shown_time_shape; // e.g. "0:00" / "00:00" / "0:00:00", sizes the time boxes
 FontHandle time_font{};
@@ -522,6 +521,12 @@ void set_pressed(Handle button, bool is_pressed) {
 	}
 }
 
+[[nodiscard]] bool can_seek_now() {
+	const auto* s{Media::get_state()};
+	return s && s->has_player_ && s->duration_ && s->duration_->count() > 0 && s->capabilities_.can_control_ &&
+		s->capabilities_.can_seek_;
+}
+
 [[nodiscard]] float pointer_to_fraction(float surface_x) {
 	const Frame f{context->get_absolute_frame(n.track_)};
 	const float w{max(1.f, f.width_)};
@@ -532,14 +537,17 @@ void commit_scrub() {
 	if(!is_scrubbing)
 		return;
 	is_scrubbing = false;
-	const auto* s{Media::get_state()};
-	if(!s || !s->has_player_ || !s->duration_ || s->duration_->count() <= 0 || !s->capabilities_.can_control_)
-		return;
 
-	const auto target{milliseconds{llround(static_cast<double>(s->duration_->count()) * scrub_fraction)}};
-	if(predicted_playing == false)
-		predicted_position = target;
-	Media::set_position(target);
+	if(can_seek_now()) {
+		const auto* s{Media::get_state()};
+		const auto  target{
+			milliseconds{min<int64_t>(llround(static_cast<double>(s->duration_->count()) * scrub_fraction),
+				s->duration_->count() - 1)}};
+		if(predicted_playing == false)
+			predicted_position = target;
+		Media::set_position(target);
+	}
+
 	update_progress();
 	Island::request_redraw(true);
 }
@@ -547,7 +555,7 @@ void commit_scrub() {
 void on_progress(const Object::Event& e) {
 	switch(e.type_) {
 		case Object::EventType::Press:
-			if(e.button_ != Object::Button::Left)
+			if(e.button_ != Object::Button::Left || !can_seek_now())
 				break;
 			is_scrubbing   = true;
 			scrub_fraction = pointer_to_fraction(e.x_);
@@ -563,9 +571,13 @@ void on_progress(const Object::Event& e) {
 			Island::request_redraw(true);
 			break;
 		case Object::EventType::Release:
+			if(e.button_ == Object::Button::Left)
+				commit_scrub();
+			break;
 		case Object::EventType::DragEnd:
 			commit_scrub();
 			break;
+
 		default:
 			break;
 	}
@@ -911,8 +923,8 @@ void build(const MusicPlayerView::Fonts& f) {
 	n.track_ =
 		context->create_rect(progress, Object::RectDesc{.frame_ = {0, 0, 0, 6.f}, .color_ = k_track, .radius_ = 3.f});
 	context->on(n.track_,
-		Object::EventType::Press | Object::EventType::Release | Object::EventType::DragStart |
-			Object::EventType::Drag | Object::EventType::DragEnd,
+		Object::EventType::Press | Object::EventType::Release | Object::EventType::DragStart | Object::EventType::Drag |
+			Object::EventType::DragEnd,
 		on_progress);
 	n.time_r_box_ = context->create_group(progress, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = 16.f});
 	context->set_layout(n.time_l_box_, row(0.f, Object::Alignment::Center, Object::Justify::Start));

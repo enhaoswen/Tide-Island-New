@@ -71,6 +71,7 @@ struct Capabilities {
 	bool can_pause_{};
 	bool can_next_{};
 	bool can_previous_{};
+	bool can_seek_{};
 };
 
 /// @brief Snapshot of the active player's state.

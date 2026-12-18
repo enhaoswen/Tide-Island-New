@@ -386,6 +386,8 @@ int Mpris::read_properties(sd_bus_message* message, Player& player) {
 				state.capabilities_.can_next_ = value;
 			else if(name == "CanGoPrevious")
 				state.capabilities_.can_previous_ = value;
+			else if(name == "CanSeek")
+				state.capabilities_.can_seek_ = value;
 		} else if((result = sd_bus_message_skip(message, signature)) < 0)
 			return result;
 		if((result = sd_bus_message_exit_container(message)) < 0)
@@ -640,26 +642,38 @@ expected<void, Error> Mpris::set_position(string_view service, string_view track
 		return unexpected(Error{ErrorCode::NoPlayer, 0, "No active MPRIS player"});
 	if(track_id.empty())
 		return unexpected(Error{ErrorCode::Unsupported, 0, "Player has no active track ID for SetPosition"});
+	if(pending_.size() >= 128)
+		return unexpected(bus_error(-ENOBUFS));
+
+	auto call{make_unique<Pending>()};
+	call->self_     = this;
+	call->kind_     = Call::Control;
+	call->service_  = player->state_.service_;
+	call->instance_ = player->instance_;
+	call->revision_ = player->properties_revision_;
+	call->track_    = player->track_revision_;
 
 	const string  path{track_id};
 	const int64_t usec{max<int64_t>(0, position.count()) * 1000};
 	const auto    result{sd_bus_call_method_async(bus_,
-		nullptr,
+		&call->slot_,
 		player->owner_.c_str(),
 		k_player_path,
 		k_player_interface,
 		"SetPosition",
-		nullptr,
-		nullptr,
+		&Mpris::reply_callback,
+		call.get(),
 		"ox",
 		path.c_str(),
 		usec)};
 	if(result < 0)
 		return unexpected(bus_error(result));
 
+	pending_.push_back(std::move(call));
 	player->state_.position_   = Milliseconds{max<int64_t>(0, position.count())};
 	player->state_.sampled_at_ = Clock::now();
+	++player->properties_revision_;
+	++revision_;
 	return {};
 }
-
 }
