@@ -37,8 +37,10 @@ optional<int64_t> timestamp(string_view tag) {
 	return *minutes * 60000 + *seconds * 1000 + fraction;
 }
 
-bool is_placeholder(string_view text) {
-	const auto value{Detail::normalize(text)};
+// Longer rows cannot be a placeholder, so they skip the costly normalization.
+constexpr size_t k_max_placeholder_bytes{64};
+
+bool is_placeholder(string_view value) {
 	return value == "暂无歌词" || value == "暂无" || value == "纯音乐" || value == "纯音乐 请欣赏" ||
 		value == "instrumental" || value == "没有填词";
 }
@@ -122,11 +124,13 @@ expected<Lyrics, ParseError> parse_lyrics(string_view text, string_view provider
 		if(is_metadata)
 			continue;
 		const auto cleaned{Detail::clean_text(row)};
-		if(is_placeholder(cleaned)) {
+		if(cleaned.size() <= k_max_placeholder_bytes) {
 			const auto normalized{Detail::normalize(cleaned)};
-			if(normalized.starts_with("纯音乐") || normalized == "instrumental")
-				result.is_instrumental_ = true;
-			continue;
+			if(is_placeholder(normalized)) {
+				if(normalized.starts_with("纯音乐") || normalized == "instrumental")
+					result.is_instrumental_ = true;
+				continue;
+			}
 		}
 		if(times.empty() && cleaned.empty())
 			continue;

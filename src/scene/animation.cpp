@@ -149,7 +149,7 @@ bool Animator::start(Object::Context& ctx,
 void Animator::cancel(Object::Handle h, Prop p) {
 	for(size_t i = 0; i < entries_.size(); ++i) {
 		if(entries_[i].h_ == h && entries_[i].prop_ == p) {
-			entries_[i] = entries_.back();
+			entries_[i] = std::move(entries_.back());
 			entries_.pop_back();
 			return;
 		}
@@ -159,7 +159,7 @@ void Animator::cancel(Object::Handle h, Prop p) {
 void Animator::cancel_all(Object::Handle h) {
 	for(size_t i = 0; i < entries_.size();) {
 		if(entries_[i].h_ == h) {
-			entries_[i] = entries_.back();
+			entries_[i] = std::move(entries_.back());
 			entries_.pop_back();
 		} else {
 			++i;
@@ -237,7 +237,7 @@ bool Animator::update(Object::Context& ctx, float dt_ms) {
 		if(is_finished) {
 			if(has_reached && e.on_done_)
 				done.push_back(std::move(e.on_done_));
-			e = entries_.back();
+			e = std::move(entries_.back());
 			entries_.pop_back();
 		} else {
 			++i;

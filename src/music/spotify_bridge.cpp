@@ -312,8 +312,9 @@ bool handle_text(Conn& c, string_view text) {
 		const size_t      end{head.find("\r\n", start)};
 		const string_view line{head.substr(start, end == string_view::npos ? string_view::npos : end - start)};
 		const size_t      colon{line.find(':')};
-		if(colon == name.size() &&
-			equal(name.begin(), name.end(), line.begin(), [](char a, char b) { return tolower(a) == tolower(b); })) {
+		if(colon == name.size() && equal(name.begin(), name.end(), line.begin(), [](unsigned char a, unsigned char b) {
+			   return tolower(a) == tolower(b);
+		   })) {
 			string_view v{line.substr(colon + 1)};
 			while(!v.empty() && (v.front() == ' ' || v.front() == '\t'))
 				v.remove_prefix(1);
@@ -592,7 +593,7 @@ bool is_spotify_service(string_view service) {
 		const bool is_word{equal(service.begin() + static_cast<ptrdiff_t>(i),
 			service.begin() + static_cast<ptrdiff_t>(i + 7),
 			"spotify",
-			[](char a, char b) { return tolower(a) == b; })};
+			[](unsigned char a, unsigned char b) { return tolower(a) == b; })};
 		if(!is_word)
 			continue;
 		const bool is_before{i == 0 || service[i - 1] == '.'};

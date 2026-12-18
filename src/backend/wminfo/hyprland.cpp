@@ -8,9 +8,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
-#include <fcntl.h>
 #include <format>
-#include <malloc.h>
 #include <memory>
 #include <optional>
 #include <string>
@@ -21,9 +19,6 @@
 #include <wayland-client.h>
 #include <glaze/json/read.hpp>
 #include <sys/mman.h>
-#include <sys/socket.h>
-#include <sys/time.h>
-#include <sys/un.h>
 
 #include "ext-foreign-toplevel-list-v1-client-protocol.h"
 #include "ext-image-capture-source-v1-client-protocol.h"
@@ -107,10 +102,17 @@ struct glz::meta<Hyprland::Raw::Client> {
 namespace {
 
 using Hyprland::Update;
+using WmInfo::Detail::absent_workspaces;
+using WmInfo::Detail::connect_unix;
 using WmInfo::Detail::parse_hex;
+using WmInfo::Detail::read_available;
+using WmInfo::Detail::release;
+using WmInfo::Detail::send_all;
+using WmInfo::Detail::set_nonblocking;
+using WmInfo::Detail::to_u16;
+using WmInfo::Detail::trim_heap;
 
 constexpr glz::opts    k_read_opts{.error_on_unknown_keys = false};
-constexpr timeval      k_ipc_timeout{.tv_sec = 1, .tv_usec = 0};
 constexpr milliseconds k_refresh_delay{50};
 constexpr size_t       k_max_line{size_t{64} * 1024};
 
@@ -138,13 +140,6 @@ pmr::string line_buffer{&core_arena};
 
 pmr::vector<Hyprland::Monitor> monitors{&core_arena};
 
-constexpr array<Hyprland::Workspace, Hyprland::k_workspace_count> absent_workspaces() {
-	array<Hyprland::Workspace, Hyprland::k_workspace_count> out{};
-	for(int32_t i{}; i < Hyprland::k_workspace_count; ++i)
-		out[static_cast<size_t>(i)].id = i + 1;
-	return out;
-}
-
 array<Hyprland::Workspace, Hyprland::k_workspace_count> workspaces{absent_workspaces()};
 int32_t                                                 active_workspace{};
 WmInfo::Detail::Focus                                   focus{&core_arena};
@@ -159,19 +154,7 @@ bool                          has_warned_stable_id{};
 void (*listener)(Update){};
 
 void notify(Update u) {
-	if(u != Update::None && listener)
-		listener(u);
-}
-
-template<typename C>
-void release(C& c) {
-	C{c.get_allocator()}.swap(c);
-}
-
-void trim_heap() {
-#ifdef __GLIBC__
-	malloc_trim(0);
-#endif
+	WmInfo::Detail::notify(listener, u);
 }
 
 void cancel_timer(Timer::EventHandle& timer) {
@@ -179,46 +162,13 @@ void cancel_timer(Timer::EventHandle& timer) {
 	timer = {};
 }
 
-int connect_socket(string_view name) {
-	sockaddr_un addr{.sun_family = AF_UNIX, .sun_path = {}};
-	if(socket_dir.size() + name.size() >= sizeof(addr.sun_path)) {
-		Log::logger(Log::LogLevel::Warning, R"_(Hyprland: socket path too long, path="{}{}")_", socket_dir, name);
-		return -1;
-	}
-	ranges::copy(name, ranges::copy(socket_dir, addr.sun_path).out);
-	const string_view path{addr.sun_path};
-
-	const int fd{socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0)};
-	if(fd == -1) {
-		Log::logger(Log::LogLevel::Warning, "Hyprland: socket failed: {}", strerror(errno));
-		return -1;
-	}
-	if(connect(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) == -1) {
-		Log::logger(Log::LogLevel::Warning, R"_(Hyprland: connect failed: {}, path="{}")_", strerror(errno), path);
-		close(fd);
-		return -1;
-	}
-	return fd;
-}
-
 optional<PageString> request(string_view command) {
-	const int fd{connect_socket(".socket.sock")};
+	const int fd{connect_unix(format("{}.socket.sock", socket_dir), "Hyprland")};
 	if(fd == -1)
 		return nullopt;
-	// Hyprland answers from its main thread; a hung compositor must not hang the island.
-	setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &k_ipc_timeout, sizeof(k_ipc_timeout));
-	setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &k_ipc_timeout, sizeof(k_ipc_timeout));
-
-	for(size_t sent{}; sent < command.size();) {
-		const ssize_t n{send(fd, command.data() + sent, command.size() - sent, MSG_NOSIGNAL)};
-		if(n == -1 && errno == EINTR)
-			continue;
-		if(n <= 0) {
-			Log::logger(Log::LogLevel::Warning, "Hyprland: send {} failed: {}", command, strerror(errno));
-			close(fd);
-			return nullopt;
-		}
-		sent += static_cast<size_t>(n);
+	if(!send_all(fd, command, "Hyprland")) {
+		close(fd);
+		return nullopt;
 	}
 
 	PageString out;
@@ -266,10 +216,6 @@ optional<int32_t> parse_int(string_view s) {
 
 constexpr bool is_tracked(const optional<int32_t>& id) {
 	return id && *id >= 1 && *id <= Hyprland::k_workspace_count;
-}
-
-uint16_t to_u16(int64_t v) {
-	return static_cast<uint16_t>(clamp<int64_t>(v, 0, UINT16_MAX));
 }
 
 // Monitor ids are small; -1 stands for none.
@@ -491,15 +437,13 @@ bool start() {
 	socket_dir = format("{}/hypr/{}/", runtime, signature);
 
 	// Connect before the first query so no event between the two is lost.
-	event_fd = connect_socket(".socket2.sock");
+	event_fd = connect_unix(format("{}.socket2.sock", socket_dir), "Hyprland");
 	if(event_fd == -1) {
 		Log::logger(Log::LogLevel::Error, "Hyprland: no event socket at \"{}.socket2.sock\"", socket_dir);
 		stop();
 		return false;
 	}
-	if(const int flags{fcntl(event_fd, F_GETFL)}; flags == -1 || fcntl(event_fd, F_SETFL, flags | O_NONBLOCK) == -1) {
-		const int code{errno};
-		Log::logger(Log::LogLevel::Error, "Hyprland: cannot make the event socket non-blocking: {}", strerror(code));
+	if(!set_nonblocking(event_fd, "Hyprland")) {
 		stop();
 		return false;
 	}
@@ -541,24 +485,7 @@ void process() {
 	if(event_fd == -1)
 		return;
 
-	array<char, 4096> buf{};
-	bool              is_closed{};
-	while(true) {
-		const ssize_t n{read(event_fd, buf.data(), buf.size())};
-		if(n > 0) {
-			line_buffer.append(buf.data(), static_cast<size_t>(n));
-			continue;
-		}
-		if(n == -1 && errno == EINTR)
-			continue;
-		if(n == -1 && (errno == EAGAIN || errno == EWOULDBLOCK))
-			break;
-		Log::logger(Log::LogLevel::Warning,
-			"Hyprland: event socket closed{}",
-			n == 0 ? string{} : format(": {}", strerror(errno)));
-		is_closed = true;
-		break;
-	}
+	const bool is_open{read_available(event_fd, line_buffer, "Hyprland")};
 
 	Update changed{};
 	size_t start{};
@@ -570,7 +497,7 @@ void process() {
 		line_buffer.clear();
 	}
 
-	if(is_closed) {
+	if(!is_open) {
 		stop();
 		changed = Update::Active | Update::Workspaces | Update::Windows | Update::Images | Update::Focus;
 	}
