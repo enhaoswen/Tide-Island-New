@@ -19,14 +19,16 @@ float          threshold{};
 const Backend* find_backend() {
 	switch(WmInfo::detect_compositor().compositor) {
 		case WmInfo::Compositor::Hyprland: return &CompositorEffects::Detail::hyprland_backend();
+		case WmInfo::Compositor::Sway: return &CompositorEffects::Detail::swayfx_backend();
 		default: return nullptr;
 	}
 }
 
-void apply() {
+bool apply() {
 	const bool is_shaped{backend->apply_(threshold)};
 	Wayland::set_blur_shaped(is_shaped);
 	Log::logger(Log::LogLevel::Debug, "Compositor effects: alpha-shaped blur {}", is_shaped ? "on" : "off");
+	return is_shaped;
 }
 
 }
@@ -42,7 +44,9 @@ void start(float tint_alpha) {
 	backend = found;
 	// Halfway into the antialiased edge, where the drawn shape's own coverage crosses one half.
 	threshold = clamp(tint_alpha, 0.f, 1.f) * .5f;
-	apply();
+	// A compositor without the needed effect stays on the plain blur region; nothing is left to listen for.
+	if(!apply())
+		stop();
 }
 
 void stop() {
@@ -62,7 +66,7 @@ void process() {
 		return;
 	switch(backend->process_()) {
 		case Event::None: break;
-		case Event::Reapply: apply(); break;
+		case Event::Reapply: static_cast<void>(apply()); break;
 		case Event::Closed: stop(); break;
 	}
 }

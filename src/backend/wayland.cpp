@@ -166,21 +166,21 @@ void build_blur_rects(const BlurShape& shape, vector<array<int32_t, 4> >& out) {
 	const float r{clamp(shape.radius_, 0.f, min(shape.width_, shape.height_) * 0.5f)};
 	const float top_center{shape.y_ + r};
 	const float bottom_center{shape.y_ + shape.height_ - r};
-	// The compositor clips blur to whole logical pixels with no antialiasing: sample the curve at pixel centers so the
-	// edge error stays within half a pixel on either side.
-	const int   first_row{static_cast<int>(round(shape.y_))};
-	const int   last_row{static_cast<int>(round(shape.y_ + shape.height_))};
+	// Most compositors clip blur to whole logical pixels without looking at alpha: keep every strip inside the curve,
+	// since blur past the drawn edge shows far more than an unblurred rim inside it.
+	const int   first_row{static_cast<int>(ceil(shape.y_))};
+	const int   last_row{static_cast<int>(floor(shape.y_ + shape.height_))};
 
 	for(int row{first_row}; row < last_row; ++row) {
-		const float cy{static_cast<float>(row) + .5f};
-		float       d{0.f};
-		if(cy < top_center)
-			d = top_center - cy;
-		else if(cy > bottom_center)
-			d = cy - bottom_center;
+		// Distance from the corner circle center to the row edge farther from it: the narrowest the curve gets.
+		float d{0.f};
+		if(static_cast<float>(row) < top_center)
+			d = top_center - static_cast<float>(row);
+		else if(static_cast<float>(row + 1) > bottom_center)
+			d = static_cast<float>(row + 1) - bottom_center;
 		const float inset{d > 0.f ? r - sqrt(max(0.f, r * r - d * d)) : 0.f};
-		const int   left{static_cast<int>(round(shape.x_ + inset))};
-		const int   right{static_cast<int>(round(shape.x_ + shape.width_ - inset))};
+		const int   left{static_cast<int>(ceil(shape.x_ + inset))};
+		const int   right{static_cast<int>(floor(shape.x_ + shape.width_ - inset))};
 		if(right <= left)
 			continue;
 

@@ -5,6 +5,7 @@ add_library(tide_platform STATIC
         wayland.cpp
         effects/compositor_effects.cpp
         effects/hyprland.cpp
+        effects/swayfx.cpp
         ${PROJECT_SOURCE_DIR}/third_party/wayland/wlr-layer-shell-unstable-v1-protocol.c
         ${PROJECT_SOURCE_DIR}/third_party/wayland/xdg-shell-client-protocol.c
         ${PROJECT_SOURCE_DIR}/third_party/wayland/fractional-scale-v1-protocol.c

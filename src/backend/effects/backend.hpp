@@ -20,5 +20,6 @@ struct Backend {
 };
 
 [[nodiscard]] const Backend& hyprland_backend();
+[[nodiscard]] const Backend& swayfx_backend();
 
 }
