@@ -51,7 +51,7 @@ void shutdown();
 [[nodiscard]] LyricsMpris::Milliseconds get_position();
 
 /// @brief Side length in pixels of the cached cover image.
-inline constexpr int k_artwork_side{480};
+inline constexpr int k_artwork_side{120};
 
 /// @brief Returns the current cover image, or nullptr when there is none (yet).
 // Center-cropped and downscaled to at most k_artwork_side square.
