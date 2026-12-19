@@ -115,16 +115,18 @@ optional<string> get_socket_owner() {
 
 	ucred      cred{};
 	socklen_t  len{sizeof(cred)};
-	const bool has_cred{connect(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) == 0 &&
-		getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &len) == 0 && cred.pid > 0};
-	if(!has_cred)
+	const bool is_queried{connect(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) == 0 &&
+		getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &cred, &len) == 0};
+	// errno only explains a failed call; a missing pid sets none.
+	const string_view reason{is_queried ? "no peer pid" : strerror(errno)};
+	close(fd);
+	if(!is_queried || cred.pid <= 0) {
 		Log::logger(Log::LogLevel::Debug,
 			R"_(WmInfo: cannot query the Wayland socket owner: {}, path="{}")_",
-			strerror(errno),
+			reason,
 			*path);
-	close(fd);
-	if(!has_cred)
 		return nullopt;
+	}
 
 	const int comm_fd{open(format("/proc/{}/comm", cred.pid).c_str(), O_RDONLY | O_CLOEXEC)};
 	if(comm_fd == -1)

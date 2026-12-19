@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "lyricsmpris/detail/http.hpp"
+#include "utils/file_uri.hpp"
 #include "utils/log.hpp"
 #include "utils/page_allocator.hpp"
 
@@ -26,43 +27,6 @@ string                  artwork_url{};
 optional<Image::Pixels> artwork_pixels{}; // downscaled; encoded bytes are dropped after decoding
 uint64_t                artwork_request{};
 uint64_t                next_request_id{1};
-
-[[nodiscard]] int hex_value(char c) {
-	if(c >= '0' && c <= '9')
-		return c - '0';
-	if(c >= 'a' && c <= 'f')
-		return c - 'a' + 10;
-	if(c >= 'A' && c <= 'F')
-		return c - 'A' + 10;
-	return -1;
-}
-
-[[nodiscard]] string file_url_to_path(string_view url) {
-	constexpr string_view k_prefix{"file://"};
-	url.remove_prefix(k_prefix.size());
-	if(url.starts_with("localhost/"))
-		url.remove_prefix(9);
-	if(!url.starts_with('/'))
-		return {};
-
-	string out;
-	out.reserve(url.size());
-	for(size_t i = 0; i < url.size(); ++i) {
-		if(url[i] != '%') {
-			out.push_back(url[i]);
-			continue;
-		}
-		if(i + 2 >= url.size())
-			return {};
-		const int hi{hex_value(url[i + 1])};
-		const int lo{hex_value(url[i + 2])};
-		if(hi < 0 || lo < 0)
-			return {};
-		out.push_back(static_cast<char>(hi * 16 + lo));
-		i += 2;
-	}
-	return out;
-}
 
 [[nodiscard]] PageVector<uint8_t> read_file(const string& path) {
 	ifstream in{path, ios::binary | ios::ate};
@@ -106,7 +70,7 @@ bool fetch_artwork(const string& url) {
 	artwork_pixels.reset();
 
 	if(url.starts_with("file://")) {
-		const string path{file_url_to_path(url)};
+		const string path{Utils::file_uri_to_path(url)};
 		if(!path.empty())
 			artwork_pixels = Image::decode_square(read_file(path), Media::k_artwork_side);
 		if(!artwork_pixels)

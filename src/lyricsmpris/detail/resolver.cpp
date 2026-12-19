@@ -11,6 +11,7 @@
 #include <unistd.h>
 
 #include "utility.hpp"
+#include "utils/file_uri.hpp"
 
 using namespace std;
 
@@ -18,33 +19,8 @@ namespace LyricsMpris::Detail {
 namespace {
 
 string local_path(string_view url) {
-	if(url.starts_with("file://")) {
-		url.remove_prefix(7);
-		if(url.starts_with("localhost/"))
-			url.remove_prefix(9);
-		if(!url.starts_with('/'))
-			return {};
-		// A URI fragment/query is not part of a file's name. Encoded ?/# are.
-		url = url.substr(0, url.find_first_of("?#"));
-		string result{};
-		result.reserve(url.size());
-		while(!url.empty()) {
-			if(url.front() == '%') {
-				if(url.size() < 3)
-					return {};
-				unsigned byte{};
-				const auto [end, error] = from_chars(url.data() + 1, url.data() + 3, byte, 16);
-				if(error != errc{} || end != url.data() + 3 || byte == 0)
-					return {};
-				result += static_cast<char>(byte);
-				url.remove_prefix(3);
-			} else {
-				result += url.front();
-				url.remove_prefix(1);
-			}
-		}
-		return result;
-	}
+	if(url.starts_with("file://"))
+		return Utils::file_uri_to_path(url);
 	if(url.starts_with('/') && url.find('\0') == url.npos)
 		return string(url);
 	return {};
@@ -206,8 +182,10 @@ void Resolver::schedule(Stage stage, Candidate candidate) {
 	auto       request{provider_request(id, stage, query_, candidate, options_.musixmatch_api_key_)};
 	if(http_->enqueue(std::move(request)))
 		jobs_.emplace(id, Job{stage, std::move(candidate)});
-	else
-		error_ = Error{ErrorCode::Network, 0, "Lyrics request queue limit reached"};
+	else {
+		error_              = Error{ErrorCode::Network, 0, "Lyrics request queue limit reached"};
+		has_error_occurred_ = true;
+	}
 }
 
 void Resolver::next_provider() {

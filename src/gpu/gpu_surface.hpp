@@ -38,7 +38,8 @@ void resize(uint32_t buffer_width, uint32_t buffer_height);
 /// @brief Acquires the frame's render target at the given buffer size; may be invalid (frame is skipped).
 [[nodiscard]] sg_swapchain acquire(uint32_t buffer_width, uint32_t buffer_height);
 
-/// @brief Presents the frame drawn after acquire; returns false if nothing was committed.
+/// @brief Presents the frame drawn after acquire; returns false if nothing was committed, which only Vulkan
+/// does (no acquired image, or an out-of-date swapchain).
 bool present();
 
 /// @brief Blocks until queued GPU work completes and lets the driver drop its shader compiler state.

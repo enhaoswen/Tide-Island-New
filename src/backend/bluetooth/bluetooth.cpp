@@ -12,10 +12,10 @@
 #include <vector>
 
 #include <fcntl.h>
-#include <malloc.h>
-#include <unistd.h>
 #include <linux/rfkill.h>
+#include <malloc.h>
 #include <systemd/sd-bus.h>
+#include <unistd.h>
 
 #include "backend/timer.hpp"
 #include "utils/log.hpp"
@@ -123,7 +123,7 @@ void* tag(uint64_t address = 0) {
 	return reinterpret_cast<void*>(static_cast<uintptr_t>(generation & 0xffff) << 48 | address);
 }
 
-bool is_current(void const* userdata) {
+bool is_current(const void* userdata) {
 	return reinterpret_cast<uintptr_t>(userdata) >> 48 == (generation & 0xffff);
 }
 
@@ -132,7 +132,7 @@ Entry* find_entry(uint64_t address) {
 	return it == entries.end() ? nullptr : &*it;
 }
 
-Entry* find_entry(void const* userdata) {
+Entry* find_entry(const void* userdata) {
 	return find_entry(reinterpret_cast<uintptr_t>(userdata) & 0xffff'ffff'ffff);
 }
 
@@ -142,8 +142,8 @@ Entry* find_entry(string_view address) {
 }
 
 Path device_path(const Entry& e) {
-	Path path{};
-	auto *out{format_to_n(path.data(), path.size() - 1, "{}/dev_", adapter.data()).out};
+	Path  path{};
+	auto* out{format_to_n(path.data(), path.size() - 1, "{}/dev_", adapter.data()).out};
 	for(const char c : e.address)
 		if(out < path.end() - 1)
 			*out++ = c == ':' ? '_' : c;
@@ -728,15 +728,18 @@ bool register_agent(uint64_t address) {
 		return false;
 	pairing = address;
 	// The capability makes BlueZ use "just works" pairing where it can, since there is no prompt to show a code.
-	return call("/org/bluez",
-		"org.bluez.AgentManager1",
-		"RegisterAgent",
-		on_action,
-		tag(),
-		0,
-		"os",
-		k_agent_path,
-		"NoInputNoOutput");
+	if(call("/org/bluez",
+		   "org.bluez.AgentManager1",
+		   "RegisterAgent",
+		   on_action,
+		   tag(),
+		   0,
+		   "os",
+		   k_agent_path,
+		   "NoInputNoOutput"))
+		return true;
+	drop_agent(false);
+	return false;
 }
 
 void set_busy(Entry& e, bool is_busy) {
@@ -755,9 +758,15 @@ int on_connected(sd_bus_message* m, void* userdata, sd_bus_error* /*error*/) {
 	return 0;
 }
 
-void send_connect(const Entry& e) {
+bool send_connect(const Entry& e) {
 	const Path path{device_path(e)};
-	call(path.data(), k_device_iface, "Connect", on_connected, tag(pack(e.get_address())), k_connect_timeout_us, "");
+	return call(path.data(),
+		k_device_iface,
+		"Connect",
+		on_connected,
+		tag(pack(e.get_address())),
+		k_connect_timeout_us,
+		"");
 }
 
 int on_paired(sd_bus_message* m, void* userdata, sd_bus_error* /*error*/) {
@@ -777,7 +786,10 @@ int on_paired(sd_bus_message* m, void* userdata, sd_bus_error* /*error*/) {
 	// Trusted lets the device connect back on its own later.
 	const Path path{device_path(*entry)};
 	set_property(path.data(), k_device_iface, "Trusted", true, on_action, tag());
-	send_connect(*entry);
+	if(!send_connect(*entry)) {
+		set_busy(*entry, false);
+		fail(Error::Failed);
+	}
 	return 0;
 }
 
@@ -810,13 +822,15 @@ void on_scan_timeout() {
 
 int on_power(sd_bus_message* m, void* userdata, sd_bus_error* /*error*/);
 
-void send_power(bool is_enabled) {
-	set_property(adapter.data(), k_adapter_iface, "Powered", is_enabled, on_power, tag(is_enabled ? 1 : 0));
+bool send_power(bool is_enabled) {
+	return set_property(adapter.data(), k_adapter_iface, "Powered", is_enabled, on_power, tag(is_enabled ? 1 : 0));
 }
 
 void on_power_retry() {
-	if(bus && adapter[0] != '\0')
-		send_power(true);
+	if(!bus || adapter[0] == '\0' || send_power(true))
+		return;
+	fail(Error::Failed);
+	notify();
 }
 
 int on_power(sd_bus_message* m, void* userdata, sd_bus_error* /*error*/) {
@@ -915,7 +929,9 @@ void stop() {
 	changes = Update::None;
 	release(entries);
 	release(devices);
+#ifdef __GLIBC__
 	malloc_trim(0);
+#endif
 }
 
 bool is_active() {
@@ -969,7 +985,8 @@ void set_enabled(bool is_enabled) {
 		fail(Error::Blocked);
 	else {
 		has_power_retry = is_enabled;
-		send_power(is_enabled);
+		if(!send_power(is_enabled))
+			fail(Error::Failed);
 	}
 	finish();
 }
@@ -983,7 +1000,10 @@ void refresh() {
 	if(!is_scanning) {
 		is_scanning = true;
 		mark(Update::State);
-		call(adapter.data(), k_adapter_iface, "StartDiscovery", on_scan, tag(), 0, "");
+		if(!call(adapter.data(), k_adapter_iface, "StartDiscovery", on_scan, tag(), 0, "")) {
+			stop_scan(false);
+			fail(Error::Failed);
+		}
 	}
 	finish();
 }
@@ -996,21 +1016,21 @@ void connect(string_view address) {
 		finish();
 		return;
 	}
+	bool is_sent{};
 	if(e->is_paired)
-		send_connect(*e);
-	else {
-		const uint64_t key{pack(address)};
-		if(!register_agent(key)) {
-			fail(Error::Failed);
-			finish();
-			return;
-		}
+		is_sent = send_connect(*e);
+	else if(const uint64_t key{pack(address)}; register_agent(key)) {
 		// Discovery slows pairing down and is no longer needed.
 		stop_scan(true);
 		const Path path{device_path(*e)};
-		call(path.data(), k_device_iface, "Pair", on_paired, tag(key), k_pair_timeout_us, "");
+		is_sent = call(path.data(), k_device_iface, "Pair", on_paired, tag(key), k_pair_timeout_us, "");
+		if(!is_sent)
+			drop_agent(true);
 	}
-	set_busy(*e, true);
+	if(is_sent)
+		set_busy(*e, true);
+	else
+		fail(Error::Failed);
 	finish();
 }
 
@@ -1019,8 +1039,10 @@ void disconnect(string_view address) {
 	if(!e)
 		return;
 	const Path path{device_path(*e)};
-	call(path.data(), k_device_iface, "Disconnect", on_disconnected, tag(pack(address)), 0, "");
-	set_busy(*e, true);
+	if(call(path.data(), k_device_iface, "Disconnect", on_disconnected, tag(pack(address)), 0, ""))
+		set_busy(*e, true);
+	else
+		fail(Error::Failed);
 	finish();
 }
 
@@ -1029,7 +1051,8 @@ void forget(string_view address) {
 	if(!e)
 		return;
 	const Path path{device_path(*e)};
-	call(adapter.data(), k_adapter_iface, "RemoveDevice", on_action, tag(), 0, "o", path.data());
+	if(!call(adapter.data(), k_adapter_iface, "RemoveDevice", on_action, tag(), 0, "o", path.data()))
+		fail(Error::Failed);
 	finish();
 }
 
