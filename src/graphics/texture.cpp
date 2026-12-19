@@ -165,6 +165,10 @@ bool Texture::is_valid() const {
 	return impl_ && impl_->view_.id != 0;
 }
 
+bool Texture::is_mask() const {
+	return impl_ && impl_->format_ == SG_PIXELFORMAT_R8;
+}
+
 int Texture::get_width() const {
 	return impl_ ? impl_->width_ : 0;
 }

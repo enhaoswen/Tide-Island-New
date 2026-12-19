@@ -99,6 +99,9 @@ layout(binding = 3) uniform img_radius_uniform {
 
 layout(binding = 4) uniform img_params {
     vec4 tint;
+    vec4 tint_to;
+    vec4 line; // gradient start xy, end zw
+    float is_mask;
 };
 
 @include_block clip
@@ -112,7 +115,12 @@ void main() {
     float px = fwidth(dist) * 0.5;
     float alpha = (1.0 - smoothstep(-px, px, dist)) * clip_coverage(Position);
     vec4 color = texture(sampler2D(tex, smp), uv);
-    frag_color = vec4(color.rgb * tint.rgb, color.a * tint.a * alpha);
+    if (is_mask > 0.5)
+        color = vec4(1.0, 1.0, 1.0, color.r);
+    vec2 dir = line.zw - line.xy;
+    float t = clamp(dot(Position - line.xy, dir) / max(dot(dir, dir), 1e-6), 0.0, 1.0);
+    vec4 shade = mix(tint, tint_to, t);
+    frag_color = vec4(color.rgb * shade.rgb, color.a * shade.a * alpha);
 }
 @end
 

@@ -135,7 +135,7 @@ bool upload(Handle image, string_view file, int frames, float size) {
 	const auto  px{Image::load_strip(path.c_str(), frames, side)};
 	if(!px)
 		return false;
-	context->image(image).set_pixels(px->width_, px->height_, Texture::Format::RGBA8, px->rgba_, scale);
+	context->image(image).set_pixels(px->width_, px->height_, px->format_, px->data_, scale);
 	return true;
 }
 

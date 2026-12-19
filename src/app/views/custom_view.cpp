@@ -161,7 +161,7 @@ void load_icon(const Item& item) {
 	int left{px->width_}, right{-1};
 	for(int y{}; y < px->height_; ++y)
 		for(int x{}; x < px->width_; ++x)
-			if(px->rgba_[static_cast<size_t>(y * px->width_ + x) * 4 + 3] > 8) {
+			if(px->data_[static_cast<size_t>(y * px->width_ + x)] > 8) {
 				left  = min(left, x);
 				right = max(right, x);
 			}
@@ -170,7 +170,7 @@ void load_icon(const Item& item) {
 
 	const float w{static_cast<float>(px->width_)};
 	context->image(item.icon_)
-		.set_pixels(px->width_, px->height_, Texture::Format::RGBA8, px->rgba_, scale)
+		.set_pixels(px->width_, px->height_, px->format_, px->data_, scale)
 		.set_tint(color_of(item.level_))
 		.set_uv({
 			.u0_ = static_cast<float>(left) / w,

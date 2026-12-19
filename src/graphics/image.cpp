@@ -32,7 +32,7 @@ optional<Image::Pixels> decode_square(span<const uint8_t> encoded, int side) {
 	const int y0{(h - crop) / 2};
 	const int out{min(side, crop)};
 
-	Pixels pixels{out, out, PageVector<uint8_t>(static_cast<size_t>(out) * out * 4)};
+	Pixels pixels{out, out, Texture::Format::RGBA8, PageVector<uint8_t>(static_cast<size_t>(out) * out * 4)};
 	for(int oy{0}; oy < out; ++oy) {
 		const int sy0{y0 + oy * crop / out};
 		const int sy1{max(sy0 + 1, y0 + (oy + 1) * crop / out)};
@@ -48,7 +48,7 @@ optional<Image::Pixels> decode_square(span<const uint8_t> encoded, int side) {
 						sum[c] += row[c];
 			}
 			const uint32_t n{static_cast<uint32_t>((sy1 - sy0) * (sx1 - sx0))};
-			uint8_t*       dst{pixels.rgba_.data() + (static_cast<size_t>(oy) * out + ox) * 4};
+			uint8_t*       dst{pixels.data_.data() + (static_cast<size_t>(oy) * out + ox) * 4};
 			for(int c{0}; c < 4; ++c)
 				dst[c] = static_cast<uint8_t>((sum[c] + n / 2) / n);
 		}
@@ -57,15 +57,16 @@ optional<Image::Pixels> decode_square(span<const uint8_t> encoded, int side) {
 }
 
 optional<Pixels> load_strip(const char* path, int frames, int side) {
+	// Native channels: the last one is alpha, or the grey itself in a one-channel file.
 	int                                                         w{}, h{}, channels{};
-	const unique_ptr<unsigned char, decltype(&stbi_image_free)> src{stbi_load(path, &w, &h, &channels, 4),
+	const unique_ptr<unsigned char, decltype(&stbi_image_free)> src{stbi_load(path, &w, &h, &channels, 0),
 		&stbi_image_free};
 	if(!src) {
 		Log::logger(Log::LogLevel::Warning, R"_(Failed to load image path="{}": {})_", path, stbi_failure_reason());
 		return nullopt;
 	}
-	if(frames <= 0 || side <= 0 || w != h * frames) {
-		Log::logger(Log::LogLevel::Warning, R"_(Not a strip of {} square frames, path="{}")_", frames, path);
+	if(frames <= 0 || side <= 0 || w != h * frames || channels == 3) {
+		Log::logger(Log::LogLevel::Warning, R"_(Not a strip of {} square masks, path="{}")_", frames, path);
 		return nullopt;
 	}
 
@@ -89,43 +90,27 @@ optional<Pixels> load_strip(const char* path, int frames, int side) {
 		}
 	}
 
-	PageVector<float> pre(static_cast<size_t>(cell) * cell * 4);
-	PageVector<float> mid(static_cast<size_t>(out) * cell * 4);
-	Pixels            pixels{ow, out, PageVector<uint8_t>(static_cast<size_t>(ow) * out * 4)};
+	const size_t        alpha{static_cast<size_t>(channels - 1)};
+	PageVector<float>   mid(static_cast<size_t>(out) * h);
+	Pixels              pixels{ow, out, Texture::Format::R8, PageVector<uint8_t>(static_cast<size_t>(ow) * out)};
 	for(int f{0}; f < frames; ++f) {
-		for(int y{0}; y < cell; ++y)
-			for(int x{0}; x < cell; ++x) {
-				const uint8_t* s{src.get() + (static_cast<size_t>(y) * w + f * cell + x) * 4};
-				float*         d{&pre[(static_cast<size_t>(y) * cell + x) * 4]};
-				const float    a{s[3] / 255.f};
-				for(int c{0}; c < 3; ++c)
-					d[c] = s[c] / 255.f * a;
-				d[3] = a;
-			}
-
 		ranges::fill(mid, 0.f);
-		for(int y{0}; y < cell; ++y)
+		for(int y{0}; y < cell; ++y) {
+			const uint8_t* row{src.get() + (static_cast<size_t>(y) * w + static_cast<size_t>(f) * cell) * channels};
 			for(int o{0}; o < out; ++o) {
-				float* d{&mid[(static_cast<size_t>(y) * out + o) * 4]};
-				for(const Tap& t : taps[static_cast<size_t>(o)]) {
-					const float* s{&pre[(static_cast<size_t>(y) * cell + t.i_) * 4]};
-					for(int c{0}; c < 4; ++c)
-						d[c] += s[c] * t.w_;
-				}
+				float& d{mid[static_cast<size_t>(y) * out + o]};
+				for(const Tap& t : taps[static_cast<size_t>(o)])
+					d += row[static_cast<size_t>(t.i_) * channels + alpha] * t.w_;
 			}
+		}
 
 		for(int o{0}; o < out; ++o)
 			for(int x{0}; x < out; ++x) {
-				array<float, 4> acc{};
-				for(const Tap& t : taps[static_cast<size_t>(o)]) {
-					const float* s{&mid[(static_cast<size_t>(t.i_) * out + x) * 4]};
-					for(size_t c{0}; c < 4; ++c)
-						acc[c] += s[c] * t.w_;
-				}
-				uint8_t* d{&pixels.rgba_[(static_cast<size_t>(o) * ow + f * out + x) * 4]};
-				for(size_t c{0}; c < 3; ++c)
-					d[c] = acc[3] > 0.f ? static_cast<uint8_t>(lround(clamp(acc[c] / acc[3], 0.f, 1.f) * 255.f)) : 0;
-				d[3] = static_cast<uint8_t>(lround(clamp(acc[3], 0.f, 1.f) * 255.f));
+				float acc{};
+				for(const Tap& t : taps[static_cast<size_t>(o)])
+					acc += mid[static_cast<size_t>(t.i_) * out + x] * t.w_;
+				pixels.data_[static_cast<size_t>(o) * ow + static_cast<size_t>(f) * out + x] =
+					static_cast<uint8_t>(lround(clamp(acc, 0.f, 255.f)));
 			}
 	}
 	return pixels;

@@ -126,6 +126,9 @@ public:
 	/// @brief Multiplies every texel by `tint` when drawn.
 	ImageView& set_tint(const Color& tint);
 
+	/// @brief Multiplies every texel by a gradient across the node when drawn.
+	ImageView& set_gradient(const Gradient& tint);
+
 	/// @brief Returns the corner radius in pixels.
 	[[nodiscard]] float get_radius() const;
 
@@ -753,6 +756,10 @@ ImageView::set_pixels(int width, int height, Texture::Format format, std::span<c
 }
 
 inline ImageView& ImageView::set_tint(const Color& tint) {
+	return set_gradient({.from_ = tint, .to_ = tint});
+}
+
+inline ImageView& ImageView::set_gradient(const Gradient& tint) {
 	if(auto* d = data())
 		d->tint_ = tint;
 	return *this;

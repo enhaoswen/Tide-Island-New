@@ -51,10 +51,11 @@ struct GpuRenderer {
 	void draw_rect(const Frame& frame, const Color& color, float radius, float opacity);
 
 	/// @brief Draws `texture` over `frame` sampling `uv`, multiplied by `tint`, with corner `radius` and `opacity`.
+	/// A mask texture is drawn as coverage of the tint alone.
 	void draw_image(const Frame& frame,
 		const Texture&           texture,
 		const UvRect&            uv,
-		const Color&             tint,
+		const Gradient&          tint,
 		float                    radius,
 		float                    opacity);
 

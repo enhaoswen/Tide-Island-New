@@ -223,3 +223,12 @@ inline constexpr Color Color::k_blue{PresetTag{}, 0, 0, 255};
 inline constexpr Color Color::k_navy{PresetTag{}, 0, 0, 128};
 inline constexpr Color Color::k_magenta{PresetTag{}, 255, 0, 255};
 inline constexpr Color Color::k_purple{PresetTag{}, 128, 0, 128};
+
+/// @brief Linear blend from `from_` to `to_` across a node's box. `angle_` is in degrees, clockwise from
+/// left-to-right, so 90 runs top to bottom; the ends land on the box's corners, as in CSS.
+struct Gradient {
+	Color from_{Color::k_white};
+	Color to_{Color::k_white};
+	float angle_{};
+};
+

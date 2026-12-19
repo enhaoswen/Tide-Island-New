@@ -162,7 +162,7 @@ bool load(Clip& c, const string& sprite, int frames) {
 		c.strip_.clear();
 		return false;
 	}
-	context->image(c.node_).set_pixels(px->width_, px->height_, Texture::Format::RGBA8, px->rgba_, scale);
+	context->image(c.node_).set_pixels(px->width_, px->height_, px->format_, px->data_, scale);
 	c.strip_ = sprite;
 	return true;
 }

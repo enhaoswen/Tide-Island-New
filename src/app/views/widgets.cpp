@@ -56,7 +56,7 @@ void refresh_art(Object::Context& ctx, Handle image) {
 	// Without a cover the node is only hidden, so the next cover can reuse its GPU image.
 	ctx.set_visible(image, p != nullptr);
 	if(p)
-		ctx.image(image).set_pixels(p->width_, p->height_, Texture::Format::RGBA8, p->rgba_);
+		ctx.image(image).set_pixels(p->width_, p->height_, p->format_, p->data_);
 }
 
 Handle make_bars(Object::Context& ctx, Handle parent, span<Handle> bars, float bar_width, const Frame& frame) {

@@ -77,6 +77,9 @@ public:
 	/// @brief True if the texture has a valid GPU view.
 	[[nodiscard]] bool is_valid() const;
 
+	/// @brief Returns true for a one-channel coverage texture.
+	[[nodiscard]] bool is_mask() const;
+
 	/// @brief Physical width in pixels, or 0 if empty.
 	[[nodiscard]] int get_width() const;
 

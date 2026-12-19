@@ -11,12 +11,13 @@ template<class R>
 concept Renderer = requires(R& r,
 	const Frame&               f,
 	const Color&               c,
+	const Gradient&            g,
 	const Texture&             t,
 	const FontHandle&          font,
 	float                      x,
 	const UvRect&              uv) {
 	r.draw_rect(f, c, x /*radius*/, x /*opacity*/);
-	r.draw_image(f, t, uv, c /*tint*/, x /*radius*/, x /*opacity*/);
+	r.draw_image(f, t, uv, g /*tint*/, x /*radius*/, x /*opacity*/);
 	r.draw_text(f, t, font, c, x /*opacity*/);
 	r.draw_ring(f, c, c /*track*/, x /*progress*/, x /*thickness*/, x /*opacity*/);
 	r.push_clip(f, x /*radius*/);
@@ -58,7 +59,7 @@ struct Drawer {
 			case Kind::Text: {
 				TextData&   d{c.texts_[n.data_]};
 				// Text keeps its size when an ancestor scales; only its position follows.
-				const Frame f{c.prepare_text_draw(d, without_scale(abs, p.scale_))};
+				const Frame f{Object::Context::prepare_text_draw(d, without_scale(abs, p.scale_))};
 				r.draw_text(f, d.texture_, d.font_, d.color_, alpha);
 				break;
 			}

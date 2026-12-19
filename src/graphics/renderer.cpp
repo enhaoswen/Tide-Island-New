@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <numbers>
 #include <cstdint>
 #include <cstdlib>
 #include <limits>
@@ -426,19 +427,29 @@ uint64_t get_frame_index() {
 Texture prepare_image(string_view path) {
 	// stbi_load needs a null-terminated filename; string_view does not guarantee
 	// one, so copy. Image loading is rare (startup), so the copy is negligible.
-	int                                                         width{}, height{}, channels{};
+	// A grey file is a mask: one coverage byte from its alpha, or from the grey itself when it has none.
+	const string file{path};
+	int          width{}, height{}, channels{};
+	if(!stbi_info(file.c_str(), &width, &height, &channels)) {
+		Log::fatal(R"_(Failed to load picture, path="{}")_", path);
+	}
+	const bool                                                  is_mask{channels <= 2};
 	const unique_ptr<unsigned char, decltype(&stbi_image_free)> pixels{
-		stbi_load(string{path}.c_str(), &width, &height, &channels, 4),
+		stbi_load(file.c_str(), &width, &height, &channels, is_mask ? 0 : 4),
 		&stbi_image_free};
 	if(!pixels) {
 		Log::fatal(R"_(Failed to load picture, path="{}")_", path);
 	}
 	// stbi_load guarantees positive dimensions and an allocation that fits size_t.
 	// Texture::upload validates the dimensions and byte count at the upload boundary.
-	const size_t size{static_cast<size_t>(width) * static_cast<size_t>(height) * 4};
+	const size_t count{static_cast<size_t>(width) * static_cast<size_t>(height)};
+	if(is_mask && channels == 2)
+		for(size_t i{0}; i < count; ++i)
+			pixels.get()[i] = pixels.get()[i * 2 + 1];
+	const size_t size{is_mask ? count : count * 4};
 
 	Texture texture{};
-	texture.upload(width, height, Texture::Format::RGBA8, {pixels.get(), size});
+	texture.upload(width, height, is_mask ? Texture::Format::R8 : Texture::Format::RGBA8, {pixels.get(), size});
 	return texture;
 }
 
@@ -496,7 +507,7 @@ void GpuRenderer::draw_rect(const Frame& frame, const Color& color, float radius
 void GpuRenderer::draw_image(const Frame& frame,
 	const Texture&                        texture,
 	const UvRect&                         uv,
-	const Color&                          tint,
+	const Gradient&                       tint,
 	float                                 radius,
 	float                                 opacity) {
 	if(!texture.is_valid())
@@ -533,9 +544,22 @@ void GpuRenderer::draw_image(const Frame& frame,
 	const auto radius_data{radius_uniform<img_radius_uniform_t>(frame, clamp_radius(radius, frame))};
 	sg_apply_uniforms(UB_img_radius_uniform, SG_RANGE(radius_data));
 
+	// The gradient line runs through the center, long enough that its ends touch the corners.
+	const float rad{tint.angle_ * numbers::pi_v<float> / 180.f};
+	const float dx{cos(rad)}, dy{sin(rad)};
+	const float half{(abs(frame.width_ * dx) + abs(frame.height_ * dy)) * .5f};
+	const float cx{frame.x_ + frame.width_ * .5f}, cy{frame.y_ + frame.height_ * .5f};
+
 	img_params_t params{};
-	ranges::copy(tint.get_rgba(), params.tint);
-	params.tint[3] *= opacity;
+	ranges::copy(tint.from_.get_rgba(), params.tint);
+	ranges::copy(tint.to_.get_rgba(), params.tint_to);
+	params.tint[3]    *= opacity;
+	params.tint_to[3] *= opacity;
+	params.line[0]    = cx - dx * half;
+	params.line[1]    = cy - dy * half;
+	params.line[2]    = cx + dx * half;
+	params.line[3]    = cy + dy * half;
+	params.is_mask    = texture.is_mask() ? 1.f : 0.f;
 	sg_apply_uniforms(UB_img_params, SG_RANGE(params));
 	apply_clip_uniform();
 	sg_draw(0, 4, 1);
