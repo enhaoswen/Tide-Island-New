@@ -1,14 +1,22 @@
 #include "control_center.hpp"
 
+#include <algorithm>
+#include <array>
 #include <chrono>
+#include <cmath>
 #include <format>
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include "widgets.hpp"
 #include "app/API.hpp"
+#include "app/island.hpp"
 #include "backend/timer.hpp"
 #include "backend/sysinfo/sysinfo.hpp"
+#include "backend/wifi/wifi.hpp"
+#include "graphics/image.hpp"
+#include "graphics/renderer.hpp"
 
 using namespace std;
 using namespace std::chrono;
@@ -17,18 +25,38 @@ using Object::Handle;
 namespace {
 
 constexpr float k_padding{16.f};
-constexpr float k_icon{28.f}; // the battery is wide and flat, so it needs a larger cell to read
+constexpr float k_gap{10.f};
+constexpr float k_icon{28.f};
 constexpr Color k_dim{1.f, 1.f, 1.f, .6f};
 
-constexpr float k_toggle_padding{10.f};
-constexpr float k_toggle_size{40.f};
-constexpr float k_toggle_icon{24.f};
-constexpr Color k_toggle_color{.04f, .5f, 1.f, 1.f};
+constexpr float k_card_radius{22.f};
+constexpr Color k_card{1.f, 1.f, 1.f, .1f};
 
-struct Cell {
-	Handle cell{};
-	Handle icon{}, icon_bg{}, button{};
-	Handle major_text{}, minor_text{};
+constexpr float k_switch_padding{12.f};
+constexpr float k_switch_size{36.f};
+constexpr float k_switch_icon{22.f};
+constexpr float k_text_max{(420.f - 2.f * k_padding - k_gap) / 2.f - 2.f * k_switch_padding - k_switch_size - 10.f};
+constexpr Color k_switch_on{.04f, .5f, 1.f, 1.f};
+constexpr Color k_switch_off{1.f, 1.f, 1.f, .16f};
+
+constexpr int  k_frames{30};
+constexpr auto k_frame_time{16667us};
+
+enum class Id : uint8_t {
+	Wifi,
+	Bluetooth,
+	Mute,
+	Night,
+};
+
+constexpr size_t k_switch_count{4};
+
+struct Switch {
+	Handle      bg{}, icon{}, minor{};
+	string_view glyph;
+	bool        is_on{};
+	bool        is_glyph_on{}; // what the glyph shows; a muted bell is the slashed one
+	int         frame{-1};     // -1 at rest
 };
 
 struct Nodes {
@@ -36,21 +64,26 @@ struct Nodes {
 	Handle header_{};
 	Handle time_{},         date_{};
 	Handle battery_icon_{}, battery_num_{};
-	Cell   wifi_{},         bt{};
 
+	array<Switch, k_switch_count> switches_{};
 };
 
-ControlCenter::Fonts fonts{};
-Object::Context*     context{};
-Handle               root{};
-Nodes                n{};
-string               last_time{}, last_date{}, last_battery{};
-optional<bool>       shown_plugged{};
-Timer::EventHandle   next_tick{};
+ControlCenter::Fonts   fonts{};
+Object::Context*       context{};
+Handle                 root{};
+Nodes                  n{};
+string                 last_time{}, last_date{}, last_battery{}, last_ssid{};
+optional<bool>         shown_plugged{};
+optional<Wifi::Status> shown_wifi{};
+Timer::EventHandle     next_tick{}, frame_timer{};
 
 void (*on_wifi_clicked)(){};
 
 void (*on_bt_clicked)(){};
+
+Switch& get(Id id) {
+	return n.switches_[to_underlying(id)];
+}
 
 string format_date() {
 	const auto local{current_zone()->to_local(system_clock::now())};
@@ -64,6 +97,10 @@ void set_cached(Handle h, string& cache, string s) {
 	context->text(h).set_text(cache);
 }
 
+void release(string& s) {
+	string{}.swap(s);
+}
+
 Handle make_box(Handle parent, const Object::LayoutData& layout) {
 	const Handle h{context->create_group(parent)};
 	context->set_layout(h, layout);
@@ -72,40 +109,190 @@ Handle make_box(Handle parent, const Object::LayoutData& layout) {
 	return h;
 }
 
-Cell make_cell(const Handle parent, const string_view icon, const string_view major_text, const string_view minor_text) {
-	Cell cell{};
-
-	cell.cell = make_box(parent,
-	{
-		.padding_ = {.left_ = k_toggle_padding, .right_ = k_toggle_padding},
-		.dir_     = Object::Direction::Column,
-		.align_   = Object::Alignment::Center,
-		.justify_ = Object::Justify::Center,
-	});
-
-	cell.icon_bg = {context->create_rect(cell.cell,
-		Object::RectDesc{
-			.frame_  = {.width_ = k_toggle_size, .height_ = k_toggle_size},
-			.color_  = k_toggle_color,
-			.radius_ = k_toggle_size / 2.f,
-		}),};
-	context->set_layout(cell.icon_bg, {.align_ = Object::Alignment::Center, .justify_ = Object::Justify::Center});
-
-	cell.icon = {context->create_image(cell.icon_bg,
-		Object::ImageDesc{.frame_ = {.width_ = k_toggle_icon, .height_ = k_toggle_icon}}),};
-	context->set_size_mode(cell.icon, Object::Axis::Horizontal, Object::SizeMode::Fixed);
-	context->set_size_mode(cell.icon, Object::Axis::Vertical, Object::SizeMode::Fixed);
-	context->image(cell.icon).set_image(icon);
-
-	cell.major_text = context->create_text(cell.cell, {})
-
-	return cell;
+Handle make_card(Handle parent, const Object::LayoutData& layout) {
+	const Handle h{context->create_rect(parent, Object::RectDesc{.color_ = k_card, .radius_ = k_card_radius})};
+	context->set_layout(h, layout);
+	context->set_size_mode(h, Object::Axis::Horizontal, Object::SizeMode::Grow);
+	context->set_size_mode(h, Object::Axis::Vertical, Object::SizeMode::Grow);
+	return h;
 }
 
-[[maybe_unused]] Handle make_toggle(Handle parent) {
-	const Handle h{context->create_group(parent)};
+bool load_glyph(const Switch& s, string_view state, int frames) {
+	const float scale{Renderer::get_text_scale()};
+	const int   side{max(1, static_cast<int>(lround(k_switch_icon * scale)))};
+	const auto  path{format("{}/glyph-icons/{}_{}.png", TIDE_RESOURCE_DIR, s.glyph, state)};
+	const auto  px{Image::load_strip(path.c_str(), frames, side)};
+	if(!px)
+		return false;
+	context->image(s.icon).set_pixels(px->width_, px->height_, Texture::Format::RGBA8, px->rgba_, scale);
+	return true;
+}
 
-	return h;
+void rest_glyph(Switch& s) {
+	s.frame = -1;
+	if(load_glyph(s, s.is_glyph_on ? "on" : "off", 1))
+		context->image(s.icon).set_uv({});
+}
+
+void show_frame(const Switch& s) {
+	constexpr float k_width{1.f / k_frames};
+	context->image(s.icon).set_uv({.u0_ = static_cast<float>(s.frame) * k_width,
+	                               .v0_ = 0.f,
+	                               .u1_ = static_cast<float>(s.frame + 1) * k_width,
+	                               .v1_ = 1.f,});
+}
+
+void on_frame() {
+	frame_timer = {};
+	bool is_playing{};
+	for(Switch& s : n.switches_) {
+		if(s.frame < 0)
+			continue;
+		if(++s.frame < k_frames) {
+			show_frame(s);
+			is_playing = true;
+		} else {
+			rest_glyph(s);
+		}
+	}
+	if(is_playing)
+		frame_timer = Api::push_event(k_frame_time, on_frame, 0.f);
+	Island::request_redraw(true);
+}
+
+void play_glyph(Switch& s, bool is_glyph_on) {
+	if(s.is_glyph_on == is_glyph_on)
+		return;
+	s.is_glyph_on = is_glyph_on;
+	if(!load_glyph(s, is_glyph_on ? "turn_on" : "turn_off", k_frames)) {
+		rest_glyph(s);
+		return;
+	}
+	s.frame = 0;
+	show_frame(s);
+	if(!Timer::is_pending(frame_timer))
+		frame_timer = Api::push_event(k_frame_time, on_frame, 0.f);
+}
+
+void set_switch(Id id, bool is_on, bool should_animate) {
+	Switch& s{get(id)};
+	s.is_on = is_on;
+	context->rect(s.bg).set_color(is_on ? k_switch_on : k_switch_off);
+	const bool is_glyph_on{id == Id::Mute ? !is_on : is_on};
+	if(should_animate) {
+		play_glyph(s, is_glyph_on);
+	} else {
+		s.is_glyph_on = is_glyph_on;
+		rest_glyph(s);
+	}
+}
+
+void set_toggle(Id id, bool is_on, bool should_animate) {
+	set_switch(id, is_on, should_animate);
+	context->text(get(id).minor).set_text(is_on ? "On" : "Off");
+}
+
+void update_wifi(bool should_animate) {
+	const Wifi::State st{Wifi::get_state()};
+	if(shown_wifi != st.status) {
+		shown_wifi = st.status;
+		set_switch(Id::Wifi, st.status >= Wifi::Status::Disconnected, should_animate);
+	}
+	string_view text{};
+	switch(st.status) {
+		case Wifi::Status::Unavailable:
+			text = "Unavailable";
+			break;
+		case Wifi::Status::Off:
+			text = "Off";
+			break;
+		case Wifi::Status::Disconnected:
+			text = "Not Connected";
+			break;
+		case Wifi::Status::Connecting:
+		case Wifi::Status::Connected:
+			text = st.ssid;
+			break;
+	}
+	if(text != last_ssid) {
+		last_ssid = text;
+		context->text(get(Id::Wifi).minor).set_text(Widgets::elide(text, fonts.caption_font, k_text_max));
+	}
+}
+
+void on_wifi(Wifi::Update u) {
+	if(!n.content_ || !Wifi::has_flag(u, Wifi::Update::State))
+		return;
+	update_wifi(true);
+	Island::request_redraw(true);
+}
+
+void on_switch_click(const Object::Event& e) {
+	const auto id{static_cast<Id>(e.tag_)};
+	Switch&    s{get(id)};
+	switch(id) {
+		case Id::Wifi:
+			// The radio answers through on_wifi; nothing to show until it does.
+			if(shown_wifi != Wifi::Status::Unavailable)
+				Wifi::set_enabled(!s.is_on);
+			return;
+		case Id::Bluetooth:
+			set_switch(id, !s.is_on, true);
+			break;
+		case Id::Mute:
+		case Id::Night:
+			set_toggle(id, !s.is_on, true);
+			break;
+	}
+	Island::request_redraw(true);
+}
+
+void on_row_click(const Object::Event& e) {
+	const auto cb{static_cast<Id>(e.tag_) == Id::Wifi ? on_wifi_clicked : on_bt_clicked};
+	if(cb)
+		cb();
+}
+
+Handle make_switch(Handle parent, Id id, string_view glyph, string_view title) {
+	Switch& s{get(id)};
+	s.glyph = glyph;
+
+	const Handle row{make_box(parent, {.spacing_ = 10.f, .align_ = Object::Alignment::Center})};
+
+	s.bg = context->create_rect(row,
+		Object::RectDesc{
+			.frame_  = {.width_ = k_switch_size, .height_ = k_switch_size},
+			.color_  = k_switch_off,
+			.radius_ = k_switch_size / 2.f,
+		});
+	context->set_layout(s.bg, {.align_ = Object::Alignment::Center, .justify_ = Object::Justify::Center,});
+	context->set_tag(s.bg, to_underlying(id));
+	context->on_click(s.bg, on_switch_click);
+
+	s.icon = context->create_image(s.bg,
+		Object::ImageDesc{.frame_ = {.width_ = k_switch_icon, .height_ = k_switch_icon}});
+	context->set_size_mode(s.icon, Object::Axis::Horizontal, Object::SizeMode::Fixed);
+	context->set_size_mode(s.icon, Object::Axis::Vertical, Object::SizeMode::Fixed);
+
+	const Handle text{make_box(row, {.spacing_ = 2.f, .dir_ = Object::Direction::Column})};
+	context->text(Widgets::make_text(*context, text, fonts.label_font, Color::k_white))
+		.set_text(Widgets::elide(title, fonts.label_font, k_text_max));
+	s.minor = Widgets::make_text(*context, text, fonts.caption_font, k_dim);
+	return row;
+}
+
+void make_cell(Handle card, Id id, string_view glyph, string_view title) {
+	const Handle row{make_switch(card, id, glyph, title)};
+	context->set_size_mode(row, Object::Axis::Horizontal, Object::SizeMode::Grow);
+	context->set_tag(row, to_underlying(id));
+	context->on_click(row, on_row_click);
+}
+
+void make_toggle(Handle parent, Id id, string_view glyph, string_view title) {
+	const Handle card{make_card(parent,
+		{.padding_ = Object::Insets::xy(k_switch_padding, 0.f), .align_ = Object::Alignment::Center,})};
+	make_switch(card, id, glyph, title);
+	set_toggle(id, false, false);
 }
 
 void update_header() {
@@ -152,8 +339,24 @@ void build_header() {
 	context->set_size_mode(n.battery_icon_, Object::Axis::Vertical, Object::SizeMode::Fixed);
 }
 
-void build_wifi_bt() {
-	n.wifi_ = make_cell(n.content_, TIDE_RESOURCE_DIR "/charging-icons/static/battery-charging.png", "Wifi", "");
+void build_switches() {
+	const Handle grid{make_box(n.content_, {.spacing_ = k_gap})};
+	context->set_size_mode(grid, Object::Axis::Horizontal, Object::SizeMode::Grow);
+
+	const Handle card{make_card(grid,
+		{.padding_ = Object::Insets::all(k_switch_padding), .spacing_ = 16.f, .dir_ = Object::Direction::Column,})};
+	context->set_size_mode(card, Object::Axis::Vertical, Object::SizeMode::Fit);
+	make_cell(card, Id::Wifi, "wifi", "Wi-Fi");
+	make_cell(card, Id::Bluetooth, "bt", "Bluetooth");
+	update_wifi(false);
+	set_switch(Id::Bluetooth, false, false);
+	context->text(get(Id::Bluetooth).minor).set_text("Not Connected");
+
+	const Handle toggles{make_box(grid, {.spacing_ = k_gap, .dir_ = Object::Direction::Column})};
+	context->set_size_mode(toggles, Object::Axis::Horizontal, Object::SizeMode::Grow);
+	context->set_size_mode(toggles, Object::Axis::Vertical, Object::SizeMode::Grow);
+	make_toggle(toggles, Id::Mute, "bell", "Silent");
+	make_toggle(toggles, Id::Night, "moon", "Night Mode");
 }
 
 }
@@ -165,6 +368,9 @@ void ControlCenter::start(Object::Context& ctx, Handle page, Fonts arg_fonts, Ca
 	on_wifi_clicked = callbacks.on_wifi_clicked;
 	on_bt_clicked   = callbacks.on_bt_clicked;
 
+	Wifi::start();
+	Wifi::set_listener(on_wifi);
+
 	n.content_ = ctx.create_group(page);
 	ctx.set_layout(page, {});
 	ctx.set_layout(n.content_,
@@ -173,7 +379,7 @@ void ControlCenter::start(Object::Context& ctx, Handle page, Fonts arg_fonts, Ca
 	ctx.set_size_mode(n.content_, Object::Axis::Vertical, Object::SizeMode::Grow);
 
 	build_header();
-	build_wifi_bt();
+	build_switches();
 
 	on_tick();
 }
@@ -181,13 +387,19 @@ void ControlCenter::start(Object::Context& ctx, Handle page, Fonts arg_fonts, Ca
 void ControlCenter::stop() {
 	if(!n.content_)
 		return;
+	Wifi::set_listener(nullptr);
+	Wifi::stop();
 	Api::cancel_event(next_tick);
-	next_tick = {};
+	Api::cancel_event(frame_timer);
+	next_tick   = {};
+	frame_timer = {};
 	context->destroy(n.content_);
 	context->clear_layout(root);
 	n = {};
-	last_time.clear();
-	last_date.clear();
-	last_battery.clear();
+	release(last_time);
+	release(last_date);
+	release(last_battery);
+	release(last_ssid);
 	shown_plugged.reset();
+	shown_wifi.reset();
 }

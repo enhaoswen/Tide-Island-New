@@ -4,10 +4,12 @@
 
 namespace ControlCenter {
 
-/// @brief
+/// @brief Fonts of the control center: header line, then switch titles and their status.
 struct Fonts {
 	FontHandle major_font{};
 	FontHandle minor_font{};
+	FontHandle label_font{};
+	FontHandle caption_font{};
 };
 
 struct Callbacks {

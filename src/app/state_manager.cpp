@@ -321,6 +321,8 @@ void switch_state(const StateType state) {
 				{
 					.major_font = resources.main_font_,
 					.minor_font = resources.artist_,
+					.label_font   = resources.label_,
+					.caption_font = resources.time_,
 				},
 				{
 					.on_wifi_clicked = on_wifi_clicked,

@@ -40,6 +40,7 @@ int main([[maybe_unused]] int argc, char** argv) {
 		.title_     = Api::load_font("Sans Serif", 16, Text::Weight::Bold),
 		.artist_    = Api::load_font("Sans Serif", 14, Text::Weight::Medium),
 		.time_      = Api::load_font("Sans Serif", 12, Text::Weight::Medium),
+		.label_     = Api::load_font("Sans Serif", 15, Text::Weight::Bold),
 	};
 
 	StateManager::init(resources);
