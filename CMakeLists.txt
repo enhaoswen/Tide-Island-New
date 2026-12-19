@@ -68,6 +68,7 @@ add_subdirectory(src/graphics)
 add_subdirectory(src/scene)
 add_subdirectory(src/backend/sysinfo)
 add_subdirectory(src/backend/wifi)
+add_subdirectory(src/backend/bluetooth)
 
 if(TIDE_BUILD_SETTINGS)
     add_subdirectory(settings)
@@ -121,6 +122,7 @@ target_link_libraries(tide_app PUBLIC
         tide_scene
         tide_sysinfo
         tide_wifi
+        tide_bluetooth
 )
 
 target_compile_options(tide_app PRIVATE

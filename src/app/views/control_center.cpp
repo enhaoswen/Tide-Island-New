@@ -13,6 +13,7 @@
 #include "app/API.hpp"
 #include "app/island.hpp"
 #include "backend/timer.hpp"
+#include "backend/bluetooth/bluetooth.hpp"
 #include "backend/sysinfo/sysinfo.hpp"
 #include "backend/wifi/wifi.hpp"
 #include "graphics/image.hpp"
@@ -81,9 +82,10 @@ ControlCenter::Fonts   fonts{};
 Object::Context*       context{};
 Handle                 root{};
 Nodes                  n{};
-string                 last_time{}, last_date{}, last_battery{}, last_ssid{};
+string                 last_time{}, last_date{}, last_battery{}, last_ssid{}, last_bt{};
 optional<bool>         shown_plugged{};
 optional<Wifi::Status> shown_wifi{};
+optional<Bluetooth::Status> shown_bt{};
 Timer::EventHandle     next_tick{}, frame_timer{};
 
 void (*on_wifi_clicked)(){};
@@ -249,6 +251,39 @@ void on_wifi(Wifi::Update u) {
 	Island::request_redraw(true);
 }
 
+void update_bt(bool should_animate) {
+	const Bluetooth::State st{Bluetooth::get_state()};
+	if(shown_bt != st.status) {
+		shown_bt = st.status;
+		set_switch(Id::Bluetooth, st.status == Bluetooth::Status::On, should_animate);
+	}
+	string_view text{};
+	switch(st.status) {
+		case Bluetooth::Status::Unavailable:
+			text = "Unavailable";
+			break;
+		case Bluetooth::Status::Off:
+			text = "Off";
+			break;
+		case Bluetooth::Status::On: {
+			const span<const Bluetooth::Device> devices{Bluetooth::get_devices()};
+			text = !devices.empty() && devices.front().is_connected ? devices.front().name : "Not Connected";
+			break;
+		}
+	}
+	if(text != last_bt) {
+		last_bt = text;
+		context->text(get(Id::Bluetooth).minor).set_text(Widgets::elide(text, fonts.caption_font, k_cell_text_max));
+	}
+}
+
+void on_bt(Bluetooth::Update u) {
+	if(!n.content_ || !Bluetooth::has_flag(u, Bluetooth::Update::State | Bluetooth::Update::Devices))
+		return;
+	update_bt(true);
+	Island::request_redraw(true);
+}
+
 void on_switch_click(const Object::Event& e) {
 	const auto    id{static_cast<Id>(e.tag_)};
 	Switch const& s{get(id)};
@@ -259,8 +294,9 @@ void on_switch_click(const Object::Event& e) {
 				Wifi::set_enabled(!s.is_on);
 			return;
 		case Id::Bluetooth:
-			set_switch(id, !s.is_on, true);
-			break;
+			if(shown_bt != Bluetooth::Status::Unavailable)
+				Bluetooth::set_enabled(!s.is_on);
+			return;
 		case Id::Mute:
 		case Id::Night:
 			set_toggle(id, !s.is_on, true);
@@ -372,8 +408,7 @@ void build_switches() {
 	make_cell(card, Id::Wifi, "wifi", "Wi-Fi");
 	make_cell(card, Id::Bluetooth, "bt", "Bluetooth");
 	update_wifi(false);
-	set_switch(Id::Bluetooth, false, false);
-	context->text(get(Id::Bluetooth).minor).set_text("Not Connected");
+	update_bt(false);
 
 	const Handle toggles{make_box(grid, {.spacing_ = k_gap, .dir_ = Object::Direction::Column})};
 	context->set_size_mode(toggles, Object::Axis::Horizontal, Object::SizeMode::Grow);
@@ -394,6 +429,8 @@ void ControlCenter::start(Object::Context& ctx, Handle page, Fonts arg_fonts, Ca
 
 	Wifi::start();
 	Wifi::set_listener(on_wifi);
+	Bluetooth::start();
+	Bluetooth::set_listener(on_bt);
 
 	n.content_ = ctx.create_group(page);
 	ctx.set_layout(page, {});
@@ -413,6 +450,8 @@ void ControlCenter::stop() {
 		return;
 	Wifi::set_listener(nullptr);
 	Wifi::stop();
+	Bluetooth::set_listener(nullptr);
+	Bluetooth::stop();
 	Api::cancel_event(next_tick);
 	Api::cancel_event(frame_timer);
 	next_tick   = {};
@@ -424,6 +463,8 @@ void ControlCenter::stop() {
 	release(last_date);
 	release(last_battery);
 	release(last_ssid);
+	release(last_bt);
 	shown_plugged.reset();
 	shown_wifi.reset();
+	shown_bt.reset();
 }
