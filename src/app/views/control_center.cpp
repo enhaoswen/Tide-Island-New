@@ -35,7 +35,16 @@ constexpr Color k_card{1.f, 1.f, 1.f, .1f};
 constexpr float k_switch_padding{12.f};
 constexpr float k_switch_size{36.f};
 constexpr float k_switch_icon{22.f};
-constexpr float k_text_max{(420.f - 2.f * k_padding - k_gap) / 2.f - 2.f * k_switch_padding - k_switch_size - 10.f};
+constexpr float k_chevron{14.f};
+
+constexpr float k_grid_width{420.f - 2.f * k_padding - k_gap};
+constexpr float k_cell_weight{3.f};
+constexpr float k_toggle_weight{2.f};
+constexpr float k_switch_text_inset{2.f * k_switch_padding + k_switch_size + 10.f};
+constexpr float k_cell_text_max{
+	k_grid_width * k_cell_weight / (k_cell_weight + k_toggle_weight) - k_switch_text_inset - k_chevron - 8.f};
+constexpr float k_toggle_text_max{
+	k_grid_width * k_toggle_weight / (k_cell_weight + k_toggle_weight) - k_switch_text_inset};
 constexpr Color k_switch_on{.04f, .5f, 1.f, 1.f};
 constexpr Color k_switch_off{1.f, 1.f, 1.f, .16f};
 
@@ -117,15 +126,26 @@ Handle make_card(Handle parent, const Object::LayoutData& layout) {
 	return h;
 }
 
-bool load_glyph(const Switch& s, string_view state, int frames) {
+bool upload(Handle image, string_view file, int frames, float size) {
 	const float scale{Renderer::get_text_scale()};
-	const int   side{max(1, static_cast<int>(lround(k_switch_icon * scale)))};
-	const auto  path{format("{}/glyph-icons/{}_{}.png", TIDE_RESOURCE_DIR, s.glyph, state)};
+	const int   side{max(1, static_cast<int>(lround(size * scale)))};
+	const auto  path{format("{}/glyph-icons/{}.png", TIDE_RESOURCE_DIR, file)};
 	const auto  px{Image::load_strip(path.c_str(), frames, side)};
 	if(!px)
 		return false;
-	context->image(s.icon).set_pixels(px->width_, px->height_, Texture::Format::RGBA8, px->rgba_, scale);
+	context->image(image).set_pixels(px->width_, px->height_, Texture::Format::RGBA8, px->rgba_, scale);
 	return true;
+}
+
+bool load_glyph(const Switch& s, string_view state, int frames) {
+	return upload(s.icon, format("{}_{}", s.glyph, state), frames, k_switch_icon);
+}
+
+Handle make_icon(Handle parent, float size) {
+	const Handle h{context->create_image(parent, Object::ImageDesc{.frame_ = {.width_ = size, .height_ = size}})};
+	context->set_size_mode(h, Object::Axis::Horizontal, Object::SizeMode::Fixed);
+	context->set_size_mode(h, Object::Axis::Vertical, Object::SizeMode::Fixed);
+	return h;
 }
 
 void rest_glyph(Switch& s) {
@@ -216,7 +236,7 @@ void update_wifi(bool should_animate) {
 	}
 	if(text != last_ssid) {
 		last_ssid = text;
-		context->text(get(Id::Wifi).minor).set_text(Widgets::elide(text, fonts.caption_font, k_text_max));
+		context->text(get(Id::Wifi).minor).set_text(Widgets::elide(text, fonts.caption_font, k_cell_text_max));
 	}
 }
 
@@ -228,8 +248,8 @@ void on_wifi(Wifi::Update u) {
 }
 
 void on_switch_click(const Object::Event& e) {
-	const auto id{static_cast<Id>(e.tag_)};
-	Switch&    s{get(id)};
+	const auto    id{static_cast<Id>(e.tag_)};
+	Switch const& s{get(id)};
 	switch(id) {
 		case Id::Wifi:
 			// The radio answers through on_wifi; nothing to show until it does.
@@ -253,7 +273,7 @@ void on_row_click(const Object::Event& e) {
 		cb();
 }
 
-Handle make_switch(Handle parent, Id id, string_view glyph, string_view title) {
+void make_switch(Handle parent, Id id, string_view glyph, string_view title, float text_max) {
 	Switch& s{get(id)};
 	s.glyph = glyph;
 
@@ -265,33 +285,33 @@ Handle make_switch(Handle parent, Id id, string_view glyph, string_view title) {
 			.color_  = k_switch_off,
 			.radius_ = k_switch_size / 2.f,
 		});
-	context->set_layout(s.bg, {.align_ = Object::Alignment::Center, .justify_ = Object::Justify::Center,});
+	context->set_layout(s.bg, {.align_ = Object::Alignment::Center, .justify_ = Object::Justify::Center});
 	context->set_tag(s.bg, to_underlying(id));
 	context->on_click(s.bg, on_switch_click);
 
-	s.icon = context->create_image(s.bg,
-		Object::ImageDesc{.frame_ = {.width_ = k_switch_icon, .height_ = k_switch_icon}});
-	context->set_size_mode(s.icon, Object::Axis::Horizontal, Object::SizeMode::Fixed);
-	context->set_size_mode(s.icon, Object::Axis::Vertical, Object::SizeMode::Fixed);
+	s.icon = make_icon(s.bg, k_switch_icon);
 
 	const Handle text{make_box(row, {.spacing_ = 2.f, .dir_ = Object::Direction::Column})};
 	context->text(Widgets::make_text(*context, text, fonts.label_font, Color::k_white))
-		.set_text(Widgets::elide(title, fonts.label_font, k_text_max));
+		.set_text(Widgets::elide(title, fonts.label_font, text_max));
 	s.minor = Widgets::make_text(*context, text, fonts.caption_font, k_dim);
-	return row;
 }
 
 void make_cell(Handle card, Id id, string_view glyph, string_view title) {
-	const Handle row{make_switch(card, id, glyph, title)};
+	const Handle row{make_box(card, {.align_ = Object::Alignment::Center, .justify_ = Object::Justify::SpaceBetween})};
 	context->set_size_mode(row, Object::Axis::Horizontal, Object::SizeMode::Grow);
 	context->set_tag(row, to_underlying(id));
 	context->on_click(row, on_row_click);
+	make_switch(row, id, glyph, title, k_cell_text_max);
+	const Handle chevron{make_icon(row, k_chevron)};
+	context->image(chevron).set_tint(k_dim);
+	upload(chevron, "chevron", 1, k_chevron);
 }
 
 void make_toggle(Handle parent, Id id, string_view glyph, string_view title) {
 	const Handle card{make_card(parent,
-		{.padding_ = Object::Insets::xy(k_switch_padding, 0.f), .align_ = Object::Alignment::Center,})};
-	make_switch(card, id, glyph, title);
+		{.padding_ = Object::Insets::xy(k_switch_padding, 0.f), .align_ = Object::Alignment::Center}),};
+	make_switch(card, id, glyph, title, k_toggle_text_max);
 	set_toggle(id, false, false);
 }
 
@@ -346,6 +366,7 @@ void build_switches() {
 	const Handle card{make_card(grid,
 		{.padding_ = Object::Insets::all(k_switch_padding), .spacing_ = 16.f, .dir_ = Object::Direction::Column,})};
 	context->set_size_mode(card, Object::Axis::Vertical, Object::SizeMode::Fit);
+	context->set_grow(card, Object::Axis::Horizontal, {.weight_ = k_cell_weight});
 	make_cell(card, Id::Wifi, "wifi", "Wi-Fi");
 	make_cell(card, Id::Bluetooth, "bt", "Bluetooth");
 	update_wifi(false);
@@ -355,6 +376,7 @@ void build_switches() {
 	const Handle toggles{make_box(grid, {.spacing_ = k_gap, .dir_ = Object::Direction::Column})};
 	context->set_size_mode(toggles, Object::Axis::Horizontal, Object::SizeMode::Grow);
 	context->set_size_mode(toggles, Object::Axis::Vertical, Object::SizeMode::Grow);
+	context->set_grow(toggles, Object::Axis::Horizontal, {.weight_ = k_toggle_weight});
 	make_toggle(toggles, Id::Mute, "bell", "Silent");
 	make_toggle(toggles, Id::Night, "moon", "Night Mode");
 }
