@@ -123,6 +123,8 @@ Handle make_card(Handle parent, const Object::LayoutData& layout) {
 	context->set_layout(h, layout);
 	context->set_size_mode(h, Object::Axis::Horizontal, Object::SizeMode::Grow);
 	context->set_size_mode(h, Object::Axis::Vertical, Object::SizeMode::Grow);
+	// The page grows open around its content, so text would spill past the card meanwhile.
+	context->set_clip(h, true);
 	return h;
 }
 
