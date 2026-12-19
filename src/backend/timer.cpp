@@ -6,8 +6,8 @@
 #include <cstring>
 #include <limits>
 
-#include <sys/timerfd.h>
 #include <unistd.h>
+#include <sys/timerfd.h>
 
 #include "backend/event_queue.hpp"
 #include "utils/log.hpp"

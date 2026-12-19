@@ -8,9 +8,10 @@
 #include <string>
 #include <utility>
 
+#include "backend/sysinfo/sysinfo.hpp"
 #include "app/API.hpp"
 #include "app/island.hpp"
-#include "backend/sysinfo/sysinfo.hpp"
+#include "app/views/widgets.hpp"
 #include "graphics/image.hpp"
 #include "graphics/renderer.hpp"
 #include "scene/animation.hpp"
@@ -23,7 +24,7 @@ namespace {
 enum class Kind : uint8_t {
 	Volume,
 	Brightness,
-	Power
+	Power,
 };
 
 enum class Level : uint8_t {
@@ -31,7 +32,7 @@ enum class Level : uint8_t {
 	L50,
 	L75,
 	L100,
-	Muted
+	Muted,
 };
 
 constexpr uint32_t k_progress_w{248};
@@ -330,12 +331,6 @@ void on_frame() {
 
 // ---- Content ----------------------------------------------------------------
 
-Object::Handle make_text(Object::Handle parent, FontHandle font, const Color& color) {
-	const Object::Handle t{context->create_text(parent, {})};
-	context->text(t).set_font(font).set_color(color);
-	return t;
-}
-
 Object::Handle make_icon(Object::Handle box, const Art& art, float dx = 0.f) {
 	const Object::Handle h{context->create_image(box,
 		Object::ImageDesc{
@@ -388,7 +383,7 @@ void build(Object::Handle bg) {
 	osd.icon_ = Clip{.node_ = make_icon(box, art)};
 	osd.sign_ = Clip{.node_ = make_icon(box, art, -k_sign_shift)};
 	context->set_visible(osd.sign_.node_, false);
-	osd.value_ = make_text(left, fonts.value_, Color::k_white);
+	osd.value_ = Widgets::make_text(*context, left, fonts.value_, Color::k_white);
 
 	osd.ring_ = context->create_ring(osd.content_,
 		Object::RingDesc{

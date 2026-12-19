@@ -33,9 +33,7 @@ Object::LayoutData row(float spacing) {
 }
 
 Handle make_text(Object::Context& ctx, Handle parent, FontHandle font, const Color& color) {
-	const Handle t{ctx.create_text(parent, {})};
-	ctx.text(t).set_font(font).set_color(color);
-	return t;
+	return ctx.create_text(parent, {.font_ = font, .color_ = color});
 }
 
 Handle make_art(Object::Context& ctx, Handle parent, const Frame& frame, const Color& placeholder) {
@@ -128,10 +126,10 @@ string elide(string_view text, FontHandle font, float max_width) {
 }
 
 string format_time() {
-	const bool is_24h{Settings::get_settings().is_24h_};
+	const bool is_24_h{Settings::get_settings().is_24h_};
 	const auto local{chrono::current_zone()->to_local(chrono::system_clock::now())};
-	string     s{is_24h ? format("{:%H:%M}", local) : format("{:%I:%M %p}", local)};
-	if(!is_24h) {
+	string     s{is_24_h ? format("{:%H:%M}", local) : format("{:%I:%M %p}", local)};
+	if(!is_24_h) {
 		if(s.front() == '0')
 			s.erase(0, 1);
 		ranges::transform(s, s.begin(), [](unsigned char c) { return static_cast<char>(tolower(c)); });

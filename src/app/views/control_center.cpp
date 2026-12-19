@@ -21,13 +21,14 @@ constexpr float k_icon{28.f}; // the battery is wide and flat, so it needs a lar
 constexpr Color k_dim{1.f, 1.f, 1.f, .6f};
 
 constexpr float k_toggle_padding{10.f};
-constexpr float k_toggle_size{48.f};
+constexpr float k_toggle_size{40.f};
 constexpr float k_toggle_icon{24.f};
 constexpr Color k_toggle_color{.04f, .5f, 1.f, 1.f};
 
 struct Cell {
 	Handle cell{};
 	Handle icon{}, icon_bg{}, button{};
+	Handle major_text{}, minor_text{};
 };
 
 struct Nodes {
@@ -71,12 +72,10 @@ Handle make_box(Handle parent, const Object::LayoutData& layout) {
 	return h;
 }
 
-Cell make_cell(const Handle parent, const string_view icon) {
+Cell make_cell(const Handle parent, const string_view icon, const string_view major_text, const string_view minor_text) {
 	Cell cell{};
 
-	cell.cell = {context->create_group(parent)};
-
-	context->set_layout(cell.cell,
+	cell.cell = make_box(parent,
 	{
 		.padding_ = {.left_ = k_toggle_padding, .right_ = k_toggle_padding},
 		.dir_     = Object::Direction::Column,
@@ -90,13 +89,15 @@ Cell make_cell(const Handle parent, const string_view icon) {
 			.color_  = k_toggle_color,
 			.radius_ = k_toggle_size / 2.f,
 		}),};
-	context->set_layout(cell.icon_bg, {.align_ = Object::Alignment::Center, .justify_ = Object::Justify::Start});
+	context->set_layout(cell.icon_bg, {.align_ = Object::Alignment::Center, .justify_ = Object::Justify::Center});
 
-	cell.icon = {context->create_image(cell.icon,
+	cell.icon = {context->create_image(cell.icon_bg,
 		Object::ImageDesc{.frame_ = {.width_ = k_toggle_icon, .height_ = k_toggle_icon}}),};
 	context->set_size_mode(cell.icon, Object::Axis::Horizontal, Object::SizeMode::Fixed);
 	context->set_size_mode(cell.icon, Object::Axis::Vertical, Object::SizeMode::Fixed);
 	context->image(cell.icon).set_image(icon);
+
+	cell.major_text = context->create_text(cell.cell, {})
 
 	return cell;
 }
@@ -152,7 +153,7 @@ void build_header() {
 }
 
 void build_wifi_bt() {
-	n.wifi_ = make_cell(n.content_, TIDE_RESOURCE_DIR "/charging-icons/static/battery-charging.png");
+	n.wifi_ = make_cell(n.content_, TIDE_RESOURCE_DIR "/charging-icons/static/battery-charging.png", "Wifi", "");
 }
 
 }
