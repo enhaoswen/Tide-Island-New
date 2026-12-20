@@ -1,6 +1,7 @@
 # Code shared by both graphics backends.
 add_library(tide_gpu_common STATIC
         driver_memory.cpp
+        driver_probe.cpp
         gpu_select.cpp
 )
 
@@ -13,6 +14,8 @@ target_include_directories(tide_gpu_common PUBLIC
         ${PROJECT_SOURCE_DIR}/src
         ${PROJECT_SOURCE_DIR}/third_party
 )
+
+target_include_directories(tide_gpu_common PRIVATE ${WAYLAND_CLIENT_INCLUDE_DIRS})
 
 target_link_libraries(tide_gpu_common PUBLIC tide_utils)
 

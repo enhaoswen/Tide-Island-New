@@ -11,49 +11,26 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 
+#include "backend/ipc.hpp"
 #include "backend/wayland.hpp"
 #include "backend/effects/backend.hpp"
 #include "utils/log.hpp"
+#include "utils/memory.hpp"
 
 using namespace std;
 using CompositorEffects::Detail::Event;
 
 namespace {
 
-constexpr timeval k_ipc_timeout{.tv_sec = 1, .tv_usec = 0};
-constexpr size_t  k_max_line{size_t{64} * 1024};
 
 string socket_dir{}; // "$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/"
 int    event_fd{-1};
 string line_buffer{};
 
-void release(string& s) {
-	string{}.swap(s);
-}
+using Utils::release;
 
 int connect_socket(string_view name) {
-	sockaddr_un addr{.sun_family = AF_UNIX, .sun_path = {}};
-	if(socket_dir.size() + name.size() >= sizeof(addr.sun_path)) {
-		Log::logger(Log::LogLevel::Warning, R"_(Hyprland effects: socket path too long, path="{}{}")_", socket_dir, name);
-		return -1;
-	}
-	memcpy(addr.sun_path, socket_dir.data(), socket_dir.size());
-	memcpy(addr.sun_path + socket_dir.size(), name.data(), name.size());
-
-	const int fd{socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0)};
-	if(fd == -1) {
-		Log::logger(Log::LogLevel::Warning, "Hyprland effects: socket failed: {}", strerror(errno));
-		return -1;
-	}
-	if(connect(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) == -1) {
-		Log::logger(Log::LogLevel::Warning,
-			R"_(Hyprland effects: connect failed: {}, path="{}")_",
-			strerror(errno),
-			string_view{addr.sun_path});
-		close(fd);
-		return -1;
-	}
-	return fd;
+	return Ipc::connect_unix(format("{}{}", socket_dir, name), "Hyprland effects");
 }
 
 // Sends one command over the request socket and returns the reply, or an empty string on failure.
@@ -61,20 +38,9 @@ string request(string_view command) {
 	const int fd{connect_socket(".socket.sock")};
 	if(fd == -1)
 		return {};
-	// A hung compositor must not hang the island.
-	setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &k_ipc_timeout, sizeof(k_ipc_timeout));
-	setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &k_ipc_timeout, sizeof(k_ipc_timeout));
-
-	for(size_t sent{}; sent < command.size();) {
-		const ssize_t n{send(fd, command.data() + sent, command.size() - sent, MSG_NOSIGNAL)};
-		if(n == -1 && errno == EINTR)
-			continue;
-		if(n <= 0) {
-			Log::logger(Log::LogLevel::Warning, "Hyprland effects: send failed: {}", strerror(errno));
-			close(fd);
-			return {};
-		}
-		sent += static_cast<size_t>(n);
+	if(!Ipc::send_all(fd, command, "Hyprland effects")) {
+		close(fd);
+		return {};
 	}
 
 	string            reply;
@@ -166,7 +132,7 @@ Event process() {
 			event = Event::Reapply;
 	}
 	line_buffer.erase(0, begin);
-	if(line_buffer.size() > k_max_line)
+	if(line_buffer.size() > Ipc::k_hyprland_max_line)
 		line_buffer.clear();
 
 	if(is_closed) {

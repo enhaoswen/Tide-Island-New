@@ -616,7 +616,7 @@ optional<Clock::time_point> Mpris::get_deadline() const {
 		static_cast<uint64_t>(monotonic.tv_sec) * 1000000 + static_cast<uint64_t>(monotonic.tv_nsec) / 1000};
 	if(timeout <= elapsed)
 		return Clock::now();
-	const auto delta{min<uint64_t>(timeout - elapsed, 86400000000ULL)};
+	const auto delta{min<uint64_t>(timeout - elapsed, chrono::microseconds{k_max_duration}.count())};
 	return Clock::now() + chrono::microseconds{delta};
 }
 

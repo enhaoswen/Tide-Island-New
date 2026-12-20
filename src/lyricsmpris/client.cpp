@@ -25,9 +25,9 @@ bool are_options_valid(const Options& options) {
 		options.max_connections_ <= 8 && options.request_timeout_ > Milliseconds{} &&
 		options.request_timeout_ <= Milliseconds{600000} && options.max_search_attempts_ > 0 &&
 		options.max_search_attempts_ <= 10 && options.retry_delay_ > Milliseconds{} &&
-		options.retry_delay_ <= Milliseconds{86400000} && options.position_resync_interval_ >= Milliseconds{} &&
-		options.position_resync_interval_ <= Milliseconds{86400000} &&
-		options.lyric_offset_ >= Milliseconds{-3600000} && options.lyric_offset_ <= Milliseconds{3600000} &&
+		options.retry_delay_ <= Detail::k_max_duration && options.position_resync_interval_ >= Milliseconds{} &&
+		options.position_resync_interval_ <= Detail::k_max_duration &&
+		abs(options.lyric_offset_) <= Detail::k_max_lyric_offset &&
 		options.providers_.size() <= 6 &&
 		all_of(options.providers_.begin(), options.providers_.end(), [](auto provider) {
 			return provider >= Provider::Lrclib && provider <= Provider::Musixmatch;
@@ -303,7 +303,7 @@ optional<Clock::time_point> Client::get_next_deadline() const {
 			const auto delay{
 				(static_cast<long double>(boundary->count()) - lyric_position.count()) / state.playback_rate_};
 			// Ceiling prevents a busy loop caused by sub-millisecond rounding.
-			if(delay >= 0 && delay <= 86400000) {
+			if(delay >= 0 && delay <= Detail::k_max_duration.count()) {
 				const auto due{now + Milliseconds{max<int64_t>(1, static_cast<int64_t>(ceil(delay)))}};
 				if(!state.duration_ || state.playback_rate_ < 0 ||
 					static_cast<long double>(boundary->count()) + impl_->options_.lyric_offset_.count() <=
@@ -385,7 +385,7 @@ void Client::retry_lyrics() {
 }
 
 void Client::set_lyric_offset(Milliseconds offset) {
-	impl_->options_.lyric_offset_ = clamp(offset, Milliseconds{-3600000}, Milliseconds{3600000});
+	impl_->options_.lyric_offset_ = clamp(offset, -Detail::k_max_lyric_offset, Detail::k_max_lyric_offset);
 	impl_->is_offset_dirty_       = true;
 }
 

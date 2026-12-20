@@ -17,6 +17,7 @@
 #include <systemd/sd-bus.h>
 #include <unistd.h>
 
+#include "backend/dbus.hpp"
 #include "backend/wminfo/detail.hpp"
 #include "utils/log.hpp"
 
@@ -390,7 +391,7 @@ bool start() {
 	if(r >= 0)
 		r = sd_bus_add_match(bus,
 			&owner_slot,
-			"type='signal',sender='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.kde.KWin'",
+			DBus::owner_rule("org.kde.KWin").c_str(),
 			on_owner,
 			nullptr);
 	if(r >= 0)

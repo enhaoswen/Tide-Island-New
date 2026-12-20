@@ -65,7 +65,7 @@ bool is_truthy(const Responses::Scalar& field) {
 
 optional<Milliseconds> duration(double value, double multiplier = 1) {
 	value *= multiplier;
-	if(!isfinite(value) || value <= 0 || value > 86400000.0)
+	if(!isfinite(value) || value <= 0 || value > static_cast<double>(k_max_duration.count()))
 		return {};
 	return Milliseconds{static_cast<int64_t>(llround(value))};
 }
@@ -183,7 +183,7 @@ optional<int64_t> ttml_time(string_view value) {
 		value.remove_prefix(colon + 1);
 	}
 	total *= multiplier;
-	if(!isfinite(total) || total > 86400000)
+	if(!isfinite(total) || total > static_cast<double>(k_max_duration.count()))
 		return {};
 	return static_cast<int64_t>(llround(total));
 }
@@ -540,6 +540,8 @@ provider_request(uint64_t id, Stage stage, const TrackQuery& query, const Candid
 	HttpRequest request{id, {}, {}};
 	auto&       url{request.url_};
 	const auto  add{[&](string_view key, string_view value) { parameter(url, key, value); }};
+	const auto  keywords{query.title_ + ' ' + query.artist_};
+	const auto  max_candidates{to_string(k_max_candidates)};
 	const auto  seconds{query.duration_ ? to_string(max<int64_t>(1, query.duration_->count() / 1000)) : ""};
 	switch(stage) {
 		case Stage::LrclibGet:
@@ -568,9 +570,9 @@ provider_request(uint64_t id, Stage stage, const TrackQuery& query, const Candid
 			break;
 		case Stage::NeteaseSearch:
 			url = "https://music.163.com/api/search/get";
-			add("s", query.title_ + ' ' + query.artist_);
+			add("s", keywords);
 			add("type", "1");
-			add("limit", "5");
+			add("limit", max_candidates);
 			add("offset", "0");
 			break;
 		case Stage::NeteaseLyric:
@@ -584,8 +586,8 @@ provider_request(uint64_t id, Stage stage, const TrackQuery& query, const Candid
 			url = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp";
 			add("format", "json");
 			add("p", "1");
-			add("n", "5");
-			add("w", query.title_ + ' ' + query.artist_);
+			add("n", max_candidates);
+			add("w", keywords);
 			break;
 		case Stage::QqLyric:
 			url = "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg";
@@ -595,9 +597,9 @@ provider_request(uint64_t id, Stage stage, const TrackQuery& query, const Candid
 			break;
 		case Stage::KugouSearch:
 			url = "https://songsearch.kugou.com/song_search_v2";
-			add("keyword", query.title_ + ' ' + query.artist_);
+			add("keyword", keywords);
 			add("page", "1");
-			add("pagesize", "5");
+			add("pagesize", max_candidates);
 			break;
 		case Stage::KugouLyricSearch:
 			url = "https://lyrics.kugou.com/search";

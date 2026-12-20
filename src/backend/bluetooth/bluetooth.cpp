@@ -13,12 +13,13 @@
 
 #include <fcntl.h>
 #include <linux/rfkill.h>
-#include <malloc.h>
 #include <systemd/sd-bus.h>
 #include <unistd.h>
 
+#include "backend/dbus.hpp"
 #include "backend/timer.hpp"
 #include "utils/log.hpp"
+#include "utils/memory.hpp"
 
 using namespace std;
 using namespace std::chrono_literals;
@@ -83,10 +84,7 @@ Timer::EventHandle power_timer{};
 
 void (*listener)(Update){};
 
-template<typename C>
-void release(C& c) {
-	C{}.swap(c);
-}
+using Utils::release;
 
 void mark(Update u) {
 	changes = changes | u;
@@ -287,77 +285,14 @@ bool set_property(const char* path,
 	bool                      value,
 	sd_bus_message_handler_t  on_reply,
 	void*                     userdata) {
-	return call(path,
-		"org.freedesktop.DBus.Properties",
-		"Set",
-		on_reply,
-		userdata,
-		0,
-		"ssv",
-		iface,
-		name,
-		"b",
-		value ? 1 : 0);
+	return call(path, DBus::k_props_iface, "Set", on_reply, userdata, 0, "ssv", iface, name, "b", value ? 1 : 0);
 }
 
-template<typename F>
-int read_dict(sd_bus_message* m, F&& on_key) {
-	int r{sd_bus_message_enter_container(m, SD_BUS_TYPE_ARRAY, "{sv}")};
-	if(r < 0)
-		return r;
-	while((r = sd_bus_message_enter_container(m, SD_BUS_TYPE_DICT_ENTRY, "sv")) > 0) {
-		const char* key{};
-		r = sd_bus_message_read(m, "s", &key);
-		if(r < 0)
-			return r;
-		const optional<int> handled{on_key(string_view{key}, m)};
-		r = handled ? *handled : sd_bus_message_skip(m, "v");
-		if(r < 0)
-			return r;
-		r = sd_bus_message_exit_container(m);
-		if(r < 0)
-			return r;
-	}
-	if(r < 0)
-		return r;
-	return sd_bus_message_exit_container(m);
-}
-
-template<typename F>
-int read_ifaces(sd_bus_message* m, F&& on_iface) {
-	int r{sd_bus_message_enter_container(m, SD_BUS_TYPE_ARRAY, "{sa{sv}}")};
-	if(r < 0)
-		return r;
-	while((r = sd_bus_message_enter_container(m, SD_BUS_TYPE_DICT_ENTRY, "sa{sv}")) > 0) {
-		const char* iface{};
-		r = sd_bus_message_read(m, "s", &iface);
-		if(r >= 0)
-			r = on_iface(string_view{iface}, m);
-		if(r >= 0)
-			r = sd_bus_message_exit_container(m);
-		if(r < 0)
-			return r;
-	}
-	if(r < 0)
-		return r;
-	return sd_bus_message_exit_container(m);
-}
-
-int read_bool(sd_bus_message* m, bool& out) {
-	int       value{};
-	const int r{sd_bus_message_read(m, "v", "b", &value)};
-	if(r >= 0)
-		out = value != 0;
-	return r;
-}
-
-int read_string(sd_bus_message* m, string_view& out) {
-	const char* value{};
-	const int   r{sd_bus_message_read(m, "v", "s", &value)};
-	if(r >= 0)
-		out = value ? value : "";
-	return r;
-}
+using DBus::read_bool;
+using DBus::read_dict;
+using DBus::read_ifaces;
+using DBus::read_objects;
+using DBus::read_string;
 
 void stop_scan(bool should_tell_bluez) {
 	Timer::cancel(scan_timer);
@@ -381,7 +316,7 @@ int read_adapter(sd_bus_message* m) {
 		}
 		if(key == "PowerState") {
 			string_view value;
-			const int   r{read_string(m, value)};
+			const int   r{read_string(m, 's', value)};
 			assign(is_blocked, value == "off-blocked", Update::State);
 			return r;
 		}
@@ -400,13 +335,13 @@ int read_device(Entry& e, sd_bus_message* m) {
 	return read_dict(m, [&](string_view key, sd_bus_message* m) -> optional<int> {
 		if(key == "Alias") {
 			string_view value;
-			const int   r{read_string(m, value)};
+			const int   r{read_string(m, 's', value)};
 			set_name(e, value);
 			return r;
 		}
 		if(key == "Icon") {
 			string_view value;
-			const int   r{read_string(m, value)};
+			const int   r{read_string(m, 's', value)};
 			assign(e.kind, kind_of(value), Update::Devices);
 			return r;
 		}
@@ -459,24 +394,11 @@ int read_iface(string_view path, string_view iface, sd_bus_message* m, bool is_a
 	return sd_bus_message_skip(m, "a{sv}");
 }
 
-int read_objects(sd_bus_message* m, bool is_adapter_pass) {
-	int r{sd_bus_message_enter_container(m, SD_BUS_TYPE_ARRAY, "{oa{sa{sv}}}")};
-	if(r < 0)
-		return r;
-	while((r = sd_bus_message_enter_container(m, SD_BUS_TYPE_DICT_ENTRY, "oa{sa{sv}}")) > 0) {
-		const char* path{};
-		r = sd_bus_message_read(m, "o", &path);
-		if(r >= 0)
-			r = read_ifaces(m,
-				[&](string_view iface, sd_bus_message* m) { return read_iface(path, iface, m, is_adapter_pass); });
-		if(r >= 0)
-			r = sd_bus_message_exit_container(m);
-		if(r < 0)
-			return r;
-	}
-	if(r < 0)
-		return r;
-	return sd_bus_message_exit_container(m);
+int read_pass(sd_bus_message* m, bool is_adapter_pass) {
+	return read_objects(m, [&](sd_bus_message* m, string_view path) {
+		return read_ifaces(m,
+			[&](string_view iface, sd_bus_message* m) { return read_iface(path, iface, m, is_adapter_pass); });
+	});
 }
 
 int on_objects(sd_bus_message* m, void* userdata, sd_bus_error* /*error*/) {
@@ -490,11 +412,11 @@ int on_objects(sd_bus_message* m, void* userdata, sd_bus_error* /*error*/) {
 		return 0;
 	}
 	// The objects come in no order, so the adapter is picked before its devices are read.
-	int r{read_objects(m, true)};
+	int r{read_pass(m, true)};
 	if(r >= 0)
 		r = sd_bus_message_rewind(m, 1);
 	if(r >= 0)
-		r = read_objects(m, false);
+		r = read_pass(m, false);
 	if(r < 0)
 		Log::logger(Log::LogLevel::Warning, "Bluetooth: malformed object list: {}", strerror(-r));
 	if(adapter[0] == '\0')
@@ -624,9 +546,7 @@ void drop_matches() {
 
 // The matches follow the well-known name, so they outlive BlueZ restarts.
 bool subscribe() {
-	return add_match("type='signal',sender='org.freedesktop.DBus',path='/org/freedesktop/DBus',"
-					 "interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='org.bluez'",
-			   on_owner) &&
+	return add_match(DBus::owner_rule(k_service).c_str(), on_owner) &&
 		add_match("type='signal',sender='org.bluez',path='/',"
 				  "interface='org.freedesktop.DBus.ObjectManager',member='InterfacesAdded'",
 			on_added) &&
@@ -897,16 +817,7 @@ void start() {
 	if(r >= 0 && !subscribe())
 		r = -EIO;
 	if(r >= 0)
-		r = sd_bus_call_method_async(bus,
-			nullptr,
-			"org.freedesktop.DBus",
-			"/org/freedesktop/DBus",
-			"org.freedesktop.DBus",
-			"GetNameOwner",
-			on_probe,
-			nullptr,
-			"s",
-			k_service);
+		r = DBus::get_owner_async(bus, k_service, on_probe, nullptr);
 	if(r >= 0)
 		r = sd_bus_flush(bus);
 	if(r < 0) {
@@ -929,9 +840,7 @@ void stop() {
 	changes = Update::None;
 	release(entries);
 	release(devices);
-#ifdef __GLIBC__
-	malloc_trim(0);
-#endif
+	Utils::trim_heap();
 }
 
 bool is_active() {

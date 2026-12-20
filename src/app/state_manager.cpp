@@ -3,9 +3,6 @@
 #include <cmath>
 
 #include <xkbcommon/xkbcommon-keysyms.h>
-#ifdef __GLIBC__
-#include <malloc.h>
-#endif
 
 #include "app/API.hpp"
 #include "app/island.hpp"
@@ -18,19 +15,14 @@
 #include "config/config.hpp"
 #include "scene/animation.hpp"
 #include "utils/log.hpp"
+#include "utils/memory.hpp"
 
 using namespace std;
 
-// Tide Island QS size
+// Sizes of the pages still to come, from the QML island. Built pages take theirs from size_of().
 
-// Size of Clock: 140*38                                      radius 19
-// Size of Lyrics: dynamic*38 (minimum width: 220)            radius 19
-// Size of Custom: dynamic*38 (minimum width: 220)            radius 19
-// Size of Split: 140*38 / 220*38 / 248*38 (icon/text/progress)radius 19
 // Size of Workspace (long_capsule): 220*38                   radius 19
-// Size of MusicPlayer (expanded): 410*165                    radius 32
 // Size of BluetoothExpanded: 410*165                         radius 32
-// Size of ControlCenter: 420*352                             radius 28
 // Size of ControlCenterPowerView: 420*150                    radius 28
 // Size of NotificationCenter: 410*dynamic                    radius 28
 // Size of WallpaperPicker: 1100*260                          radius 28
@@ -50,6 +42,10 @@ struct StateSize {
 	float    radius_{};
 };
 
+constexpr uint32_t to_px(float size) {
+	return static_cast<uint32_t>(size);
+}
+
 StateSize size_of(StateType t) {
 	switch(t) {
 		case StateType::Clock:
@@ -57,11 +53,15 @@ StateSize size_of(StateType t) {
 		case StateType::Custom:
 			return {.width_ = SwipeView::get_width(t), .height_ = 38, .radius_ = 19};
 		case StateType::MusicPlayer:
-			return {.width_ = 410, .height_ = 165, .radius_ = 32};
+			return {.width_ = to_px(MusicPlayerView::k_width), .height_ = to_px(MusicPlayerView::k_height), .radius_ = 32};
 		case StateType::ControlCenter:
-			return {.width_ = 420, .height_ = 352, .radius_ = 28};
+			return {.width_ = to_px(ControlCenter::k_width), .height_ = to_px(ControlCenter::k_height), .radius_ = 28};
 		case StateType::Osd:
 			return {.width_ = SysInfoView::get_width(), .height_ = 38, .radius_ = 19};
+		case StateType::Wifi:
+			return {.width_ = 440, .height_ = 452, .radius_ = 20};
+		case StateType::Bluetooth:
+			return {.width_ = 440, .height_ = 392, .radius_ = 20};
 	}
 	return {.width_ = Island::k_rest_width, .height_ = Island::k_rest_height, .radius_ = Island::k_rest_radius};
 }
@@ -86,6 +86,8 @@ bool is_expended(StateType type) {
 
 		case StateType::MusicPlayer:
 		case StateType::ControlCenter:
+		case StateType::Wifi:
+		case StateType::Bluetooth:
 			return true;
 	}
 
@@ -196,13 +198,9 @@ void on_hovered([[maybe_unused]] const Object::Event& event) {
 	hover(ctx.get_hovered() == bg);
 }
 
-void on_wifi_clicked() {
+void on_wifi_clicked();
 
-}
-
-void on_bt_clicked() {
-
-}
+void on_bt_clicked();
 
 void on_swipe_page(const StateType page) {
 	resting_state = page;
@@ -278,7 +276,11 @@ void sync_surface() {
 	Wayland::set_blur(is_blur);
 	if(is_blur) {
 		const Frame f{ctx.get_absolute_frame(bg)};
-		Wayland::set_blur_shape(f.x_, f.y_, f.width_, f.height_, ctx.rect(bg).get_radius() * ctx.get_absolute_scale(bg));
+		Wayland::set_blur_shape(f.x_,
+			f.y_,
+			f.width_,
+			f.height_,
+			ctx.rect(bg).get_radius() * ctx.get_absolute_scale(bg));
 	}
 }
 
@@ -286,9 +288,7 @@ void switch_state(const StateType state) {
 	stop();
 	// The next state looks up again whatever fallback it needs, e.g. for a CJK title.
 	Api::release_font_fallbacks();
-#ifdef __GLIBC__
-	static_cast<void>(malloc_trim(0));
-#endif
+Utils::trim_heap();
 
 	Island::set_state(state);
 	Wayland::set_keyboard_focusable(is_expended(state));
@@ -300,11 +300,9 @@ void switch_state(const StateType state) {
 		case StateType::Lyrics:
 		case StateType::Custom:
 			SwipeView::start(bg, state);
-			resize(SwipeView::get_width(state), 38, false, 19);
 			break;
 
 		case StateType::MusicPlayer:
-			resize(410, 165, true, 32);
 			MusicPlayerView::start(ctx,
 				bg,
 				{
@@ -315,12 +313,11 @@ void switch_state(const StateType state) {
 			break;
 
 		case StateType::ControlCenter:
-			resize(420, 352, true, 28);
 			ControlCenter::start(ctx,
 				bg,
 				{
-					.major_font = resources.main_font_,
-					.minor_font = resources.artist_,
+					.major_font   = resources.main_font_,
+					.minor_font   = resources.artist_,
 					.label_font   = resources.label_,
 					.caption_font = resources.time_,
 				},
@@ -332,10 +329,16 @@ void switch_state(const StateType state) {
 			break;
 
 		case StateType::Osd:
-			resize(SysInfoView::get_width(), 38, false, 19);
 			SysInfoView::start(bg);
 			break;
+
+		case StateType::Wifi:
+		case StateType::Bluetooth:
+			break;
 	}
+
+	const StateSize size{size_of(state)};
+	resize(size.width_, size.height_, is_expended(state), size.radius_);
 
 	Island::request_redraw(true);
 }
@@ -365,6 +368,18 @@ void stop() {
 		default:
 			break;
 	}
+}
+
+}
+
+namespace {
+
+void on_wifi_clicked() {
+	StateManager::switch_state(StateType::Wifi);
+}
+
+void on_bt_clicked() {
+	StateManager::switch_state(StateType::Bluetooth);
 }
 
 }

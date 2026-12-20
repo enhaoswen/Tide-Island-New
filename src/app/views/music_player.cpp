@@ -37,9 +37,7 @@ const Color k_bar_paused{"#5f4b72"};
 
 constexpr float k_pad_x{20.f};
 constexpr float k_pad_y{18.f};
-constexpr float k_expanded_w{410.f};
-constexpr float k_expanded_h{165.f};
-constexpr float k_content_w{k_expanded_w - 2 * k_pad_x};
+constexpr float k_content_w{MusicPlayerView::k_width - 2 * k_pad_x};
 constexpr float k_art_size{60.f};
 constexpr float k_bar_w{3.f};
 constexpr float k_bar_min_h{6.f};
@@ -862,7 +860,7 @@ void build(const MusicPlayerView::Fonts& f) {
 		context->set_layout(bg, l);
 	}
 	context->set_clip(bg, true);
-	content = context->create_group(bg, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = k_expanded_w, .height_ = k_expanded_h});
+	content = context->create_group(bg, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = MusicPlayerView::k_width, .height_ = MusicPlayerView::k_height});
 
 	Object::LayoutData column{};
 	column.dir_     = Object::Direction::Column;

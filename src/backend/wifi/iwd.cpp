@@ -33,7 +33,7 @@ constexpr const char* k_station_iface{"net.connman.iwd.Station"};
 constexpr const char* k_network_iface{"net.connman.iwd.Network"};
 constexpr const char* k_known_iface{"net.connman.iwd.KnownNetwork"};
 constexpr const char* k_agent_iface{"net.connman.iwd.Agent"};
-constexpr const char* k_props_iface{"org.freedesktop.DBus.Properties"};
+using DBus::k_props_iface;
 constexpr const char* k_object_manager_iface{"org.freedesktop.DBus.ObjectManager"};
 constexpr const char* k_agent_path{"/org/tide/island/wifi/agent"};
 

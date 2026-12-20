@@ -114,7 +114,6 @@ using WmInfo::Detail::trim_heap;
 
 constexpr glz::opts    k_read_opts{.error_on_unknown_keys = false};
 constexpr milliseconds k_refresh_delay{50};
-constexpr size_t       k_max_line{size_t{64} * 1024};
 
 // Events that change window counts, the active workspace or which monitor shows a workspace.
 // Window geometry needs none: the Windows layer polls it. Hyprland sends both the plain and the
@@ -492,8 +491,8 @@ void process() {
 	for(size_t end; (end = line_buffer.find('\n', start)) != string::npos; start = end + 1)
 		changed = changed | handle_event(string_view{line_buffer}.substr(start, end - start));
 	line_buffer.erase(0, start);
-	if(line_buffer.size() > k_max_line) {
-		Log::logger(Log::LogLevel::Warning, "Hyprland: dropping an event line over {} bytes", k_max_line);
+	if(line_buffer.size() > Ipc::k_hyprland_max_line) {
+		Log::logger(Log::LogLevel::Warning, "Hyprland: dropping an event line over {} bytes", Ipc::k_hyprland_max_line);
 		line_buffer.clear();
 	}
 

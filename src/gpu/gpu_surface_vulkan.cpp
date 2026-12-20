@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <format>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -22,6 +23,7 @@
 #include <vulkan/vulkan.h>
 #include <wayland-client.h>
 
+#include "gpu/driver_probe.hpp"
 #include "gpu/gpu_select.hpp"
 #include "gpu/gpu_surface.hpp"
 #include "utils/log.hpp"
@@ -38,7 +40,7 @@ using Uuid  = array<uint8_t, VK_UUID_SIZE>;
 constexpr uint32_t k_frames_in_flight{SG_NUM_INFLIGHT_FRAMES};
 constexpr uint64_t k_acquire_timeout_ns{250'000'000};
 constexpr auto     k_probe_timeout{chrono::milliseconds(1500)};
-constexpr auto     k_selection_timeout{chrono::seconds(4)};
+constexpr auto     k_selection_timeout{chrono::milliseconds(4000)};
 constexpr auto     k_driver_files_env{"VK_DRIVER_FILES"};
 
 struct DeviceChoice {
@@ -413,36 +415,12 @@ void recreate_swapchain(uint32_t width, uint32_t height) {
 // (and its shader compiler) for the process lifetime, so each candidate is
 // tried in a short-lived child, like EglVendor.
 
-wl_compositor* bind_compositor(wl_display* display) {
-	auto* const registry{wl_display_get_registry(display)};
-	if(!registry) {
-		return nullptr;
-	}
-	wl_compositor*                 compositor{};
-	constexpr wl_registry_listener k_listener{
-		.global =
-		[](void* data, wl_registry* r, uint32_t name, const char* interface, uint32_t version) {
-			auto& out{*static_cast<wl_compositor**>(data)};
-			if(!out && string_view(interface) == wl_compositor_interface.name) {
-				out = static_cast<wl_compositor*>(
-					wl_registry_bind(r, name, &wl_compositor_interface, min(version, 1U)));
-			}
-		},
-		.global_remove = [](void*, wl_registry*, uint32_t) {
-		},
-	};
-	if(wl_registry_add_listener(registry, &k_listener, &compositor) < 0 || wl_display_roundtrip(display) < 0) {
-		return nullptr;
-	}
-	return compositor;
-}
-
 optional<Uuid> query_device() {
 	auto* const display{wl_display_connect(nullptr)};
 	if(!display) {
 		return nullopt;
 	}
-	auto* const compositor{bind_compositor(display)};
+	auto* const compositor{DriverProbe::bind_compositor(display)};
 	auto* const surface{compositor ? wl_compositor_create_surface(compositor) : nullptr};
 	if(!surface) {
 		return nullopt;
@@ -467,114 +445,14 @@ optional<Uuid> query_device() {
 	vkGetPhysicalDeviceProperties2(choice->device_, &properties);
 	Uuid result{};
 	ranges::copy(id.deviceUUID, result.begin());
-	// Runs only in a disposable child; _exit releases everything.
 	return result;
 }
 
-optional<Uuid> probe(const string& driver_file, Clock::time_point deadline) {
-	if(Clock::now() >= deadline) {
-		return nullopt;
-	}
-	int descriptors[2]{};
-	if(pipe2(descriptors, O_CLOEXEC | O_NONBLOCK) != 0) {
-		return nullopt;
-	}
-	const auto child{fork()};
-	if(child == 0) {
-		close(descriptors[0]);
-		// A failing candidate should not pollute the application's own log.
-		const auto null_fd{open("/dev/null", O_WRONLY | O_CLOEXEC)};
-		if(null_fd >= 0) {
-			dup2(null_fd, STDERR_FILENO);
-			dup2(null_fd, STDOUT_FILENO);
-			close(null_fd);
-		}
-		if(!driver_file.empty() && setenv(k_driver_files_env, driver_file.c_str(), 1) != 0) {
-			_exit(1);
-		}
-		const auto uuid{query_device()};
-		if(!uuid) {
-			_exit(1);
-		}
-		ssize_t written{};
-		do {
-			written = write(descriptors[1], uuid->data(), uuid->size());
-		} while(written < 0 && errno == EINTR);
-		_exit(written == static_cast<ssize_t>(uuid->size()) ? 0 : 1);
-	}
-	close(descriptors[1]);
-	if(child < 0) {
-		close(descriptors[0]);
-		return nullopt;
-	}
-
-	Uuid   result{};
-	size_t received{};
-	while(received < result.size()) {
-		const auto remaining{chrono::duration_cast<chrono::milliseconds>(deadline - Clock::now())};
-		if(remaining.count() <= 0) {
-			break;
-		}
-		pollfd     descriptor{descriptors[0], POLLIN, 0};
-		const auto ready{poll(&descriptor, 1, static_cast<int>(remaining.count()))};
-		if(ready < 0 && errno == EINTR) {
-			continue;
-		}
-		if(ready <= 0) {
-			break;
-		}
-		const auto count{read(descriptors[0], result.data() + received, result.size() - received)};
-		if(count < 0 && (errno == EINTR || errno == EAGAIN)) {
-			continue;
-		}
-		if(count <= 0) {
-			break;
-		}
-		received += static_cast<size_t>(count);
-	}
-	close(descriptors[0]);
-
-	int   status{};
-	pid_t reaped{};
-	do {
-		reaped = waitpid(child, &status, WNOHANG);
-		if(reaped == 0 && Clock::now() < deadline) {
-			poll(nullptr, 0, 1);
-		}
-	} while((reaped == 0 && Clock::now() < deadline) || (reaped < 0 && errno == EINTR));
-	if(reaped == 0) {
-		kill(child, SIGKILL);
-		do {
-			reaped = waitpid(child, &status, 0);
-		} while(reaped < 0 && errno == EINTR);
-		return nullopt;
-	}
-	if(reaped != child || !WIFEXITED(status) || WEXITSTATUS(status) != 0 || received != result.size()) {
-		return nullopt;
-	}
-	return result;
-}
-
-vector<string> driver_files() {
-	vector<string> result{};
-	// The loader's default manifest locations; custom discovery settings skip selection altogether.
-	for(const auto* directory : {"/etc/vulkan/icd.d", "/usr/local/share/vulkan/icd.d", "/usr/share/vulkan/icd.d"}) {
-		error_code                     error{};
-		vector<string>                 files{};
-		filesystem::directory_iterator entry(directory, error), end;
-		while(!error && entry != end) {
-			if(entry->is_regular_file(error) && entry->path().extension() == ".json") {
-				auto path{entry->path().string()};
-				if(!path.contains(':')) {
-					files.push_back(std::move(path));
-				}
-			}
-			entry.increment(error);
-		}
-		ranges::sort(files);
-		result.insert(result.end(), files.begin(), files.end());
-	}
-	return result;
+bool query(span<byte> out) {
+	const auto uuid{query_device()};
+	if(uuid)
+		memcpy(out.data(), uuid->data(), uuid->size());
+	return uuid.has_value();
 }
 
 }
@@ -598,28 +476,16 @@ void select_driver() {
 		getgid() != getegid() || ranges::any_of(k_loader_overrides, [](const char* name) { return getenv(name); })) {
 		return;
 	}
-	const auto files{driver_files()};
-	if(files.size() < 2) {
-		return;
-	}
-
-	const auto deadline{Clock::now() + k_selection_timeout};
-	const auto original{probe({}, min(deadline, Clock::now() + k_probe_timeout))};
-	if(!original) {
-		return;
-	}
-	for(const auto& file : files) {
-		const auto candidate{probe(file, min(deadline, Clock::now() + k_probe_timeout))};
-		if(candidate && *candidate == *original) {
-			if(setenv(k_driver_files_env, file.c_str(), 0) == 0) {
-				Log::logger(Log::LogLevel::Debug, R"_(Selected Vulkan driver file="{}")_", file);
-			}
-			return;
-		}
-		if(Clock::now() >= deadline) {
-			break;
-		}
-	}
+	const auto file{DriverProbe::select({
+		.env               = k_driver_files_env,
+		.directories       = {"/etc/vulkan/icd.d", "/usr/local/share/vulkan/icd.d", "/usr/share/vulkan/icd.d"},
+		.probe_timeout     = k_probe_timeout,
+		.selection_timeout = k_selection_timeout,
+		.query             = query,
+		.result_size       = sizeof(Uuid),
+	})};
+	if(file && setenv(k_driver_files_env, file->c_str(), 0) == 0)
+		Log::logger(Log::LogLevel::Debug, R"_(Selected Vulkan driver file="{}")_", *file);
 	// An unrecognized setup keeps the loader's normal driver discovery.
 }
 

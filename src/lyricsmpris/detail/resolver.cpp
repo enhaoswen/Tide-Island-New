@@ -239,7 +239,7 @@ void Resolver::complete() {
 	else if(attempts_ < options_.max_search_attempts_) {
 		int64_t delay{options_.retry_delay_.count()};
 		for(unsigned i{1}; i < attempts_; ++i)
-			delay = min<int64_t>(delay * 3, 86400000);
+			delay = min<int64_t>(delay * 3, k_max_duration.count());
 		retry_at_ = Clock::now() + Milliseconds{delay};
 		state_    = SearchState::Retrying;
 	} else
@@ -321,7 +321,7 @@ void Resolver::receive(HttpResponse response) {
 		const auto stage = job.stage_ == Stage::NeteaseSearch ? Stage::NeteaseLyric
 			: job.stage_ == Stage::QqSearch                   ? Stage::QqLyric
 															  : Stage::KugouLyricSearch;
-		for(size_t i{}; i < min(rated.size(), size_t{5}); ++i)
+		for(size_t i{}; i < min(rated.size(), k_max_candidates); ++i)
 			schedule(stage, std::move((*candidates)[rated[i].index_]));
 	} else if(job.stage_ == Stage::KugouLyricSearch) {
 		if(!candidates->empty()) {

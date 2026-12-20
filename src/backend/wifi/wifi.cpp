@@ -11,12 +11,12 @@
 #include <utility>
 #include <vector>
 
-#include <malloc.h>
 #include <systemd/sd-bus.h>
 
 #include "backend/wifi/backends.hpp"
 #include "backend/wifi/detail.hpp"
 #include "utils/log.hpp"
+#include "utils/memory.hpp"
 
 using namespace std;
 
@@ -47,10 +47,7 @@ vector<string_view> saved_names;
 
 void (*listener)(Update){};
 
-template<typename C>
-void release(C& c) {
-	C{}.swap(c);
-}
+using Utils::release;
 
 void set_owner(size_t index, const char* name) {
 	owners[index] = {};
@@ -130,21 +127,10 @@ int on_probe(sd_bus_message* m, void* userdata, sd_bus_error* /*error*/) {
 bool probe() {
 	for(size_t i{}; i < k_backends.size(); ++i) {
 		void* const  index{reinterpret_cast<void*>(static_cast<uintptr_t>(i))};
-		const string rule{format("type='signal',sender='org.freedesktop.DBus',path='/org/freedesktop/DBus',"
-								 "interface='org.freedesktop.DBus',member='NameOwnerChanged',arg0='{}'",
-			k_backends[i]->service)};
+		const string rule{DBus::owner_rule(k_backends[i]->service)};
 		int          r{sd_bus_add_match_async(bus, nullptr, rule.c_str(), on_owner, nullptr, index)};
 		if(r >= 0)
-			r = sd_bus_call_method_async(bus,
-				nullptr,
-				"org.freedesktop.DBus",
-				"/org/freedesktop/DBus",
-				"org.freedesktop.DBus",
-				"GetNameOwner",
-				on_probe,
-				index,
-				"s",
-				k_backends[i]->service);
+			r = DBus::get_owner_async(bus, k_backends[i]->service, on_probe, index);
 		if(r < 0) {
 			Log::logger(Log::LogLevel::Warning, "Wifi: watching {} failed: {}", k_backends[i]->name, strerror(-r));
 			return false;
@@ -256,9 +242,7 @@ void stop() {
 	release(saved_names);
 	error   = Error::None;
 	changes = Update::None;
-#ifdef __GLIBC__
-	malloc_trim(0);
-#endif
+Utils::trim_heap();
 }
 
 bool is_active() {

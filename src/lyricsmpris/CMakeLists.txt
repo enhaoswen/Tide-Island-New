@@ -5,7 +5,6 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 endif()
 
 find_package(PkgConfig REQUIRED)
-pkg_check_modules(LYRICS_SYSTEMD REQUIRED IMPORTED_TARGET libsystemd)
 pkg_check_modules(LYRICS_CURL REQUIRED IMPORTED_TARGET libcurl)
 pkg_check_modules(LYRICS_UTF8 REQUIRED IMPORTED_TARGET libutf8proc)
 
@@ -28,7 +27,7 @@ add_library(LyricsMpris::LyricsMpris ALIAS lyricsmpris)
 target_compile_features(lyricsmpris PUBLIC cxx_std_23)
 target_include_directories(lyricsmpris PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(lyricsmpris PRIVATE
-    PkgConfig::LYRICS_SYSTEMD PkgConfig::LYRICS_CURL
+    PkgConfig::SYSTEMD PkgConfig::LYRICS_CURL
     lyricsmpris_glaze PkgConfig::LYRICS_UTF8
 )
 target_compile_options(lyricsmpris PRIVATE -Wall -Wextra -Wpedantic -Werror)

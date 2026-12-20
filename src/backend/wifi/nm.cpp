@@ -30,7 +30,7 @@ constexpr const char* k_device_iface{"org.freedesktop.NetworkManager.Device"};
 constexpr const char* k_wireless_iface{"org.freedesktop.NetworkManager.Device.Wireless"};
 constexpr const char* k_ap_iface{"org.freedesktop.NetworkManager.AccessPoint"};
 constexpr const char* k_connection_iface{"org.freedesktop.NetworkManager.Settings.Connection"};
-constexpr const char* k_props_iface{"org.freedesktop.DBus.Properties"};
+using DBus::k_props_iface;
 constexpr const char* k_object_manager_iface{"org.freedesktop.DBus.ObjectManager"};
 
 // NetworkManager numbers its objects; only the number is kept, and the path is rebuilt when needed.

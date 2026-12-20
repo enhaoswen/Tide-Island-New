@@ -1,11 +1,22 @@
 #pragma once
 
 #include <charconv>
+#include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string_view>
 
 namespace LyricsMpris::Detail {
+
+/// @brief Longest duration, delay or timeout taken at face value; anything longer is treated as bogus.
+inline constexpr std::chrono::milliseconds k_max_duration{std::chrono::hours{24}};
+
+/// @brief Largest lyric offset in either direction.
+inline constexpr std::chrono::milliseconds k_max_lyric_offset{std::chrono::hours{1}};
+
+/// @brief Search results asked from each provider and tried in turn.
+inline constexpr std::size_t k_max_candidates{5};
 
 /// @brief Trims ASCII whitespace from both ends of text.
 inline std::string_view trim(std::string_view text) {

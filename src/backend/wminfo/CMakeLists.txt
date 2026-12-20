@@ -51,8 +51,7 @@ target_link_libraries(tide_wminfo
 target_compile_options(tide_wminfo PRIVATE -Wall -Wextra -Wpedantic -Werror)
 
 if(TIDE_WITH_KWIN)
-    pkg_check_modules(WMINFO_SYSTEMD REQUIRED IMPORTED_TARGET libsystemd)
     target_sources(tide_wminfo PRIVATE kwin.cpp)
     target_compile_definitions(tide_wminfo PRIVATE TIDE_HAS_KWIN)
-    target_link_libraries(tide_wminfo PRIVATE PkgConfig::WMINFO_SYSTEMD)
+    target_link_libraries(tide_wminfo PRIVATE PkgConfig::SYSTEMD)
 endif()

@@ -106,23 +106,6 @@ void drop_matches() {
 		slot = sd_bus_slot_unref(slot);
 }
 
-int read_bool(sd_bus_message* m, bool& out) {
-	int       value{};
-	const int r{sd_bus_message_read(m, "v", "b", &value)};
-	if(r >= 0)
-		out = value != 0;
-	return r;
-}
-
-int read_string(sd_bus_message* m, char type, string_view& out) {
-	const array<char, 2> signature{type, '\0'};
-	const char*          value{};
-	const int            r{sd_bus_message_read(m, "v", signature.data(), &value)};
-	if(r >= 0)
-		out = value ? value : "";
-	return r;
-}
-
 bool check_objects_reply(sd_bus_message* m) {
 	const sd_bus_error* e{sd_bus_message_get_error(m)};
 	if(!e)

@@ -22,6 +22,7 @@
 #include "ext-image-copy-capture-v1-client-protocol.h"
 #include "utils/log.hpp"
 #include "utils/page_resource.hpp"
+#include "utils/memory.hpp"
 
 using namespace std;
 using namespace std::chrono;
@@ -31,10 +32,7 @@ namespace Capture {
 
 using Clock = steady_clock;
 
-template<typename C>
-void release(C& c) {
-	C{c.get_allocator()}.swap(c);
-}
+using Utils::release;
 
 constexpr uint32_t     k_max_extent{16384};
 constexpr milliseconds k_retry_base{25};

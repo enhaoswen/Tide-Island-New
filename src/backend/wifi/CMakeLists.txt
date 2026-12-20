@@ -1,7 +1,5 @@
 option(TIDE_WITH_IWD "Also drive Wi-Fi through iwd when NetworkManager is not running" ON)
 
-pkg_check_modules(WIFI_SYSTEMD REQUIRED IMPORTED_TARGET libsystemd)
-
 add_library(tide_wifi STATIC
         detail.cpp
         nm.cpp
@@ -10,7 +8,7 @@ add_library(tide_wifi STATIC
 
 target_link_libraries(tide_wifi
         PUBLIC tide_utils
-        PRIVATE PkgConfig::WIFI_SYSTEMD
+        PRIVATE PkgConfig::SYSTEMD
 )
 
 target_compile_options(tide_wifi PRIVATE -Wall -Wextra -Wpedantic -Werror)

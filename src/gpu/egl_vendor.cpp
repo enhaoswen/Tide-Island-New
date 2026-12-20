@@ -9,6 +9,7 @@
 #include <cstring>
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -24,16 +25,16 @@
 #include <wayland-client.h>
 #include <wayland-egl.h>
 
+#include "gpu/driver_probe.hpp"
+#include "gpu/egl_config.hpp"
 #include "utils/log.hpp"
 
 using namespace std;
 
 namespace {
 
-using Clock = chrono::steady_clock;
-
 constexpr auto        k_probe_timeout{chrono::milliseconds(1200)};
-constexpr auto        k_selection_timeout{chrono::seconds(3)};
+constexpr auto        k_selection_timeout{chrono::milliseconds(3000)};
 constexpr const char* k_vendor_files_env{"__EGL_VENDOR_LIBRARY_FILENAMES"};
 
 struct Identity {
@@ -53,30 +54,13 @@ bool copy_string(array<char, 256>& destination, const char* source) {
 	return true;
 }
 
-void registry_global(void* data, wl_registry* registry, uint32_t name, const char* interface, uint32_t version) {
-	auto& compositor{*static_cast<wl_compositor**>(data)};
-	if(!compositor && string_view(interface) == wl_compositor_interface.name) {
-		compositor =
-			static_cast<wl_compositor*>(wl_registry_bind(registry, name, &wl_compositor_interface, min(version, 1U)));
-	}
-}
-
-void registry_remove(void*, wl_registry*, uint32_t) {
-}
-
 optional<Identity> query_renderer() {
 	auto* const display{wl_display_connect(nullptr)};
 	if(!display) {
 		return nullopt;
 	}
-	auto* const                    registry{wl_display_get_registry(display)};
-	wl_compositor*                 compositor{};
-	constexpr wl_registry_listener k_listener{registry_global, registry_remove};
-	if(!registry || wl_registry_add_listener(registry, &k_listener, &compositor) < 0 ||
-		wl_display_roundtrip(display) < 0 || !compositor) {
-		return nullopt;
-	}
-	auto* const surface{wl_compositor_create_surface(compositor)};
+	auto* const compositor{DriverProbe::bind_compositor(display)};
+	auto* const surface{compositor ? wl_compositor_create_surface(compositor) : nullptr};
 	if(!surface) {
 		return nullopt;
 	}
@@ -93,29 +77,13 @@ optional<Identity> query_renderer() {
 		!eglBindAPI(EGL_OPENGL_ES_API)) {
 		return nullopt;
 	}
-	// Match the real backend's window config and context, including alpha.
-	constexpr EGLint k_config_attributes[]{
-		EGL_SURFACE_TYPE,
-		EGL_WINDOW_BIT,
-		EGL_RED_SIZE,
-		8,
-		EGL_GREEN_SIZE,
-		8,
-		EGL_BLUE_SIZE,
-		8,
-		EGL_ALPHA_SIZE,
-		8,
-		EGL_RENDERABLE_TYPE,
-		EGL_OPENGL_ES3_BIT,
-		EGL_NONE,
-	};
 	EGLConfig config{};
 	EGLint    count{};
-	if(!eglChooseConfig(egl_display, k_config_attributes, &config, 1, &count) || count == 0) {
+	if(!eglChooseConfig(egl_display, EglConfig::k_config_attributes.data(), &config, 1, &count) || count == 0) {
 		return nullopt;
 	}
-	constexpr EGLint k_context_attributes[]{EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
-	const auto       context{eglCreateContext(egl_display, config, EGL_NO_CONTEXT, k_context_attributes)};
+	const auto context{
+		eglCreateContext(egl_display, config, EGL_NO_CONTEXT, EglConfig::k_context_attributes.data())};
 	if(context == EGL_NO_CONTEXT) {
 		return nullopt;
 	}
@@ -132,116 +100,14 @@ optional<Identity> query_renderer() {
 		!copy_string(result.version_, reinterpret_cast<const char*>(glGetString(GL_VERSION)))) {
 		return nullopt;
 	}
-	// This runs only in a disposable child. _exit closes its connection and
-	// releases all driver resources without running potentially slow destructors.
 	return result;
 }
 
-optional<Identity> probe(const string& vendor_file, Clock::time_point deadline) {
-	if(Clock::now() >= deadline) {
-		return nullopt;
-	}
-	int descriptors[2]{};
-	if(pipe2(descriptors, O_CLOEXEC | O_NONBLOCK) != 0) {
-		return nullopt;
-	}
-	const auto child{fork()};
-	if(child == 0) {
-		close(descriptors[0]);
-		// A failed candidate should not pollute the application's own log.
-		const auto null_fd{open("/dev/null", O_WRONLY | O_CLOEXEC)};
-		if(null_fd >= 0) {
-			dup2(null_fd, STDERR_FILENO);
-			dup2(null_fd, STDOUT_FILENO);
-			close(null_fd);
-		}
-		if(!vendor_file.empty() && setenv(k_vendor_files_env, vendor_file.c_str(), 1) != 0) {
-			_exit(1);
-		}
-		const auto identity{query_renderer()};
-		if(!identity) {
-			_exit(1);
-		}
-		ssize_t written{};
-		do {
-			written = write(descriptors[1], &*identity, sizeof(Identity));
-		} while(written < 0 && errno == EINTR);
-		_exit(written == sizeof(Identity) ? 0 : 1);
-	}
-	close(descriptors[1]);
-	if(child < 0) {
-		close(descriptors[0]);
-		return nullopt;
-	}
-
-	Identity result{};
-	size_t   received{};
-	while(received < sizeof(result)) {
-		const auto remaining{chrono::duration_cast<chrono::milliseconds>(deadline - Clock::now())};
-		if(remaining.count() <= 0) {
-			break;
-		}
-		pollfd     descriptor{descriptors[0], POLLIN, 0};
-		const auto ready{poll(&descriptor, 1, static_cast<int>(remaining.count()))};
-		if(ready < 0 && errno == EINTR) {
-			continue;
-		}
-		if(ready <= 0) {
-			break;
-		}
-		const auto count{read(descriptors[0], reinterpret_cast<char*>(&result) + received, sizeof(result) - received)};
-		if(count < 0 && (errno == EINTR || errno == EAGAIN)) {
-			continue;
-		}
-		if(count <= 0) {
-			break;
-		}
-		received += static_cast<size_t>(count);
-	}
-	close(descriptors[0]);
-
-	int   status{};
-	pid_t reaped{};
-	do {
-		reaped = waitpid(child, &status, WNOHANG);
-		if(reaped == 0 && Clock::now() < deadline) {
-			poll(nullptr, 0, 1);
-		}
-	} while((reaped == 0 && Clock::now() < deadline) || (reaped < 0 && errno == EINTR));
-	if(reaped == 0) {
-		kill(child, SIGKILL);
-		do {
-			reaped = waitpid(child, &status, 0);
-		} while(reaped < 0 && errno == EINTR);
-		return nullopt;
-	}
-	if(reaped != child || !WIFEXITED(status) || WEXITSTATUS(status) != 0 || received != sizeof(result)) {
-		return nullopt;
-	}
-	return result;
-}
-
-vector<string> vendor_files() {
-	vector<string> result{};
-	// GLVND's standard discovery directories. Custom discovery settings are
-	// respected by skipping automatic selection altogether.
-	for(const auto* directory : {"/etc/glvnd/egl_vendor.d", "/usr/share/glvnd/egl_vendor.d"}) {
-		error_code                     error{};
-		vector<string>                 files{};
-		filesystem::directory_iterator entry(directory, error), end;
-		while(!error && entry != end) {
-			if(entry->is_regular_file(error) && entry->path().extension() == ".json") {
-				auto path{entry->path().string()};
-				if(!path.contains(':')) {
-					files.push_back(std::move(path));
-				}
-			}
-			entry.increment(error);
-		}
-		ranges::sort(files);
-		result.insert(result.end(), files.begin(), files.end());
-	}
-	return result;
+bool query(span<byte> out) {
+	const auto identity{query_renderer()};
+	if(identity)
+		memcpy(out.data(), &*identity, sizeof(Identity));
+	return identity.has_value();
 }
 
 }
@@ -262,34 +128,19 @@ void select_for_wayland() {
 		getgid() != getegid()) {
 		return;
 	}
-	const auto files{vendor_files()};
-	if(files.size() < 2) {
-		return;
-	}
-
 	// Probing EGL in the parent would retain every enumerated vendor and its
 	// compiler dependencies. Fork before threads/EGL exist, keeping those
 	// allocations in short-lived children instead.
-	const auto deadline{Clock::now() + k_selection_timeout};
-	const auto original{probe({}, min(deadline, Clock::now() + k_probe_timeout))};
-	if(!original) {
-		return;
-	}
-	for(const auto& file : files) {
-		const auto candidate{probe(file, min(deadline, Clock::now() + k_probe_timeout))};
-		if(candidate && *candidate == *original) {
-			if(setenv(k_vendor_files_env, file.c_str(), 0) == 0) {
-				Log::logger(Log::LogLevel::Debug,
-					R"_(Selected EGL vendor file="{}", renderer="{}")_",
-					file,
-					original->renderer_.data());
-			}
-			return;
-		}
-		if(Clock::now() >= deadline) {
-			break;
-		}
-	}
+	const auto file{DriverProbe::select({
+		.env               = k_vendor_files_env,
+		.directories       = {"/etc/glvnd/egl_vendor.d", "/usr/share/glvnd/egl_vendor.d"},
+		.probe_timeout     = k_probe_timeout,
+		.selection_timeout = k_selection_timeout,
+		.query             = query,
+		.result_size       = sizeof(Identity),
+	})};
+	if(file && setenv(k_vendor_files_env, file->c_str(), 0) == 0)
+		Log::logger(Log::LogLevel::Debug, R"_(Selected EGL vendor file="{}")_", *file);
 	// An unavailable or unrecognized setup retains EGL's normal selection.
 }
 

@@ -1,3 +1,4 @@
+#include "backend/ipc.hpp"
 #include "backend/wminfo/sway.hpp"
 
 #include <algorithm>
@@ -65,10 +66,7 @@ namespace {
 using Sway::Update;
 using namespace WmInfo::Detail;
 
-// i3 IPC: every message is this magic, a payload length and a type, both native-endian, then the payload.
-constexpr string_view k_magic{"i3-ipc"};
-constexpr size_t      k_header_size{k_magic.size() + 2 * sizeof(uint32_t)};
-constexpr size_t      k_max_message{size_t{16} * 1024 * 1024};
+using Ipc::I3::k_header_size;
 
 enum class Message : uint32_t {
 	GetWorkspaces = 1,
@@ -98,59 +96,9 @@ Timer::EventHandle refresh_timer{};
 
 void (*listener)(Update){};
 
-bool write_message(int fd, Message type, string_view payload) {
-	string     out(k_header_size + payload.size(), '\0');
-	const auto length{static_cast<uint32_t>(payload.size())};
-	const auto code{to_underlying(type)};
-	ranges::copy(k_magic, out.begin());
-	memcpy(out.data() + k_magic.size(), &length, sizeof(length));
-	memcpy(out.data() + k_magic.size() + sizeof(length), &code, sizeof(code));
-	ranges::copy(payload, out.begin() + static_cast<ptrdiff_t>(k_header_size));
-	return send_all(fd, out, "Sway");
-}
-
-bool read_exact(int fd, char* out, size_t size) {
-	for(size_t got{}; got < size;) {
-		const ssize_t n{read(fd, out + got, size - got)};
-		if(n == -1 && errno == EINTR)
-			continue;
-		if(n <= 0) {
-			Log::logger(Log::LogLevel::Warning,
-				"Sway: read failed: {}",
-				n == 0 ? "connection closed" : strerror(errno));
-			return false;
-		}
-		got += static_cast<size_t>(n);
-	}
-	return true;
-}
-
-// Reads one reply on a blocking socket; events never arrive on a socket that has not subscribed.
-optional<string> read_reply(int fd) {
-	array<char, k_header_size> header{};
-	if(!read_exact(fd, header.data(), header.size()))
-		return nullopt;
-	if(string_view{header.data(), k_magic.size()} != k_magic) {
-		Log::logger(Log::LogLevel::Warning, "Sway: bad reply header");
-		return nullopt;
-	}
-	uint32_t length{};
-	memcpy(&length, header.data() + k_magic.size(), sizeof(length));
-	if(length > k_max_message) {
-		Log::logger(Log::LogLevel::Warning, "Sway: reply of {} bytes is too long", length);
-		return nullopt;
-	}
-	string payload(length, '\0');
-	if(!read_exact(fd, payload.data(), payload.size()))
-		return nullopt;
-	return payload;
-}
-
 template<typename T>
 [[nodiscard]] bool query(int fd, Message type, T& out) {
-	if(!write_message(fd, type, {}))
-		return false;
-	const auto reply{read_reply(fd)};
+	const auto reply{Ipc::I3::request(fd, to_underlying(type), {}, "Sway")};
 	if(!reply)
 		return false;
 	if(const auto error{glz::read<k_read_opts>(out, *reply)}) {
@@ -309,19 +257,10 @@ Update handle_window_event(string_view payload) {
 bool handle_events(Update& changed) {
 	size_t start{};
 	while(event_buffer.size() - start >= k_header_size) {
-		const string_view header{string_view{event_buffer}.substr(start, k_header_size)};
-		if(!header.starts_with(k_magic)) {
-			Log::logger(Log::LogLevel::Warning, "Sway: bad event header");
+		const auto header{Ipc::I3::parse_header(string_view{event_buffer}.substr(start, k_header_size), "Sway")};
+		if(!header)
 			return false;
-		}
-		uint32_t length{};
-		uint32_t type{};
-		memcpy(&length, header.data() + k_magic.size(), sizeof(length));
-		memcpy(&type, header.data() + k_magic.size() + sizeof(length), sizeof(type));
-		if(length > k_max_message) {
-			Log::logger(Log::LogLevel::Warning, "Sway: event of {} bytes is too long", length);
-			return false;
-		}
+		const auto [length, type]{*header};
 		if(event_buffer.size() - start - k_header_size < length)
 			break;
 		const string_view payload{string_view{event_buffer}.substr(start + k_header_size, length)};
@@ -357,13 +296,17 @@ bool start() {
 
 	// Subscribe before the first query so no event between the two is lost.
 	event_fd = connect_unix(socket_path, "Sway");
-	if(event_fd == -1 ||
-		!write_message(event_fd, Message::Subscribe, R"(["workspace","window","output","shutdown"])")) {
+	const auto reply{event_fd == -1 ? nullopt
+									: Ipc::I3::request(event_fd,
+										  to_underlying(Message::Subscribe),
+										  R"(["workspace","window","output","shutdown"])",
+										  "Sway")};
+	if(!reply) {
 		Log::logger(Log::LogLevel::Error, R"_(Sway: cannot subscribe to events, path="{}")_", socket_path);
 		stop();
 		return false;
 	}
-	if(const auto reply{read_reply(event_fd)}; !reply || reply->find("true") == string::npos) {
+	if(reply->find("true") == string::npos) {
 		Log::logger(Log::LogLevel::Error, "Sway: subscription refused");
 		stop();
 		return false;

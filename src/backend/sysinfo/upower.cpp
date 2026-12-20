@@ -6,6 +6,7 @@
 #include <sys/epoll.h>
 #include <systemd/sd-bus.h>
 
+#include "backend/dbus.hpp"
 #include "backend/sysinfo/source.hpp"
 
 using namespace std;
@@ -17,7 +18,7 @@ constexpr const char* k_root_path{"/org/freedesktop/UPower"};
 constexpr const char* k_root_iface{"org.freedesktop.UPower"};
 constexpr const char* k_display_path{"/org/freedesktop/UPower/devices/DisplayDevice"};
 constexpr const char* k_device_iface{"org.freedesktop.UPower.Device"};
-constexpr const char* k_props_iface{"org.freedesktop.DBus.Properties"};
+using DBus::k_props_iface;
 
 constexpr uint64_t k_call_timeout_us{2'000'000};
 

@@ -18,6 +18,7 @@
 #include "backend/wifi/wifi.hpp"
 #include "graphics/image.hpp"
 #include "graphics/renderer.hpp"
+#include "utils/memory.hpp"
 
 using namespace std;
 using namespace std::chrono;
@@ -38,7 +39,7 @@ constexpr float k_switch_size{36.f};
 constexpr float k_switch_icon{22.f};
 constexpr float k_chevron{14.f};
 
-constexpr float k_grid_width{420.f - 2.f * k_padding - k_gap};
+constexpr float k_grid_width{ControlCenter::k_width - 2.f * k_padding - k_gap};
 constexpr float k_cell_weight{3.f};
 constexpr float k_toggle_weight{2.f};
 constexpr float k_switch_text_inset{2.f * k_switch_padding + k_switch_size + 10.f};
@@ -108,9 +109,7 @@ void set_cached(Handle h, string& cache, string s) {
 	context->text(h).set_text(cache);
 }
 
-void release(string& s) {
-	string{}.swap(s);
-}
+using Utils::release;
 
 Handle make_box(Handle parent, const Object::LayoutData& layout) {
 	const Handle h{context->create_group(parent)};
@@ -220,7 +219,7 @@ void update_wifi(bool should_animate) {
 	const Wifi::State st{Wifi::get_state()};
 	if(shown_wifi != st.status) {
 		shown_wifi = st.status;
-		set_switch(Id::Wifi, st.status >= Wifi::Status::Disconnected, should_animate);
+		set_switch(Id::Wifi, st.status != Wifi::Status::Unavailable && st.status != Wifi::Status::Off, should_animate);
 	}
 	string_view text{};
 	switch(st.status) {
@@ -402,7 +401,7 @@ void build_switches() {
 	context->set_size_mode(grid, Object::Axis::Horizontal, Object::SizeMode::Grow);
 
 	const Handle card{make_card(grid,
-		{.padding_ = Object::Insets::all(k_switch_padding), .spacing_ = 16.f, .dir_ = Object::Direction::Column,})};
+		{.padding_ = Object::Insets::all(k_switch_padding), .spacing_ = 16.f, .dir_ = Object::Direction::Column}),};
 	context->set_size_mode(card, Object::Axis::Vertical, Object::SizeMode::Fit);
 	context->set_grow(card, Object::Axis::Horizontal, {.weight_ = k_cell_weight});
 	make_cell(card, Id::Wifi, "wifi", "Wi-Fi");

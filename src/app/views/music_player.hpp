@@ -6,6 +6,10 @@
 
 namespace MusicPlayerView {
 
+/// @brief Size of the expanded player.
+inline constexpr float k_width{410.f};
+inline constexpr float k_height{165.f};
+
 /// @brief Font handles used by the music player view.
 struct Fonts {
 	FontHandle title_{};

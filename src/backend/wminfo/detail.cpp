@@ -7,7 +7,6 @@
 #include <string>
 
 #include <fcntl.h>
-#include <malloc.h>
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <sys/un.h>
@@ -18,18 +17,6 @@
 using namespace std;
 
 namespace WmInfo::Detail {
-
-namespace {
-
-constexpr timeval k_ipc_timeout{.tv_sec = 1, .tv_usec = 0};
-
-}
-
-void trim_heap() {
-#ifdef __GLIBC__
-	malloc_trim(0);
-#endif
-}
 
 Update commit(Monitors& monitors,
 	Workspaces&         workspaces,
@@ -47,43 +34,6 @@ Update commit(Monitors& monitors,
 	workspaces = new_workspaces;
 	active     = new_active;
 	return changed;
-}
-
-int connect_unix(string_view path, string_view tag) {
-	sockaddr_un addr{.sun_family = AF_UNIX, .sun_path = {}};
-	if(path.size() >= sizeof(addr.sun_path)) {
-		Log::logger(Log::LogLevel::Warning, R"_({}: socket path too long, path="{}")_", tag, path);
-		return -1;
-	}
-	ranges::copy(path, addr.sun_path);
-
-	const int fd{socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0)};
-	if(fd == -1) {
-		Log::logger(Log::LogLevel::Warning, "{}: socket failed: {}", tag, strerror(errno));
-		return -1;
-	}
-	if(connect(fd, reinterpret_cast<const sockaddr*>(&addr), sizeof(addr)) == -1) {
-		Log::logger(Log::LogLevel::Warning, R"_({}: connect failed: {}, path="{}")_", tag, strerror(errno), path);
-		close(fd);
-		return -1;
-	}
-	setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &k_ipc_timeout, sizeof(k_ipc_timeout));
-	setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &k_ipc_timeout, sizeof(k_ipc_timeout));
-	return fd;
-}
-
-bool send_all(int fd, string_view data, string_view tag) {
-	for(size_t sent{}; sent < data.size();) {
-		const ssize_t n{send(fd, data.data() + sent, data.size() - sent, MSG_NOSIGNAL)};
-		if(n == -1 && errno == EINTR)
-			continue;
-		if(n <= 0) {
-			Log::logger(Log::LogLevel::Warning, "{}: send failed: {}", tag, strerror(errno));
-			return false;
-		}
-		sent += static_cast<size_t>(n);
-	}
-	return true;
 }
 
 bool set_nonblocking(int fd, string_view tag) {

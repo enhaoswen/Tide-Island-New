@@ -28,6 +28,7 @@ pkg_check_modules(HARFBUZZ REQUIRED harfbuzz)
 pkg_check_modules(FONTCONFIG REQUIRED IMPORTED_TARGET fontconfig)
 pkg_check_modules(PIPEWIRE REQUIRED IMPORTED_TARGET libpipewire-0.3)
 pkg_check_modules(XKBCOMMON REQUIRED IMPORTED_TARGET xkbcommon>=1.8)
+pkg_check_modules(SYSTEMD REQUIRED IMPORTED_TARGET libsystemd)
 
 find_package(Freetype REQUIRED)
 
@@ -92,6 +93,10 @@ set(SRC
         src/app/views/custom_view.cpp
         src/app/views/control_center.cpp
         src/app/views/control_center.hpp
+        src/app/views/cc_wifi.cpp
+        src/app/views/cc_wifi.hpp
+        src/app/views/cc_bt.cpp
+        src/app/views/cc_bt.hpp
 )
 
 add_library(tide_app STATIC ${SRC})

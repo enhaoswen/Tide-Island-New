@@ -9,6 +9,7 @@
 #include <wayland-client.h>
 #include <wayland-egl.h>
 
+#include "gpu/egl_config.hpp"
 #include "gpu/egl_vendor.hpp"
 #include "gpu/gpu_surface.hpp"
 #include "utils/log.hpp"
@@ -74,30 +75,12 @@ void init(wl_display* display, wl_surface* surface, uint32_t buffer_width, uint3
 		Log::fatal("eglBindAPI failed");
 	}
 
-	constexpr array<EGLint, 13> k_attribs{
-		EGL_SURFACE_TYPE,
-		EGL_WINDOW_BIT,
-		EGL_RED_SIZE,
-		8,
-		EGL_GREEN_SIZE,
-		8,
-		EGL_BLUE_SIZE,
-		8,
-		EGL_ALPHA_SIZE,
-		8,
-		EGL_RENDERABLE_TYPE,
-		EGL_OPENGL_ES3_BIT,
-		EGL_NONE,
-	};
-
 	EGLint count{};
-	if(!eglChooseConfig(egl_display, k_attribs.data(), &egl_config, 1, &count) || count == 0) {
+	if(!eglChooseConfig(egl_display, EglConfig::k_config_attributes.data(), &egl_config, 1, &count) || count == 0) {
 		Log::fatal("eglChooseConfig failed");
 	}
 
-	constexpr array<EGLint, 3> k_ctx_attribs{EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
-
-	egl_context = eglCreateContext(egl_display, egl_config, EGL_NO_CONTEXT, k_ctx_attribs.data());
+	egl_context = eglCreateContext(egl_display, egl_config, EGL_NO_CONTEXT, EglConfig::k_context_attributes.data());
 	if(egl_context == EGL_NO_CONTEXT) {
 		Log::fatal("eglCreateContext failed");
 	}

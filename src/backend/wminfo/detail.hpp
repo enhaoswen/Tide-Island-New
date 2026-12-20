@@ -11,7 +11,9 @@
 #include <utility>
 #include <vector>
 
+#include "backend/ipc.hpp"
 #include "backend/wminfo/wminfo.hpp"
+#include "utils/memory.hpp"
 
 // Helpers shared by the backends; private to the wminfo layer.
 
@@ -47,11 +49,8 @@ constexpr uint16_t to_u16(int64_t v) {
 	return static_cast<uint16_t>(std::clamp<int64_t>(v, 0, UINT16_MAX));
 }
 
-/// @brief Frees a container's storage; assigning {} keeps the capacity.
-template<typename C>
-void release(C& c) {
-	C{c.get_allocator()}.swap(c);
-}
+using Utils::release;
+using Utils::trim_heap;
 
 /// @brief The focused window's strings, kept in a backend's arena.
 class Focus {
@@ -86,8 +85,6 @@ private:
 	std::pmr::string app_id_;
 };
 
-/// @brief Returns freed heap memory to the system.
-void trim_heap();
 
 /// @brief Calls the listener if anything changed.
 inline void notify(void (*listener)(Update), Update u) {
@@ -104,12 +101,8 @@ Update commit(Monitors& monitors,
 	const Workspaces&   new_workspaces,
 	int32_t             new_active);
 
-/// @brief Connects a blocking stream socket to a Unix path with 1 s send and receive timeouts, so a hung
-/// compositor cannot hang the island; returns -1 and logs under `tag` on failure.
-[[nodiscard]] int connect_unix(std::string_view path, std::string_view tag);
-
-/// @brief Writes all of data; logs under `tag` and returns false on failure.
-[[nodiscard]] bool send_all(int fd, std::string_view data, std::string_view tag);
+using Ipc::connect_unix;
+using Ipc::send_all;
 
 /// @brief Sets O_NONBLOCK; logs under `tag` and returns false on failure.
 [[nodiscard]] bool set_nonblocking(int fd, std::string_view tag);
