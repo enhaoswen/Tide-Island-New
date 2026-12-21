@@ -23,7 +23,6 @@ namespace {
 
 constexpr float k_width{440.f};
 constexpr float k_padding{16.f};
-constexpr float k_card_radius{18.f};
 constexpr Color k_card{1.f, 1.f, 1.f, .1f};
 constexpr Color k_dim{1.f, 1.f, 1.f, .6f};
 constexpr Color k_faint{1.f, 1.f, 1.f, .35f};
@@ -31,9 +30,9 @@ constexpr Color k_accent{.04f, .5f, 1.f, 1.f};
 constexpr Color k_track_off{1.f, 1.f, 1.f, .16f};
 
 constexpr float k_back{36.f};
-constexpr float k_track_w{52.f};
-constexpr float k_track_h{30.f};
-constexpr float k_knob{26.f};
+constexpr float k_track_w{44.f};
+constexpr float k_track_h{26.f};
+constexpr float k_knob{22.f};
 constexpr float k_badge{36.f};
 constexpr float k_icon{20.f};
 constexpr float k_mark{16.f};
@@ -41,12 +40,9 @@ constexpr float k_row_h{40.f};
 constexpr float k_scan{24.f};
 
 constexpr size_t k_rows{24};
-constexpr size_t k_visible_rows{4};
-constexpr float  k_list_pad{6.f};
-constexpr float  k_list_width{k_width - 2.f * k_padding};
 constexpr size_t k_max_password{64};
-constexpr float  k_card_inner{k_width - 4.f * k_padding};
-constexpr float  k_text_max{k_card_inner - k_badge - k_mark - 28.f};
+constexpr float  k_content{k_width - 2.f * k_padding};
+constexpr float  k_text_max{k_content - k_badge - k_mark - 28.f};
 
 struct Row {
 	Handle box{}, icon{}, name{}, lock{};
@@ -58,8 +54,8 @@ struct Row {
 struct Nodes {
 	Handle content_{};
 	Handle track_{};
-	Handle current_label_{}, current_card_{}, current_name_{}, current_status_{};
-	Handle others_header_{}, others_card_{}, list_{}, scan_icon_{}, scan_text_{};
+	Handle current_label_{}, current_row_{}, current_name_{}, current_status_{};
+	Handle others_header_{}, viewport_{}, list_{}, scan_icon_{}, scan_text_{};
 
 	Handle prompt_{}, prompt_label_{}, message_{};
 
@@ -109,15 +105,6 @@ Handle make_box(Handle parent, const Object::LayoutData& layout) {
 	return h;
 }
 
-Handle make_card(Handle parent, const Object::LayoutData& layout) {
-	const Handle h{context->create_rect(parent, Object::RectDesc{.color_ = k_card, .radius_ = k_card_radius})};
-	context->set_layout(h, layout);
-	context->set_size_mode(h, Object::Axis::Horizontal, Object::SizeMode::Grow);
-	context->set_size_mode(h, Object::Axis::Vertical, Object::SizeMode::Fit);
-	context->set_clip(h, true);
-	return h;
-}
-
 Handle make_label(Handle parent, string_view text) {
 	const Handle h{Widgets::make_text(*context, parent, fonts.caption_font, k_dim)};
 	context->text(h).set_text(text);
@@ -160,7 +147,7 @@ void update_current(const Wifi::State& st) {
 	const bool has_current{!st.ssid.empty()
 		&& (st.status == Wifi::Status::Connected || st.status == Wifi::Status::Connecting)};
 	context->set_visible(n.current_label_, has_current);
-	context->set_visible(n.current_card_, has_current);
+	context->set_visible(n.current_row_, has_current);
 	if(!has_current)
 		return;
 	context->text(n.current_name_).set_text(Widgets::elide(st.ssid, fonts.label_font, k_text_max));
@@ -191,14 +178,11 @@ void show_message(string_view text) {
 	context->text(n.message_).set_text(text);
 }
 
-float list_height(size_t rows) {
-	return static_cast<float>(rows) * k_row_h + 2.f * k_list_pad;
-}
-
 void apply_scroll() {
-	const float view{list_height(min(used_rows, k_visible_rows))};
-	scroll_y = clamp(scroll_y, 0.f, list_height(used_rows) - view);
-	context->set_prop(n.others_card_, Prop::H, view);
+	// The viewport takes whatever height the page leaves, which only layout knows.
+	context->layout();
+	const float list{static_cast<float>(used_rows) * k_row_h + k_padding};
+	scroll_y = clamp(scroll_y, 0.f, max(0.f, list - context->get_frame(n.viewport_).height_));
 	context->set_pos(n.list_, 0.f, -scroll_y);
 }
 
@@ -237,9 +221,9 @@ void update_rows(bool is_on) {
 		release(n.rows_[i].ssid);
 	}
 	used_rows = used;
-	apply_scroll();
 	context->set_visible(n.others_header_, is_on && prompt_ssid.empty());
-	context->set_visible(n.others_card_, used > 0 && prompt_ssid.empty());
+	context->set_visible(n.viewport_, used > 0 && prompt_ssid.empty());
+	apply_scroll();
 }
 
 void update_scan() {
@@ -382,20 +366,30 @@ void build_header() {
 
 void build_current() {
 	n.current_label_ = make_label(n.content_, "Current Network");
-	n.current_card_  = make_card(n.content_,
-		{.padding_ = Object::Insets::all(12.f), .spacing_ = 12.f, .align_ = Object::Alignment::Center});
+	n.current_row_  = make_box(n.content_,
+		{.padding_ = Object::Insets::xy(0.f, 4.f), .spacing_ = 12.f, .align_ = Object::Alignment::Center});
+	context->set_size_mode(n.current_row_, Object::Axis::Horizontal, Object::SizeMode::Grow);
 
-	const Handle badge{context->create_rect(n.current_card_,
+	const Handle badge{context->create_rect(n.current_row_,
 		Object::RectDesc{.frame_ = {.width_ = k_badge, .height_ = k_badge}, .color_ = k_accent, .radius_ = k_badge / 2.f})};
 	context->set_layout(badge, {.align_ = Object::Alignment::Center, .justify_ = Object::Justify::Center});
 	make_icon(badge, "wifi_3", k_icon, Color::k_white);
 
-	const Handle text{make_box(n.current_card_, {.spacing_ = 2.f, .dir_ = Object::Direction::Column})};
+	const Handle text{make_box(n.current_row_, {.spacing_ = 2.f, .dir_ = Object::Direction::Column})};
 	context->set_size_mode(text, Object::Axis::Horizontal, Object::SizeMode::Grow);
 	n.current_name_   = Widgets::make_text(*context, text, fonts.label_font, Color::k_white);
 	n.current_status_ = Widgets::make_text(*context, text, fonts.caption_font, k_dim);
 
-	make_icon(n.current_card_, "check", k_mark, k_accent);
+	make_icon(n.current_row_, "check", k_mark, k_accent);
+}
+
+void build_prompt() {
+	n.prompt_ = make_box(n.content_, {.spacing_ = 8.f, .dir_ = Object::Direction::Column});
+	n.prompt_label_ = make_label(n.prompt_, {});
+	context->set_visible(n.prompt_, false);
+	n.message_ = make_label(n.content_, {});
+	context->text(n.message_).set_color(Color::k_white);
+	context->set_visible(n.message_, false);
 }
 
 void build_others() {
@@ -405,21 +399,23 @@ void build_others() {
 	make_label(n.others_header_, "Other Networks");
 
 	const Handle scan{context->create_group(n.others_header_, {.height_ = k_scan})};
-	context->set_layout(scan, {.padding_ = Object::Insets::xy(6.f, 0.f), .align_ = Object::Alignment::Center});
+	context->set_layout(scan, {.padding_ = {.left_ = 12.f}, .align_ = Object::Alignment::Center});
 	context->set_size_mode(scan, Object::Axis::Horizontal, Object::SizeMode::Fit);
 	context->on_click(scan, on_scan_click);
 	n.scan_icon_ = make_icon(scan, "refresh", k_mark, k_dim);
 	n.scan_text_ = make_label(scan, "Scanning…");
 
-	// No layout on the card: it would put the list back at the top each time it runs.
-	n.others_card_ = context->create_rect(n.content_, Object::RectDesc{.color_ = k_card, .radius_ = k_card_radius});
-	context->set_size_mode(n.others_card_, Object::Axis::Horizontal, Object::SizeMode::Grow);
-	context->set_clip(n.others_card_, true);
-	context->on(n.others_card_, Object::EventType::Scroll, on_scroll);
+	build_prompt();
 
-	n.list_ = context->create_group(n.others_card_, {.width_ = k_list_width});
-	context->set_layout(n.list_,
-		{.padding_ = Object::Insets::xy(12.f, k_list_pad), .dir_ = Object::Direction::Column});
+	// No layout on the viewport: it would put the list back at the top each time it runs.
+	n.viewport_ = context->create_group(n.content_);
+	context->set_size_mode(n.viewport_, Object::Axis::Horizontal, Object::SizeMode::Grow);
+	context->set_size_mode(n.viewport_, Object::Axis::Vertical, Object::SizeMode::Grow);
+	context->set_clip(n.viewport_, true);
+	context->on(n.viewport_, Object::EventType::Scroll, on_scroll);
+
+	n.list_ = context->create_group(n.viewport_, {.width_ = k_content});
+	context->set_layout(n.list_, {.padding_ = {.bottom_ = k_padding}, .dir_ = Object::Direction::Column});
 	context->set_size_mode(n.list_, Object::Axis::Vertical, Object::SizeMode::Fit);
 
 	for(size_t i{}; i < k_rows; ++i) {
@@ -442,15 +438,6 @@ void build_others() {
 	}
 }
 
-void build_prompt() {
-	n.prompt_ = make_box(n.content_, {.spacing_ = 8.f, .dir_ = Object::Direction::Column});
-	n.prompt_label_ = make_label(n.prompt_, {});
-	context->set_visible(n.prompt_, false);
-	n.message_ = make_label(n.content_, {});
-	context->text(n.message_).set_color(Color::k_white);
-	context->set_visible(n.message_, false);
-}
-
 }
 
 void CcWifi::start(Object::Context& ctx, Handle page, ControlCenter::Fonts arg_fonts, void (*arg_on_back)()) {
@@ -465,15 +452,13 @@ void CcWifi::start(Object::Context& ctx, Handle page, ControlCenter::Fonts arg_f
 	n.content_ = ctx.create_group(page);
 	ctx.set_layout(page, {});
 	ctx.set_layout(n.content_,
-		{.padding_ = Object::Insets::all(k_padding), .spacing_ = 8.f, .dir_ = Object::Direction::Column});
+		{.padding_ = {k_padding, k_padding, k_padding, 0.f}, .spacing_ = 8.f, .dir_ = Object::Direction::Column});
 	ctx.set_size_mode(n.content_, Object::Axis::Horizontal, Object::SizeMode::Grow);
 	ctx.set_size_mode(n.content_, Object::Axis::Vertical, Object::SizeMode::Grow);
 
 	build_header();
 	build_current();
 	build_others();
-	build_prompt();
-	make_label(n.content_, "Network Settings…");
 
 	refresh();
 }
