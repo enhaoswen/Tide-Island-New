@@ -376,8 +376,9 @@ void build_others() {
 		context->set_layout(slot, {.align_ = Object::Alignment::Center, .justify_ = Object::Justify::Center});
 		r.icon = make_icon(slot, "wifi_1", k_icon, Color::k_white);
 
-		r.name = Widgets::make_text(*context, r.box, fonts.label_font, Color::k_white);
-		context->set_size_mode(r.name, Object::Axis::Horizontal, Object::SizeMode::Grow);
+		const Handle name_box{make_box(r.box, {})};
+		context->set_size_mode(name_box, Object::Axis::Horizontal, Object::SizeMode::Grow);
+		r.name = Widgets::make_text(*context, name_box, fonts.label_font, Color::k_white);
 		r.lock = make_icon(r.box, "lock", k_mark, k_faint);
 	}
 }
