@@ -33,7 +33,7 @@ constexpr float k_back{36.f};
 constexpr float k_track_w{44.f};
 constexpr float k_track_h{26.f};
 constexpr float k_knob{22.f};
-constexpr float k_badge{36.f};
+constexpr float k_slot{36.f};
 constexpr float k_icon{20.f};
 constexpr float k_mark{16.f};
 constexpr float k_row_h{40.f};
@@ -42,7 +42,7 @@ constexpr float k_scan{24.f};
 constexpr size_t k_rows{24};
 constexpr size_t k_max_password{64};
 constexpr float  k_content{k_width - 2.f * k_padding};
-constexpr float  k_text_max{k_content - k_badge - k_mark - 28.f};
+constexpr float  k_text_max{k_content - k_slot - k_mark - 28.f};
 
 struct Row {
 	Handle box{}, icon{}, name{}, lock{};
@@ -370,10 +370,9 @@ void build_current() {
 		{.padding_ = Object::Insets::xy(0.f, 4.f), .spacing_ = 12.f, .align_ = Object::Alignment::Center});
 	context->set_size_mode(n.current_row_, Object::Axis::Horizontal, Object::SizeMode::Grow);
 
-	const Handle badge{context->create_rect(n.current_row_,
-		Object::RectDesc{.frame_ = {.width_ = k_badge, .height_ = k_badge}, .color_ = k_accent, .radius_ = k_badge / 2.f})};
-	context->set_layout(badge, {.align_ = Object::Alignment::Center, .justify_ = Object::Justify::Center});
-	make_icon(badge, "wifi_3", k_icon, Color::k_white);
+	const Handle slot{context->create_group(n.current_row_, {.width_ = k_slot, .height_ = k_slot})};
+	context->set_layout(slot, {.align_ = Object::Alignment::Center, .justify_ = Object::Justify::Center});
+	make_icon(slot, "wifi_3", k_icon, Color::k_white);
 
 	const Handle text{make_box(n.current_row_, {.spacing_ = 2.f, .dir_ = Object::Direction::Column})};
 	context->set_size_mode(text, Object::Axis::Horizontal, Object::SizeMode::Grow);
@@ -427,7 +426,7 @@ void build_others() {
 		context->set_tag(r.box, static_cast<uint32_t>(i));
 		context->on_click(r.box, on_row_click);
 
-		const Handle slot{context->create_group(r.box, {.width_ = k_badge, .height_ = k_badge})};
+		const Handle slot{context->create_group(r.box, {.width_ = k_slot, .height_ = k_slot})};
 		context->set_layout(slot, {.align_ = Object::Alignment::Center, .justify_ = Object::Justify::Center});
 		r.icon = make_icon(slot, "wifi_1", k_icon, Color::k_white);
 
@@ -452,7 +451,7 @@ void CcWifi::start(Object::Context& ctx, Handle page, ControlCenter::Fonts arg_f
 	n.content_ = ctx.create_group(page);
 	ctx.set_layout(page, {});
 	ctx.set_layout(n.content_,
-		{.padding_ = {k_padding, k_padding, k_padding, 0.f}, .spacing_ = 8.f, .dir_ = Object::Direction::Column});
+		{.padding_ = {.left_ = k_padding, .top_ = k_padding, .right_ = k_padding, .bottom_ = 0.f}, .spacing_ = 8.f, .dir_ = Object::Direction::Column});
 	ctx.set_size_mode(n.content_, Object::Axis::Horizontal, Object::SizeMode::Grow);
 	ctx.set_size_mode(n.content_, Object::Axis::Vertical, Object::SizeMode::Grow);
 

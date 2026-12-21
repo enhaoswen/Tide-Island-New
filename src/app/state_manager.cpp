@@ -8,6 +8,7 @@
 #include "app/API.hpp"
 #include "app/island.hpp"
 #include "app/settings.hpp"
+#include "app/views/cc_bt.hpp"
 #include "app/views/cc_wifi.hpp"
 #include "app/views/control_center.hpp"
 #include "app/views/music_player.hpp"
@@ -204,7 +205,7 @@ void on_wifi_clicked();
 
 void on_bt_clicked();
 
-void on_wifi_back();
+void on_control_center_back();
 
 void on_swipe_page(const StateType page) {
 	resting_state = page;
@@ -345,10 +346,19 @@ Utils::trim_heap();
 					.label_font   = resources.label_,
 					.caption_font = resources.time_,
 				},
-				on_wifi_back);
+				on_control_center_back);
 			break;
 
 		case StateType::Bluetooth:
+			CcBT::start(ctx,
+				bg,
+				{
+					.major_font   = resources.main_font_,
+					.minor_font   = resources.artist_,
+					.label_font   = resources.label_,
+					.caption_font = resources.time_,
+				},
+				on_control_center_back);
 			break;
 	}
 
@@ -395,6 +405,9 @@ void stop() {
 		case StateType::Wifi:
 			CcWifi::stop();
 			break;
+		case StateType::Bluetooth:
+			CcBT::stop();
+			break;
 
 		default:
 			break;
@@ -413,7 +426,7 @@ void on_bt_clicked() {
 	StateManager::switch_state(StateType::Bluetooth);
 }
 
-void on_wifi_back() {
+void on_control_center_back() {
 	StateManager::switch_state(StateType::ControlCenter);
 }
 
