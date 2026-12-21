@@ -84,6 +84,8 @@ set(SRC
         src/app/views/swipe_view.cpp
         src/app/views/lyrics_view.cpp
         src/app/views/widgets.cpp
+        src/app/views/text_field.cpp
+        src/app/views/text_field.hpp
         src/music/spotify_bridge.cpp
         src/command/command.cpp
         src/app/state_manager.cpp

@@ -1,0 +1,221 @@
+#include "text_field.hpp"
+
+#include <algorithm>
+#include <cstring>
+
+#include <xkbcommon/xkbcommon-keysyms.h>
+
+#include "widgets.hpp"
+#include "graphics/text.hpp"
+#include "utils/memory.hpp"
+
+using namespace std;
+using Object::Handle;
+
+namespace {
+
+constexpr Color k_background{1.f, 1.f, 1.f, .1f};
+constexpr Color k_placeholder{1.f, 1.f, 1.f, .35f};
+
+constexpr float k_radius{14.f};
+constexpr float k_inset{14.f};
+constexpr float k_dot{7.f};
+constexpr float k_dot_step{11.f};
+constexpr float k_caret_width{1.5f};
+constexpr float k_caret_height{18.f};
+
+bool is_continuation(char c) {
+	return (static_cast<unsigned char>(c) & 0xC0) == 0x80;
+}
+
+size_t next_char(string_view s, size_t at) {
+	if(at < s.size())
+		++at;
+	while(at < s.size() && is_continuation(s[at]))
+		++at;
+	return at;
+}
+
+size_t previous_char(string_view s, size_t at) {
+	if(at > 0)
+		--at;
+	while(at > 0 && is_continuation(s[at]))
+		--at;
+	return at;
+}
+
+size_t count_chars(string_view s) {
+	return static_cast<size_t>(ranges::count_if(s, [](char c) { return !is_continuation(c); }));
+}
+
+}
+
+TextField::~TextField() {
+	wipe();
+}
+
+void TextField::start(Object::Context& ctx, Handle parent, const Desc& desc) {
+	stop();
+	ctx_  = &ctx;
+	desc_ = desc;
+	// Never reallocates while typing, which would leave unwiped copies of a password behind.
+	text_.reserve(desc.max_length_);
+
+	box_ = ctx.create_rect(parent,
+		Object::RectDesc{
+			.frame_  = {.width_ = desc.width_, .height_ = k_height},
+			.color_  = k_background,
+			.radius_ = k_radius,
+		});
+	ctx.on_click(box_, Object::EventCallback::bind<&TextField::on_click>(*this));
+	ctx.on_key(box_, Object::KeyCallback::bind<&TextField::on_key>(*this));
+
+	view_ = ctx.create_group(box_,
+		{.x_ = k_inset, .y_ = 0.f, .width_ = desc.width_ - 2.f * k_inset, .height_ = k_height});
+	ctx.set_clip(view_, true);
+	line_ = ctx.create_group(view_, {.width_ = desc.width_, .height_ = k_height});
+
+	const auto make_label = [&](const Color& color) {
+		const Text::Metrics m{Text::get_metrics(desc.font_)};
+		const Handle        h{Widgets::make_text(ctx, line_, desc.font_, color)};
+		ctx.set_pos(h, 0.f, (k_height - m.ascender_ - m.descender_) / 2.f);
+		return h;
+	};
+	placeholder_ = make_label(k_placeholder);
+	ctx.text(placeholder_).set_text(desc.placeholder_);
+	if(!desc.is_password_)
+		label_ = make_label(Color::k_white);
+
+	caret_node_ = ctx.create_rect(line_,
+		Object::RectDesc{
+			.frame_  = {.y_ = (k_height - k_caret_height) / 2.f, .width_ = k_caret_width, .height_ = k_caret_height},
+			.color_  = Color::k_white,
+			.radius_ = k_caret_width / 2.f,
+		});
+
+	ctx.set_focus(box_);
+	refresh();
+}
+
+void TextField::stop() {
+	if(!ctx_)
+		return;
+	ctx_->destroy(box_);
+	wipe();
+	Utils::release(text_);
+	Utils::release(dots_);
+	caret_ = 0;
+	desc_  = {};
+	box_ = view_ = line_ = label_ = placeholder_ = caret_node_ = {};
+	ctx_ = nullptr;
+}
+
+void TextField::wipe() {
+	// Erased characters linger past the end, so the whole buffer is cleared.
+	text_.resize(text_.capacity());
+	explicit_bzero(text_.data(), text_.size());
+	text_.clear();
+}
+
+void TextField::on_click([[maybe_unused]] const Object::Event& e) {
+	ctx_->set_focus(box_);
+}
+
+bool TextField::on_key(const Object::KeyEvent& e) {
+	switch(e.keysym_) {
+		case XKB_KEY_Escape:
+			if(!desc_.on_cancel_)
+				return false;
+			if(!e.is_repeat_)
+				desc_.on_cancel_();
+			return true;
+		case XKB_KEY_Return:
+		case XKB_KEY_KP_Enter:
+			if(!e.is_repeat_ && desc_.on_submit_)
+				desc_.on_submit_(text_);
+			return true;
+		case XKB_KEY_BackSpace:
+			erase(previous_char(text_, caret_), caret_);
+			return true;
+		case XKB_KEY_Delete:
+		case XKB_KEY_KP_Delete:
+			erase(caret_, next_char(text_, caret_));
+			return true;
+		case XKB_KEY_Left:
+		case XKB_KEY_KP_Left:
+			caret_ = previous_char(text_, caret_);
+			break;
+		case XKB_KEY_Right:
+		case XKB_KEY_KP_Right:
+			caret_ = next_char(text_, caret_);
+			break;
+		case XKB_KEY_Home:
+		case XKB_KEY_KP_Home:
+			caret_ = 0;
+			break;
+		case XKB_KEY_End:
+		case XKB_KEY_KP_End:
+			caret_ = text_.size();
+			break;
+		default:
+			if(e.text_.empty() || e.is_ctrl_ || e.is_alt_ || e.is_super_)
+				return false;
+			insert(e.text_);
+			return true;
+	}
+	refresh();
+	return true;
+}
+
+void TextField::insert(string_view s) {
+	if(text_.size() + s.size() > desc_.max_length_)
+		return;
+	text_.insert(caret_, s);
+	caret_ += s.size();
+	refresh();
+}
+
+void TextField::erase(size_t from, size_t to) {
+	if(from == to)
+		return;
+	text_.erase(from, to - from);
+	caret_ = from;
+	refresh();
+}
+
+float TextField::refresh_dots() {
+	const size_t count{count_chars(text_)};
+	while(dots_.size() > count) {
+		ctx_->destroy(dots_.back());
+		dots_.pop_back();
+	}
+	while(dots_.size() < count)
+		dots_.push_back(ctx_->create_rect(line_,
+			Object::RectDesc{
+				.frame_ =
+					{
+						.x_      = static_cast<float>(dots_.size()) * k_dot_step + (k_dot_step - k_dot) / 2.f,
+						.y_      = (k_height - k_dot) / 2.f,
+						.width_  = k_dot,
+						.height_ = k_dot,
+					},
+				.color_  = Color::k_white,
+				.radius_ = k_dot / 2.f,
+			}));
+	return static_cast<float>(count_chars(string_view{text_}.substr(0, caret_))) * k_dot_step;
+}
+
+float TextField::refresh_text() {
+	ctx_->text(label_).set_text(text_);
+	return caret_ == 0 ? 0.f : Text::draw(string_view{text_}.substr(0, caret_), desc_.font_).advance_x_;
+}
+
+void TextField::refresh() {
+	const float x{desc_.is_password_ ? refresh_dots() : refresh_text()};
+	ctx_->set_visible(placeholder_, text_.empty());
+	ctx_->set_pos(caret_node_, x, (k_height - k_caret_height) / 2.f);
+	// Scrolls just enough to keep the caret in view.
+	const float room{desc_.width_ - 2.f * k_inset - k_caret_width};
+	const float offset{-ctx_->get_frame(line_).x_};
+	ctx_->set_pos(line_, -clamp(offset, max(0.f, x - room), x), 0.f);
+}

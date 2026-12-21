@@ -488,6 +488,19 @@ public:
 	/// @brief Returns true while a press has turned into a drag.
 	[[nodiscard]] bool is_dragging() const { return is_dragging_; }
 
+	/// @brief Binds the callback run for keys while the node has focus; an empty one unbinds it.
+	bool on_key(Handle h, KeyCallback cb);
+
+	/// @brief Moves keyboard focus to a node, or clears it for an empty or dead handle.
+	void set_focus(Handle h);
+
+	/// @brief Returns the node with keyboard focus; empty once that node is destroyed.
+	[[nodiscard]] Handle get_focus() const { return is_alive(focused_) ? focused_ : Handle{}; }
+
+	// Runs right away: unlike pointer events, the caller needs to know whether the key was used.
+	/// @brief Sends a key to the focused node; returns true if its callback handled it.
+	bool dispatch_key(const KeyEvent& e);
+
 	/// @brief Sets the distance a pointer must move to start a drag.
 	void set_drag_threshold(float px) { drag_threshold_ = px; }
 
@@ -584,12 +597,15 @@ private:
 	SlotVec<Transform>                     transforms_;
 	std::unordered_map<uint16_t, GrowData> grow_;
 
+	std::unordered_map<uint16_t, KeyCallback> key_callbacks_;
+
 	Animator anim_;
 
 	std::vector<Event> events_;
 	size_t             event_head_{0};
 	Handle             hovered_{};
 	Handle             pressed_{};
+	Handle             focused_{};
 	Button             pressed_button_{Button::None};
 	float              px_{},      py_{};
 	float              center_x_{};

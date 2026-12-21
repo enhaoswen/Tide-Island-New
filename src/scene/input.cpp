@@ -270,6 +270,32 @@ void Context::pointer_cancel() {
 	has_pointer_ = false;
 }
 
+bool Context::on_key(const Handle h, const KeyCallback cb) {
+	if(!is_alive(h))
+		return false;
+	if(cb)
+		key_callbacks_.insert_or_assign(h.id_, cb);
+	else
+		key_callbacks_.erase(h.id_);
+	return true;
+}
+
+void Context::set_focus(const Handle h) {
+	focused_ = is_alive(h) ? h : Handle{};
+}
+
+bool Context::dispatch_key(const KeyEvent& e) {
+	const Handle h{get_focus()};
+	if(!h)
+		return false;
+	const auto it{key_callbacks_.find(h.id_)};
+	if(it == key_callbacks_.end())
+		return false;
+	// Copied out, so the callback may destroy its own node.
+	const KeyCallback cb{it->second};
+	return cb(e);
+}
+
 bool Context::poll_event(Event& out) {
 	while(event_head_ < events_.size()) {
 		const Event e{events_[event_head_++]};

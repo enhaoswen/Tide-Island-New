@@ -1,12 +1,14 @@
 #include "app/state_manager.hpp"
 
 #include <cmath>
+#include <utility>
 
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 #include "app/API.hpp"
 #include "app/island.hpp"
 #include "app/settings.hpp"
+#include "app/views/cc_wifi.hpp"
 #include "app/views/control_center.hpp"
 #include "app/views/music_player.hpp"
 #include "app/views/swipe_view.hpp"
@@ -202,6 +204,8 @@ void on_wifi_clicked();
 
 void on_bt_clicked();
 
+void on_wifi_back();
+
 void on_swipe_page(const StateType page) {
 	resting_state = page;
 	Island::set_state(page);
@@ -333,6 +337,17 @@ Utils::trim_heap();
 			break;
 
 		case StateType::Wifi:
+			CcWifi::start(ctx,
+				bg,
+				{
+					.major_font   = resources.main_font_,
+					.minor_font   = resources.artist_,
+					.label_font   = resources.label_,
+					.caption_font = resources.time_,
+				},
+				on_wifi_back);
+			break;
+
 		case StateType::Bluetooth:
 			break;
 	}
@@ -344,6 +359,19 @@ Utils::trim_heap();
 }
 
 void handle_key(const Wayland::KeyEvent& event) {
+	const auto has_modifier = [&event](Wayland::KeyModifier m) { return (event.modifiers & to_underlying(m)) != 0; };
+	if(ctx.dispatch_key({
+		   .keysym_    = event.keysym,
+		   .text_      = event.text,
+		   .is_shift_  = has_modifier(Wayland::KeyModifier::Shift),
+		   .is_ctrl_   = has_modifier(Wayland::KeyModifier::Ctrl),
+		   .is_alt_    = has_modifier(Wayland::KeyModifier::Alt),
+		   .is_super_  = has_modifier(Wayland::KeyModifier::Super),
+		   .is_repeat_ = event.is_repeat,
+	   })) {
+		Island::request_redraw(true);
+		return;
+	}
 	if(event.keysym == XKB_KEY_Escape && !event.is_repeat && is_expended(Island::get_state()))
 		switch_state(resting_state);
 }
@@ -364,6 +392,9 @@ void stop() {
 		case StateType::ControlCenter:
 			ControlCenter::stop();
 			break;
+		case StateType::Wifi:
+			CcWifi::stop();
+			break;
 
 		default:
 			break;
@@ -380,6 +411,10 @@ void on_wifi_clicked() {
 
 void on_bt_clicked() {
 	StateManager::switch_state(StateType::Bluetooth);
+}
+
+void on_wifi_back() {
+	StateManager::switch_state(StateType::ControlCenter);
 }
 
 }

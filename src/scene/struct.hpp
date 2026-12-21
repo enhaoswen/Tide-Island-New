@@ -6,6 +6,7 @@
 #include <limits>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -63,7 +64,7 @@ inline constexpr unsigned k_event_type_count{std::to_underlying(EventType::DragE
 struct Event {
 	Handle    target_;
 	uint32_t  tag_{};
-	float     x_{}, y_{};
+	float     x_{},  y_{};
 	float     dx_{}, dy_{};
 	float     center_x_{};
 	EventType type_{};
@@ -79,8 +80,8 @@ public:
 
 	/// @brief Creates a mask containing only t.
 	constexpr EventMask(EventType t) // NOLINT(google-explicit-constructor)
-		:
-		bits_(static_cast<uint8_t>(1u << std::to_underlying(t))) {}
+		: bits_(static_cast<uint8_t>(1u << std::to_underlying(t))) {
+	}
 
 	/// @brief Returns a mask containing every event type.
 	[[nodiscard]] static constexpr EventMask all() { return from_bits((1u << k_event_type_count) - 1u); }
@@ -129,19 +130,19 @@ static_assert(k_event_type_count <= 8, "EventMask stores one bit per EventType i
 //   EventCallback::bind<&on_click>(state)         free function `void(State&, const Event&)`
 //
 // A bound object must outlive the binding (unbind it with Context::off, or destroy the node).
-/// @brief Non-owning callable wrapper for input event callbacks.
-class EventCallback {
+/// @brief Non-owning callable wrapper for input callbacks taking an E and returning an R.
+template<class R, class E>
+class Callback {
 public:
-	using Fn = void (*)(const Event&);
+	using Fn = R (*)(const E&);
 
-	constexpr EventCallback() = default;
+	constexpr Callback() = default;
 
 	/// @brief Wraps a free function or capture-less lambda.
 	template<class F>
 		requires std::is_convertible_v<F, Fn>
-	EventCallback(F&& f) // NOLINT(google-explicit-constructor, bugprone-forwarding-reference-overload)
-		:
-		thunk_(&call_fn) {
+	Callback(F&& f) // NOLINT(google-explicit-constructor, bugprone-forwarding-reference-overload)
+		: thunk_(&call_fn) {
 		data_.fn_ = static_cast<Fn>(f);
 		if(!data_.fn_)
 			thunk_ = nullptr;
@@ -149,11 +150,11 @@ public:
 
 	/// @brief Binds the member or free function F to obj.
 	template<auto F, class T>
-		requires std::is_invocable_v<decltype(F), T&, const Event&>
-	[[nodiscard]] static EventCallback bind(T& obj) {
-		EventCallback c;
+		requires std::is_invocable_r_v<R, decltype(F), T&, const E&>
+	[[nodiscard]] static Callback bind(T& obj) {
+		Callback c;
 		c.data_.obj_ = const_cast<void*>(static_cast<const void*>(std::addressof(obj)));
-		c.thunk_     = [](Data d, const Event& e) { std::invoke(F, *static_cast<T*>(d.obj_), e); };
+		c.thunk_     = [](Data d, const E& e) { return std::invoke_r<R>(F, *static_cast<T*>(d.obj_), e); };
 		return c;
 	}
 
@@ -161,7 +162,7 @@ public:
 	[[nodiscard]] constexpr explicit operator bool() const { return thunk_ != nullptr; }
 
 	/// @brief Invokes the callback.
-	void operator()(const Event& e) const { thunk_(data_, e); }
+	R operator()(const E& e) const { return thunk_(data_, e); }
 
 private:
 	union Data {
@@ -169,13 +170,30 @@ private:
 		Fn    fn_;
 	};
 
-	using Thunk = void (*)(Data, const Event&);
+	using Thunk = R (*)(Data, const E&);
 
-	static void call_fn(Data d, const Event& e) { d.fn_(e); }
+	static R call_fn(Data d, const E& e) { return d.fn_(e); }
 
 	Thunk thunk_{nullptr};
 	Data  data_{.obj_ = nullptr};
 };
+
+/// @brief Callback for pointer events.
+using EventCallback = Callback<void, Event>;
+
+/// @brief A key press or auto-repeat delivered to the focused node.
+struct KeyEvent {
+	uint32_t         keysym_{}; // XKB keysym
+	std::string_view text_;     // printable UTF-8 the key types; valid only during the callback
+	bool             is_shift_{};
+	bool             is_ctrl_{};
+	bool             is_alt_{};
+	bool             is_super_{};
+	bool             is_repeat_{};
+};
+
+/// @brief Callback for key events; returns true if it handled the key.
+using KeyCallback = Callback<bool, KeyEvent>;
 
 static_assert(sizeof(EventCallback) == 2 * sizeof(void*));
 static_assert(std::is_trivially_copyable_v<EventCallback>);
@@ -341,7 +359,7 @@ struct Transform {
 struct Placed {
 	Frame frame_{};
 	float scale_{1.f};
-	Frame inner_{};        // where the children are placed: frame_, unless the node keeps its scale to itself
+	Frame inner_{}; // where the children are placed: frame_, unless the node keeps its scale to itself
 	float inner_scale_{1.f};
 };
 
@@ -353,8 +371,8 @@ inline Frame without_scale(Frame f, float s) {
 		return f;
 	const float w{f.width_ / s};
 	const float h{f.height_ / s};
-	f.x_ += (f.width_ - w) * .5f;
-	f.y_ += (f.height_ - h) * .5f;
+	f.x_      += (f.width_ - w) * .5f;
+	f.y_      += (f.height_ - h) * .5f;
 	f.width_  = w;
 	f.height_ = h;
 	return f;
@@ -377,9 +395,9 @@ struct RingData {
 
 /// @brief Draw data of an image node.
 struct ImageData {
-	Texture texture_{};
-	float   radius_{};
-	UvRect  uv_{};
+	Texture  texture_{};
+	float    radius_{};
+	UvRect   uv_{};
 	Gradient tint_{};
 
 	/// @brief Clears the draw data.
@@ -406,12 +424,12 @@ struct TextData {
 	// another zoom (whose hinting changes the extent slightly) never re-lays out.
 	// Text is as wide as its ink and as tall as its font's line, so the baseline sits
 	// natural_ascent_ below the top whatever the letters; other content is its ink box.
-	float natural_w_{};
-	float natural_h_{};
-	float natural_origin_x_{};
-	float natural_ascent_{};
+	float       natural_w_{};
+	float       natural_h_{};
+	float       natural_origin_x_{};
+	float       natural_ascent_{};
 	// Identifies the pixels a raster at some scale would produce; equal keys never re-raster.
-	uint64_t raster_key_{};
+	uint64_t    raster_key_{};
 
 	/// @brief Sets the content texture and records its natural size.
 	void set_content(Texture t) {

@@ -44,9 +44,9 @@ constexpr float k_cell_weight{3.f};
 constexpr float k_toggle_weight{2.f};
 constexpr float k_switch_text_inset{2.f * k_switch_padding + k_switch_size + 10.f};
 constexpr float k_cell_text_max{
-	k_grid_width * k_cell_weight / (k_cell_weight + k_toggle_weight) - k_switch_text_inset - k_chevron - 8.f};
+	k_grid_width * k_cell_weight / (k_cell_weight + k_toggle_weight) - k_switch_text_inset - k_chevron - 8.f,};
 constexpr float k_toggle_text_max{
-	k_grid_width * k_toggle_weight / (k_cell_weight + k_toggle_weight) - k_switch_text_inset};
+	k_grid_width * k_toggle_weight / (k_cell_weight + k_toggle_weight) - k_switch_text_inset,};
 constexpr Color k_switch_on{.04f, .5f, 1.f, 1.f};
 constexpr Color k_switch_off{1.f, 1.f, 1.f, .16f};
 
@@ -79,15 +79,15 @@ struct Nodes {
 	array<Switch, k_switch_count> switches_{};
 };
 
-ControlCenter::Fonts   fonts{};
-Object::Context*       context{};
-Handle                 root{};
-Nodes                  n{};
-string                 last_time{}, last_date{}, last_battery{}, last_ssid{}, last_bt{};
-optional<bool>         shown_plugged{};
-optional<Wifi::Status> shown_wifi{};
+ControlCenter::Fonts        fonts{};
+Object::Context*            context{};
+Handle                      root{};
+Nodes                       n{};
+string                      last_time{}, last_date{}, last_battery{}, last_ssid{}, last_bt{};
+optional<bool>              shown_plugged{};
+optional<Wifi::Status>      shown_wifi{};
 optional<Bluetooth::Status> shown_bt{};
-Timer::EventHandle     next_tick{}, frame_timer{};
+Timer::EventHandle          next_tick{}, frame_timer{};
 
 void (*on_wifi_clicked)(){};
 

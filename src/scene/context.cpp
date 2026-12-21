@@ -78,6 +78,9 @@ void Context::release_node(uint16_t i) {
 	if(!grow_.empty())
 		grow_.erase(i);
 
+	if(!key_callbacks_.empty())
+		key_callbacks_.erase(i);
+
 	const auto next_gen{static_cast<uint16_t>(n.gen_ + 1)};
 
 	n          = Node{};
