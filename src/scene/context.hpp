@@ -448,10 +448,11 @@ public:
 	/// @brief Lays out dirty roots; returns true if any work was done.
 	bool layout();
 
-	// Events go to the top-most interactive node under the pointer only (no bubbling).
+	// Events go to the top-most interactive node under the pointer only (no bubbling), except Scroll, which
+	// goes to the nearest node listening for it, from that one up through its ancestors.
 	// Each (node, EventType) pair holds at most one callback: binding replaces what was bound
 	// to those types, and an empty callback unbinds them. Binding also turns on the interaction
-	// flag the types need (Click -> clickable, Hover* -> hoverable, Drag* -> draggable,
+	// flag the types need (Click -> clickable, Hover* / Scroll -> hoverable, Drag* -> draggable,
 	// Press / Release -> clickable unless already clickable or draggable). Unbinding leaves
 	// flags alone, so a node made clickable keeps blocking clicks to whatever is beneath it.
 	// Bindings die with the node.
@@ -476,6 +477,9 @@ public:
 
 	/// @brief Handles a pointer button press or release.
 	void pointer_button(Button b, bool is_down);
+
+	/// @brief Scrolls whatever is under the pointer by dy pixels.
+	void pointer_scroll(float dy);
 
 	/// @brief Cancels the current pointer interaction.
 	void                 pointer_cancel();                 // pointer left the surface, focus lost etc.

@@ -73,6 +73,10 @@ void on_pointer_button(Wayland::PointerButton button, bool is_pressed) {
 	sync_drag_padding();
 }
 
+void on_pointer_scroll(float dy) {
+	StateManager::get_context().pointer_scroll(dy);
+}
+
 void on_pointer_leave() {
 	StateManager::get_context().pointer_cancel();
 	sync_drag_padding();
@@ -116,6 +120,7 @@ void init() {
 	Wayland::set_pointer_callbacks({
 		.motion_ = on_pointer_motion,
 		.button_ = on_pointer_button,
+		.scroll_ = on_pointer_scroll,
 		.leave_  = on_pointer_leave,
 	});
 

@@ -38,8 +38,12 @@ constexpr float k_badge{36.f};
 constexpr float k_icon{20.f};
 constexpr float k_mark{16.f};
 constexpr float k_row_h{40.f};
+constexpr float k_scan{24.f};
 
-constexpr size_t k_rows{4};
+constexpr size_t k_rows{24};
+constexpr size_t k_visible_rows{4};
+constexpr float  k_list_pad{6.f};
+constexpr float  k_list_width{k_width - 2.f * k_padding};
 constexpr size_t k_max_password{64};
 constexpr float  k_card_inner{k_width - 4.f * k_padding};
 constexpr float  k_text_max{k_card_inner - k_badge - k_mark - 28.f};
@@ -55,7 +59,7 @@ struct Nodes {
 	Handle content_{};
 	Handle track_{};
 	Handle current_label_{}, current_card_{}, current_name_{}, current_status_{};
-	Handle others_label_{},  others_card_{};
+	Handle others_header_{}, others_card_{}, list_{}, scan_icon_{}, scan_text_{};
 
 	Handle prompt_{}, prompt_label_{}, message_{};
 
@@ -71,6 +75,8 @@ TextField            password{};
 string               prompt_ssid{}; // network the password prompt is for; empty while it is closed
 string               joining{};     // network last asked to join
 bool                 has_scanned{};
+size_t               used_rows{};
+float                scroll_y{};
 void (*on_back)(){};
 
 using Utils::release;
@@ -185,6 +191,23 @@ void show_message(string_view text) {
 	context->text(n.message_).set_text(text);
 }
 
+float list_height(size_t rows) {
+	return static_cast<float>(rows) * k_row_h + 2.f * k_list_pad;
+}
+
+void apply_scroll() {
+	const float view{list_height(min(used_rows, k_visible_rows))};
+	scroll_y = clamp(scroll_y, 0.f, list_height(used_rows) - view);
+	context->set_prop(n.others_card_, Prop::H, view);
+	context->set_pos(n.list_, 0.f, -scroll_y);
+}
+
+void on_scroll(const Object::Event& e) {
+	scroll_y += e.dy_;
+	apply_scroll();
+	Island::request_redraw(true);
+}
+
 void update_rows(bool is_on) {
 	size_t used{};
 	if(is_on) {
@@ -213,9 +236,16 @@ void update_rows(bool is_on) {
 		context->set_visible(n.rows_[i].box, false);
 		release(n.rows_[i].ssid);
 	}
-	const bool is_shown{used > 0 && prompt_ssid.empty()};
-	context->set_visible(n.others_label_, is_shown);
-	context->set_visible(n.others_card_, is_shown);
+	used_rows = used;
+	apply_scroll();
+	context->set_visible(n.others_header_, is_on && prompt_ssid.empty());
+	context->set_visible(n.others_card_, used > 0 && prompt_ssid.empty());
+}
+
+void update_scan() {
+	const bool is_scanning{Wifi::get_state().is_scanning};
+	context->set_visible(n.scan_icon_, !is_scanning);
+	context->set_visible(n.scan_text_, is_scanning);
 }
 
 void close_prompt() {
@@ -270,6 +300,7 @@ void refresh() {
 	set_track(is_on);
 	update_current(st);
 	update_rows(is_on);
+	update_scan();
 }
 
 void on_wifi(Wifi::Update u) {
@@ -284,8 +315,10 @@ void on_wifi(Wifi::Update u) {
 		show_message(describe(error));
 	}
 	// The daemon answers only after start(), so the first scan waits for a usable device.
-	if(!has_scanned && is_usable(Wifi::get_state().status))
+	if(!has_scanned && is_usable(Wifi::get_state().status)) {
 		has_scanned = Wifi::scan();
+		update_scan();
+	}
 	Island::request_redraw(true);
 }
 
@@ -303,6 +336,13 @@ void on_toggle_click([[maybe_unused]] const Object::Event& e) {
 	// The radio answers through on_wifi.
 	if(Wifi::get_state().status != Wifi::Status::Unavailable)
 		Wifi::set_enabled(!shown_on.value_or(false));
+}
+
+void on_scan_click([[maybe_unused]] const Object::Event& e) {
+	if(Wifi::get_state().is_scanning || !Wifi::scan())
+		return;
+	update_scan();
+	Island::request_redraw(true);
 }
 
 void on_row_click(const Object::Event& e) {
@@ -359,13 +399,32 @@ void build_current() {
 }
 
 void build_others() {
-	n.others_label_ = make_label(n.content_, "Other Networks");
-	n.others_card_  = make_card(n.content_,
-		{.padding_ = Object::Insets::xy(12.f, 6.f), .dir_ = Object::Direction::Column});
+	n.others_header_ =
+		make_box(n.content_, {.align_ = Object::Alignment::Center, .justify_ = Object::Justify::SpaceBetween});
+	context->set_size_mode(n.others_header_, Object::Axis::Horizontal, Object::SizeMode::Grow);
+	make_label(n.others_header_, "Other Networks");
+
+	const Handle scan{context->create_group(n.others_header_, {.height_ = k_scan})};
+	context->set_layout(scan, {.padding_ = Object::Insets::xy(6.f, 0.f), .align_ = Object::Alignment::Center});
+	context->set_size_mode(scan, Object::Axis::Horizontal, Object::SizeMode::Fit);
+	context->on_click(scan, on_scan_click);
+	n.scan_icon_ = make_icon(scan, "refresh", k_mark, k_dim);
+	n.scan_text_ = make_label(scan, "Scanning…");
+
+	// No layout on the card: it would put the list back at the top each time it runs.
+	n.others_card_ = context->create_rect(n.content_, Object::RectDesc{.color_ = k_card, .radius_ = k_card_radius});
+	context->set_size_mode(n.others_card_, Object::Axis::Horizontal, Object::SizeMode::Grow);
+	context->set_clip(n.others_card_, true);
+	context->on(n.others_card_, Object::EventType::Scroll, on_scroll);
+
+	n.list_ = context->create_group(n.others_card_, {.width_ = k_list_width});
+	context->set_layout(n.list_,
+		{.padding_ = Object::Insets::xy(12.f, k_list_pad), .dir_ = Object::Direction::Column});
+	context->set_size_mode(n.list_, Object::Axis::Vertical, Object::SizeMode::Fit);
 
 	for(size_t i{}; i < k_rows; ++i) {
 		Row& r{n.rows_[i]};
-		r.box = context->create_group(n.others_card_, {.height_ = k_row_h});
+		r.box = context->create_group(n.list_, {.height_ = k_row_h});
 		context->set_layout(r.box, {.spacing_ = 12.f, .align_ = Object::Alignment::Center});
 		context->set_size_mode(r.box, Object::Axis::Horizontal, Object::SizeMode::Grow);
 		context->set_size_mode(r.box, Object::Axis::Vertical, Object::SizeMode::Fixed);
@@ -428,6 +487,8 @@ void CcWifi::stop() {
 	release(prompt_ssid);
 	release(joining);
 	has_scanned = false;
+	used_rows   = 0;
+	scroll_y    = 0.f;
 	context->destroy(n.content_);
 	context->clear_layout(root);
 	for(Row& r : n.rows_)

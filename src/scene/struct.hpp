@@ -53,12 +53,14 @@ enum class EventType : uint8_t {
 	DragStart,
 	Drag,
 	DragEnd,
+	Scroll,
 };
 
-inline constexpr unsigned k_event_type_count{std::to_underlying(EventType::DragEnd) + 1};
+inline constexpr unsigned k_event_type_count{std::to_underlying(EventType::Scroll) + 1};
 
 // x / y are surface coordinates of the pointer when the event was generated.
-// dx / dy: pointer delta for Drag, total offset from the press for DragStart, zero otherwise.
+// dx / dy: pointer delta for Drag, total offset from the press for DragStart, distance for Scroll (dy only,
+// positive towards the end of the content), zero otherwise.
 // center_x_ is the surface's horizontal center associated with x / y.
 /// @brief Input event delivered to a bound callback.
 struct Event {
@@ -80,7 +82,7 @@ public:
 
 	/// @brief Creates a mask containing only t.
 	constexpr EventMask(EventType t) // NOLINT(google-explicit-constructor)
-		: bits_(static_cast<uint8_t>(1u << std::to_underlying(t))) {
+		: bits_(static_cast<uint16_t>(1u << std::to_underlying(t))) {
 	}
 
 	/// @brief Returns a mask containing every event type.
@@ -108,14 +110,14 @@ public:
 private:
 	[[nodiscard]] static constexpr EventMask from_bits(unsigned bits) {
 		EventMask m;
-		m.bits_ = static_cast<uint8_t>(bits);
+		m.bits_ = static_cast<uint16_t>(bits);
 		return m;
 	}
 
-	uint8_t bits_{0};
+	uint16_t bits_{0};
 };
 
-static_assert(k_event_type_count <= 8, "EventMask stores one bit per EventType in a uint8_t");
+static_assert(k_event_type_count <= 16, "EventMask stores one bit per EventType in a uint16_t");
 
 /// @brief Combines two event types into a mask.
 [[nodiscard]] constexpr EventMask operator|(const EventType a, const EventType b) {

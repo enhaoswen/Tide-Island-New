@@ -67,11 +67,13 @@ enum class PointerButton : uint8_t {
 };
 
 // Pointer input in surface coordinates. Motion is coalesced per wl_pointer.frame and always
-// flushed before a button, so `button` sees the position it happened at.
+// flushed before a button, so `button` sees the position it happened at. Scrolling is summed per frame;
+// dy is in pixels, positive towards the end of the content.
 /// @brief Callbacks for pointer input; null members are ignored.
 struct PointerCallbacks {
 	void (*motion_)(float x, float y, float center_x){};
 	void (*button_)(PointerButton button, bool is_pressed){};
+	void (*scroll_)(float dy){};
 	void (*leave_)(){};
 };
 

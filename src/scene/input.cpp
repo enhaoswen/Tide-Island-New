@@ -26,7 +26,7 @@ namespace {
 	uint16_t f{0};
 	if(m.has(EventType::Click))
 		f |= Flag::k_clickable;
-	if(m.has_any(EventType::HoverEnter | EventType::HoverLeave))
+	if(m.has_any(EventType::HoverEnter | EventType::HoverLeave | EventType::Scroll))
 		f |= Flag::k_hoverable;
 	if(m.has_any(EventType::DragStart | EventType::Drag | EventType::DragEnd))
 		f |= Flag::k_draggable;
@@ -254,6 +254,16 @@ void Context::pointer_button(Button b, bool is_down) {
 	const Node* n{node(p)};
 	if(n && (n->flags_ & Flag::k_clickable) && hovered_ == p)
 		emit(p, EventType::Click, b, 0.f, 0.f);
+}
+
+void Context::pointer_scroll(float dy) {
+	if(!has_pointer_ || is_dragging_)
+		return;
+	uint16_t i{hit_test(px_, py_).id_};
+	while(i != k_none && !listener(nodes_[i], EventType::Scroll))
+		i = nodes_[i].parent_;
+	if(i != k_none)
+		emit(handle_of(i), EventType::Scroll, Button::None, 0.f, dy);
 }
 
 void Context::pointer_cancel() {

@@ -65,8 +65,8 @@ unique_ptr<wl_pointer, DeleteWayland<wl_pointer_release> > pointer{nullptr};
 unique_ptr<wl_keyboard, DeleteWayland<wl_keyboard_release> > keyboard{nullptr};
 // Declared context → keymap → state so static destruction releases them in reverse.
 unique_ptr<xkb_context, DeleteWayland<xkb_context_unref> > xkb_ctx{nullptr};
-unique_ptr<xkb_keymap, DeleteWayland<xkb_keymap_unref> >   xkb_map{nullptr};
-unique_ptr<xkb_state, DeleteWayland<xkb_state_unref> >     xkb_kb_state{nullptr};
+unique_ptr<xkb_keymap, DeleteWayland<xkb_keymap_unref> > xkb_map{nullptr};
+unique_ptr<xkb_state, DeleteWayland<xkb_state_unref> > xkb_kb_state{nullptr};
 unique_ptr<ext_background_effect_manager_v1, DeleteWayland<ext_background_effect_manager_v1_destroy> > effect_manager{
 	nullptr};
 unique_ptr<ext_background_effect_surface_v1, DeleteWayland<ext_background_effect_surface_v1_destroy> > background_effect
@@ -94,6 +94,7 @@ float pointer_center_x{};
 float last_rel_x{};
 bool  is_pointer_inside{};
 bool  is_pointer_motion_pending{};
+float pending_scroll{};
 bool  has_pointer_frames{}; // wl_pointer >= v5 groups events with wl_pointer.frame
 bool  has_pending_redraw{false};
 
@@ -158,9 +159,9 @@ void build_blur_rects(const BlurShape& shape, vector<array<int32_t, 4> >& out) {
 		const int left{static_cast<int>(floor(shape.x_))};
 		const int top{static_cast<int>(floor(shape.y_))};
 		out.push_back({left,
-			top,
-			static_cast<int>(ceil(shape.x_ + shape.width_)) - left,
-			static_cast<int>(ceil(shape.y_ + shape.height_)) - top});
+		               top,
+		               static_cast<int>(ceil(shape.x_ + shape.width_)) - left,
+		               static_cast<int>(ceil(shape.y_ + shape.height_)) - top,});
 		return;
 	}
 	const float r{clamp(shape.radius_, 0.f, min(shape.width_, shape.height_) * 0.5f)};
@@ -229,6 +230,11 @@ void flush_pointer_motion() {
 	}
 }
 
+void flush_pointer_scroll() {
+	if(const float dy{exchange(pending_scroll, 0.f)}; dy != 0.f && pointer_callbacks.scroll_)
+		pointer_callbacks.scroll_(dy);
+}
+
 void queue_pointer_motion(wl_fixed_t surface_x, wl_fixed_t surface_y) {
 	pointer_x = static_cast<float>(wl_fixed_to_double(surface_x));
 	pointer_y = static_cast<float>(wl_fixed_to_double(surface_y));
@@ -257,6 +263,7 @@ void release_pointer_focus() {
 	}
 	prev_configured_width     = 0;
 	is_pointer_motion_pending = false;
+	pending_scroll            = 0.f;
 	if(pointer_callbacks.leave_) {
 		pointer_callbacks.leave_();
 	}
@@ -285,7 +292,7 @@ void pointer_enter(void*,
 		return;
 	}
 
-	is_pointer_inside = true;
+	is_pointer_inside     = true;
 	prev_configured_width = 0;
 	queue_pointer_motion(surface_x, surface_y);
 }
@@ -315,11 +322,17 @@ void pointer_button(void*, wl_pointer*, uint32_t, uint32_t, uint32_t button, uin
 	}
 }
 
-void pointer_axis(void*, wl_pointer*, uint32_t, uint32_t, wl_fixed_t) {
+void pointer_axis(void*, wl_pointer*, uint32_t, uint32_t axis, wl_fixed_t value) {
+	if(!is_pointer_inside || axis != WL_POINTER_AXIS_VERTICAL_SCROLL)
+		return;
+	pending_scroll += static_cast<float>(wl_fixed_to_double(value));
+	if(!has_pointer_frames)
+		flush_pointer_scroll();
 }
 
 void pointer_frame(void*, wl_pointer*) {
 	flush_pointer_motion();
+	flush_pointer_scroll();
 }
 
 void pointer_axis_source(void*, wl_pointer*, uint32_t) {
@@ -490,8 +503,9 @@ void flush_interactivity() {
 		return;
 	auto mode{ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_NONE};
 	if(is_keyboard_focusable) {
-		mode = is_grabbing_keyboard ? ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE
-									: ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND;
+		mode = is_grabbing_keyboard
+			? ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_EXCLUSIVE
+			: ZWLR_LAYER_SURFACE_V1_KEYBOARD_INTERACTIVITY_ON_DEMAND;
 	}
 	zwlr_layer_surface_v1_set_keyboard_interactivity(layer_surface.get(), mode);
 }
@@ -640,8 +654,8 @@ void apply_pending() {
 		wl_surface_set_buffer_scale(surface.get(), 1);
 		wp_viewport_set_destination(viewport.get(), static_cast<int>(pending_width), static_cast<int>(pending_height));
 	}
-	current_width      = pending_width;
-	current_height     = pending_height;
+	current_width  = pending_width;
+	current_height = pending_height;
 
 	if(!GpuSurface::is_created())
 		configured_width = current_width;
