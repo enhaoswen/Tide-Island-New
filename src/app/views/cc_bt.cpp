@@ -42,11 +42,13 @@ constexpr size_t k_rows{24};
 constexpr size_t k_connected_rows{3}; // further connected devices go to the list
 constexpr float  k_content{k_width - 2.f * k_padding};
 constexpr float  k_note_width{84.f};
-constexpr float  k_connected_max{k_content - k_slot - k_mark - 28.f};
+constexpr float  k_button_width{88.f};
+constexpr float  k_button_height{26.f};
+constexpr float  k_connected_max{k_content - k_slot - k_button_width - 24.f};
 constexpr float  k_name_max{k_content - k_slot - k_note_width - 24.f};
 
 struct Row {
-	Handle                    box{},   icon{},     name{}, note{};
+	Handle                    box{},   icon{},     name{}, note{}, button{};
 	string                    address, shown_name, shown_note;
 	optional<Bluetooth::Kind> kind{};
 };
@@ -156,7 +158,7 @@ string connected_note(const Bluetooth::Device& d) {
 
 string_view list_note(const Bluetooth::Device& d) {
 	if(d.is_connected)
-		return d.is_busy ? "Disconnecting…" : "Connected";
+		return d.is_busy ? "Disconnecting…" : "Disconnect";
 	if(d.is_busy)
 		return d.is_paired ? "Connecting…" : "Pairing…";
 	return d.is_paired ? "Paired" : "";
@@ -221,10 +223,13 @@ void update_devices(bool is_on) {
 	size_t used{};
 	if(is_on) {
 		for(const Bluetooth::Device& d : Bluetooth::get_devices()) {
-			if(d.is_connected && connected < k_connected_rows)
-				show_device(n.connected_[connected++], d, connected_note(d), k_connected_max);
-			else if(used < k_rows)
+			if(d.is_connected && connected < k_connected_rows) {
+				Row& r{n.connected_[connected++]};
+				show_device(r, d, connected_note(d), k_connected_max);
+				context->set_visible(r.button, !d.is_busy);
+			} else if(used < k_rows) {
 				show_device(n.rows_[used++], d, list_note(d), k_name_max);
+			}
 		}
 	}
 	hide_from(n.connected_, connected);
@@ -326,8 +331,8 @@ void build_connected() {
 		r.box = make_box(n.content_,
 			{.padding_ = Object::Insets::xy(0.f, 4.f), .spacing_ = 12.f, .align_ = Object::Alignment::Center});
 		context->set_size_mode(r.box, Object::Axis::Horizontal, Object::SizeMode::Grow);
-		context->set_tag(r.box, static_cast<uint32_t>(k_rows + i));
-		context->on_click(r.box, on_row_click);
+		// Only the button disconnects; the row just keeps clicks from reaching the island behind it.
+		context->set_clickable(r.box, true);
 
 		const Handle slot{context->create_group(r.box, {.width_ = k_slot, .height_ = k_slot})};
 		context->set_layout(slot, {.align_ = Object::Alignment::Center, .justify_ = Object::Justify::Center});
@@ -338,7 +343,16 @@ void build_connected() {
 		r.name = Widgets::make_text(*context, text, fonts.label_font, Color::k_white);
 		r.note = Widgets::make_text(*context, text, fonts.caption_font, k_dim);
 
-		make_icon(r.box, "check", k_mark, k_accent);
+		r.button = context->create_rect(r.box,
+			Object::RectDesc{
+				.frame_  = {.width_ = k_button_width, .height_ = k_button_height},
+				.color_  = k_card,
+				.radius_ = k_button_height / 2.f,
+			});
+		context->set_layout(r.button, {.align_ = Object::Alignment::Center, .justify_ = Object::Justify::Center});
+		context->set_tag(r.button, static_cast<uint32_t>(k_rows + i));
+		context->on_click(r.button, on_row_click);
+		context->text(Widgets::make_text(*context, r.button, fonts.caption_font, Color::k_white)).set_text("Disconnect");
 	}
 }
 
