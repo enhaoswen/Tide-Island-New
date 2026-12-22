@@ -42,7 +42,7 @@ git clone https://github.com/enhaoswen/Tide-Island-New.git
 cd Tide-Island-New
 cmake --preset debug-clang
 cmake --build --preset debug-clang
-./build/debug-clang/Tide-Island
+./build/debug-clang/tide-island-new
 ```
 
 To test a specific graphics backend:

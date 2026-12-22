@@ -159,4 +159,6 @@ if(TIDE_BUILD_VULKAN)
 endif()
 
 install(DIRECTORY resource/ DESTINATION ${CMAKE_INSTALL_DATADIR}/tide-island-new)
+install(FILES integrations/spicetify/tide-island.js DESTINATION ${CMAKE_INSTALL_DATADIR}/tide-island-new/spicetify)
+install(PROGRAMS scripts/spotify-setup.py DESTINATION ${CMAKE_INSTALL_BINDIR} RENAME tide-island-new-spotify-setup)
 install(FILES tide-island-new.service DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/systemd/user)

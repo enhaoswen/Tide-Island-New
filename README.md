@@ -22,7 +22,7 @@ running all day.
 
 > [!WARNING]
 > Tide Island is still early in development. Things may break, change, or move around between commits.
-> There are no AUR packages or official releases yet. If something goes wrong, please open an issue. It really helps.
+> If something goes wrong, please open an issue. It really helps.
 
 ## Why a rewrite?
 
@@ -42,30 +42,57 @@ If you keep an eye on every megabyte in htop, this version is for you.
 ### Requirements
 
 - A **Wayland** session (any Wayland compositor or window manager)
-- **CMake** and a C++ compiler (**GCC** or **Clang**)
+- **CMake** and a C++ compiler
 - A GPU with Vulkan or OpenGL ES support
 - Qt 6.5+ with Qml (only for settings application)
 
 ### Build and run
 
+#### For Arch:
+
+```bash
+yay -S tide-island-new
+systemctl --user enable --now tide-island-new.service
+```
+
+#### Others:
+
 ```bash
 git clone https://github.com/enhaoswen/Tide-Island-New.git
 cd Tide-Island-New
-cmake --preset release-gcc
+cmake --preset release-gcc -DCMAKE_INSTALL_PREFIX=/usr
 cmake --build --preset release-gcc
-./build/release-gcc/Tide-Island
+sudo cmake --install build/release-gcc
+systemctl --user daemon-reload
+systemctl --user enable --now tide-island-new.service
 ```
 
 <details>
 <summary>Building for development (debug, Clang)</summary>
 
 ```bash
+git clone https://github.com/enhaoswen/Tide-Island-New.git
+cd Tide-Island-New
 cmake --preset debug-clang
 cmake --build --preset debug-clang
-./build/debug-clang/Tide-Island
+systemctl --user stop tide-island-new   # don't run two islands at once
+./build/debug-clang/tide-island-new
 ```
 
+Icons are loaded from `/usr/share/tide-island-new`, so install Tide Island once (from the AUR or with
+`cmake --install`) before running it from the build directory.
+
 </details>
+
+Coming from the original Quickshell version? Stop it first.
+
+```bash
+systemctl --user disable --now tide-island.service
+```
+
+#### Settings:
+
+Open **Tide Island Settings** from your app launcher, or run `tide-island-new-settings`.
 
 ## Features
 
@@ -78,8 +105,8 @@ This works through a small [Spicetify](https://spicetify.app/docs/getting-starte
 Spotify desktop client. It's completely optional; the rest of Tide Island works fine without it.
 
 ```bash
-python3 scripts/spotify-setup.py           # install the extension (Spotify may restart)
-python3 scripts/spotify-setup.py --remove  # uninstall it
+tide-island-new-spotify-setup           # install the extension (Spotify may restart)
+tide-island-new-spotify-setup --remove  # uninstall it
 ```
 
 ### Graphics backend
@@ -99,15 +126,23 @@ If the automatic choice doesn't suit your setup, you can override it.
 For a single run:
 
 ```bash
-TIDE_GFX_BACKEND=vulkan ./build/release-gcc/Tide-Island
-TIDE_GFX_BACKEND=gles   ./build/release-gcc/Tide-Island
-TIDE_GFX_BACKEND=auto   ./build/release-gcc/Tide-Island
+TIDE_GFX_BACKEND=vulkan tide-island-new
+TIDE_GFX_BACKEND=gles   tide-island-new
+TIDE_GFX_BACKEND=auto   tide-island-new
 ```
 
 Or for every run in your shell session:
 
 ```bash
 export TIDE_GFX_BACKEND=vulkan   # or: gles, auto
+```
+
+The systemd service doesn't see your shell's variables. To set the backend for it, run
+`systemctl --user edit tide-island-new`, add the lines below, then `systemctl --user restart tide-island-new`:
+
+```ini
+[Service]
+Environment=TIDE_GFX_BACKEND=vulkan
 ```
 
 > On hybrid graphics? We'd love to hear which backend works best for you.

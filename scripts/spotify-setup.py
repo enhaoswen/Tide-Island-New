@@ -34,7 +34,7 @@ def extension_source():
     script = Path(__file__).resolve()
     for candidate in (
         script.parent.parent / "integrations/spicetify" / EXTENSION_NAME,
-        script.parent.parent / "share/tide-island/spicetify" / EXTENSION_NAME,
+        script.parent.parent / "share/tide-island-new/spicetify" / EXTENSION_NAME,
     ):
         if candidate.is_file():
             return candidate
