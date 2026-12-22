@@ -8,7 +8,7 @@ struct wl_display;
 struct wl_surface;
 
 // The graphics-API half of the Wayland backend. Each executable compiles in one
-// implementation: EGL + GLES3 (Tide-island) or Vulkan (Tide-island-vulkan).
+// implementation: EGL + GLES3 (tide-island-new) or Vulkan (tide-island-new-vulkan).
 
 namespace GpuSurface {
 

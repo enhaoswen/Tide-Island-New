@@ -2,6 +2,9 @@ cmake_minimum_required(VERSION 3.25)
 
 project(Tide-island VERSION 1.0 LANGUAGES C CXX)
 
+include(GNUInstallDirs)
+set(TIDE_INSTALL_RESOURCE_DIR "${CMAKE_INSTALL_FULL_DATADIR}/tide-island-new")
+
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 set(CMAKE_CXX_STANDARD 23)
@@ -17,11 +20,11 @@ endif()
 
 find_package(PkgConfig REQUIRED)
 
-option(TIDE_BUILD_VULKAN "Also build Tide-island-vulkan, which Tide-island switches to on AMD and Intel GPUs" ON)
+option(TIDE_BUILD_VULKAN "Also build tide-island-new-vulkan, which tide-island-new switches to on AMD and Intel GPUs" ON)
 
 # sokol_gfx compiles one graphics API per binary, so each backend is its own executable.
-set(TIDE_EXE_GLES Tide-island)
-set(TIDE_EXE_VULKAN Tide-island-vulkan)
+set(TIDE_EXE_GLES tide-island-new)
+set(TIDE_EXE_VULKAN tide-island-new-vulkan)
 
 pkg_check_modules(WAYLAND_CLIENT REQUIRED wayland-client)
 pkg_check_modules(HARFBUZZ REQUIRED harfbuzz)
@@ -103,7 +106,7 @@ set(SRC
 
 add_library(tide_app STATIC ${SRC})
 
-target_compile_definitions(tide_app PRIVATE TIDE_RESOURCE_DIR="${CMAKE_SOURCE_DIR}/resource")
+target_compile_definitions(tide_app PRIVATE TIDE_RESOURCE_DIR="${TIDE_INSTALL_RESOURCE_DIR}")
 
 target_include_directories(tide_app PRIVATE
         src/
@@ -149,3 +152,11 @@ tide_add_executable(${TIDE_EXE_GLES} tide_gpu_gles)
 if(TIDE_BUILD_VULKAN)
     tide_add_executable(${TIDE_EXE_VULKAN} tide_gpu_vulkan)
 endif()
+
+install(TARGETS ${TIDE_EXE_GLES} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+if(TIDE_BUILD_VULKAN)
+    install(TARGETS ${TIDE_EXE_VULKAN} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
+
+install(DIRECTORY resource/ DESTINATION ${CMAKE_INSTALL_DATADIR}/tide-island-new)
+install(FILES tide-island-new.service DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/systemd/user)

@@ -34,5 +34,10 @@ qt_add_qml_module(tide_settings
 )
 
 target_include_directories(tide_settings PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_compile_definitions(tide_settings PRIVATE TIDE_RESOURCE_DIR="${CMAKE_SOURCE_DIR}/resource")
+target_compile_definitions(tide_settings PRIVATE TIDE_RESOURCE_DIR="${TIDE_INSTALL_RESOURCE_DIR}")
 target_link_libraries(tide_settings PRIVATE Qt6::Quick Qt6::QuickControls2 tide_config tide_platform tide_wminfo_detect)
+
+set_target_properties(tide_settings PROPERTIES OUTPUT_NAME tide-island-new-settings)
+install(TARGETS tide_settings RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES tide-island-new-settings.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES tide-island-new-settings.png DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/512x512/apps)

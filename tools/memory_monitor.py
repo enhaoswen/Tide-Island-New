@@ -220,7 +220,7 @@ def descendants(pid: int) -> list[int]:
 
 def resolve_command(command: list[str]) -> list[str]:
     if not command:
-        raise ValueError("provide a command after --, e.g. -- ./build/Tide-island")
+        raise ValueError("provide a command after --, e.g. -- ./build/tide-island-new")
     found = shutil.which(command[0])
     if not found or not Path(found).is_file():
         raise ValueError(f"executable not found or not executable: {command[0]}")
@@ -939,7 +939,7 @@ def save_report(monitor: Monitor, heap_analysis: dict | None, command: list[str]
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, epilog="Example: python3 tools/memory_monitor.py -- ./build/Tide-island")
+    parser = argparse.ArgumentParser(description=__doc__, epilog="Example: python3 tools/memory_monitor.py -- ./build/tide-island-new")
     parser.add_argument("--interval", type=float, default=1.0, help="regular sampling interval in seconds (default: 1)")
     parser.add_argument("--output", type=Path, help="new or empty output directory")
     parser.add_argument("--plain", action="store_true", help="use periodic text output instead of curses")

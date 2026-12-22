@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Tide Island Settings
+Comment=Configure Tide Island
+Exec=tide-island-new-settings
+Icon=tide-island-new-settings
+Terminal=false
+Categories=Settings;
+StartupWMClass=tide-island-new-settings

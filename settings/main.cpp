@@ -6,6 +6,7 @@ int main(int argc, char *argv[]) {
     QGuiApplication app(argc, argv);
     QGuiApplication::setOrganizationName("Tide Island");
     QGuiApplication::setApplicationName("settings");
+    QGuiApplication::setDesktopFileName("tide-island-new-settings");
     QQuickStyle::setStyle("Basic");
 
     QQmlApplicationEngine engine;

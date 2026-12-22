@@ -28,7 +28,7 @@ int main([[maybe_unused]] int argc, char** argv) {
 		"Run this command to switch to release version",
 		"cmake --preset release-gcc",
 		"cmake --build --preset release-gcc",
-		"./build/release-gcc/Tide-island"
+		"./build/release-gcc/tide-island-new"
 		);
 
 	Api::select_for_wayland();
