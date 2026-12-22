@@ -1,4 +1,7 @@
-<h1 align="center">Tide Island</h1>
+<h1 align="center">
+  <img src="https://github.com/user-attachments/assets/5cdacef9-4db4-4399-a615-ab67257696db" width="36" height="36" align="absmiddle" alt="" />
+  Tide Island
+</h1>
 
 <p align="center">
   <b>A smooth, lightweight Dynamic Island for Wayland.</b><br>
