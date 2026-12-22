@@ -267,7 +267,7 @@ int read_props(sd_bus_message* m, string_view path, string_view iface) {
 			const int r{read_bool(msg, value)};
 			assign(is_powered, value, Update::State);
 			if(!value)
-				assign(is_scanning, false, Update::State);
+				stop_scan();
 			return r;
 		});
 	}
@@ -290,9 +290,13 @@ int read_props(sd_bus_message* m, string_view path, string_view iface) {
 			} else if(key == "Scanning") {
 				bool is_on{};
 				r = read_bool(msg, is_on);
-				if(is_scanning && !is_on)
-					is_order_wanted = true;
-				assign(is_scanning, is_on, Update::State);
+				if(!is_on) {
+					if(is_scanning)
+						is_order_wanted = true;
+					stop_scan();
+				} else {
+					assign(is_scanning, true, Update::State);
+				}
 			} else {
 				return nullopt;
 			}
@@ -341,7 +345,7 @@ void forget_station() {
 	assign(has_station, false, Update::State);
 	assign(link, Link::Disconnected, Update::State);
 	assign(active, uint32_t{}, Update::State);
-	assign(is_scanning, false, Update::State);
+	stop_scan();
 	if(!aps.empty()) {
 		aps.clear();
 		mark(Update::Networks);
@@ -426,7 +430,7 @@ int on_ordered(sd_bus_message* m, void* userdata, sd_bus_error* /*error*/) {
 int on_scan(sd_bus_message* m, void* userdata, sd_bus_error* /*error*/) {
 	// iwd refuses a scan while it is busy with another; that is not worth reporting.
 	if(is_current(userdata) && sd_bus_message_is_method_error(m, nullptr))
-		assign(is_scanning, false, Update::State);
+		stop_scan();
 	return 0;
 }
 

@@ -219,7 +219,7 @@ int read_props(sd_bus_message* m, string_view path, string_view iface) {
 				r = read_bool(msg, value);
 				assign(is_radio_enabled, value, Update::State);
 				if(!value)
-					assign(is_scanning, false, Update::State);
+					stop_scan();
 			} else if(key == "WirelessHardwareEnabled") {
 				r = read_bool(msg, value);
 				assign(is_hardware_enabled, value, Update::State);
@@ -262,7 +262,7 @@ int read_props(sd_bus_message* m, string_view path, string_view iface) {
 				r = sd_bus_message_read(msg, "v", "x", &at);
 				if(r >= 0 && at != last_scan) {
 					last_scan = at;
-					assign(is_scanning, false, Update::State);
+					stop_scan();
 				}
 			} else {
 				return nullopt;
@@ -443,7 +443,7 @@ int on_connection_updated(sd_bus_message* m, void* /*userdata*/, sd_bus_error* /
 int on_scan(sd_bus_message* m, void* userdata, sd_bus_error* /*error*/) {
 	// NetworkManager refuses scans it considers too frequent; that is not worth reporting.
 	if(is_current(userdata) && sd_bus_message_is_method_error(m, nullptr))
-		assign(is_scanning, false, Update::State);
+		stop_scan();
 	return 0;
 }
 

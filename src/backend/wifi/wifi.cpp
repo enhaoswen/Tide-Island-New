@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <format>
@@ -19,6 +20,7 @@
 #include "utils/memory.hpp"
 
 using namespace std;
+using namespace std::chrono_literals;
 
 namespace Wifi {
 
@@ -27,6 +29,7 @@ namespace {
 using namespace Detail;
 
 constexpr uint64_t k_call_timeout_us{5'000'000};
+constexpr auto     k_scan_duration{12s};
 
 // In order of preference: NetworkManager may itself run on top of iwd, and then it is the one in charge.
 constexpr array k_backends{
@@ -58,6 +61,7 @@ void set_owner(size_t index, const char* name) {
 void reset_shared() {
 	++generation;
 	active       = 0;
+	Timer::cancel(scan_timer);
 	is_scanning  = false;
 	is_requested = false;
 	aps.clear();
@@ -212,6 +216,14 @@ void reload() {
 
 }
 
+void on_scan_timeout() {
+	if(!bus)
+		return;
+	stop_scan();
+	if(const Update u{exchange(changes, Update::None)}; u != Update::None && listener)
+		listener(u);
+}
+
 void start() {
 	if(bus)
 		return;
@@ -226,6 +238,7 @@ void start() {
 }
 
 void stop() {
+	Timer::cancel(scan_timer);
 	// Matches and the agent hold references to the bus, so they go first.
 	if(backend) {
 		drop_matches();
@@ -312,6 +325,8 @@ bool scan() {
 		return false;
 	if(get_state().status < Status::Disconnected || !backend->scan())
 		return finish(false);
+	Timer::cancel(scan_timer);
+	scan_timer = Timer::push(k_scan_duration, on_scan_timeout, 0);
 	assign(is_scanning, true, Update::State);
 	return true;
 }
