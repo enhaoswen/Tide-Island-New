@@ -1,5 +1,6 @@
 #include <array>
 #include <charconv>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <format>
@@ -75,6 +76,7 @@ bool     is_hardware_enabled{};
 uint32_t device{}; // 0 while there is no Wi-Fi device
 uint32_t device_state{};
 int64_t  last_scan{};
+std::chrono::steady_clock::time_point scan_started{};
 uint32_t created{}; // profile added by the connect() in flight, deleted again if it fails
 
 uint32_t parse_id(string_view path, string_view prefix) {
@@ -219,7 +221,7 @@ int read_props(sd_bus_message* m, string_view path, string_view iface) {
 				r = read_bool(msg, value);
 				assign(is_radio_enabled, value, Update::State);
 				if(!value)
-					assign(is_scanning, false, Update::State);
+					stop_scan();
 			} else if(key == "WirelessHardwareEnabled") {
 				r = read_bool(msg, value);
 				assign(is_hardware_enabled, value, Update::State);
@@ -262,7 +264,8 @@ int read_props(sd_bus_message* m, string_view path, string_view iface) {
 				r = sd_bus_message_read(msg, "v", "x", &at);
 				if(r >= 0 && at != last_scan) {
 					last_scan = at;
-					assign(is_scanning, false, Update::State);
+					if(chrono::steady_clock::now() - scan_started >= chrono::seconds{2})
+						stop_scan();
 				}
 			} else {
 				return nullopt;
@@ -443,7 +446,7 @@ int on_connection_updated(sd_bus_message* m, void* /*userdata*/, sd_bus_error* /
 int on_scan(sd_bus_message* m, void* userdata, sd_bus_error* /*error*/) {
 	// NetworkManager refuses scans it considers too frequent; that is not worth reporting.
 	if(is_current(userdata) && sd_bus_message_is_method_error(m, nullptr))
-		assign(is_scanning, false, Update::State);
+		stop_scan();
 	return 0;
 }
 
@@ -497,6 +500,7 @@ void reset() {
 	device              = 0;
 	device_state        = 0;
 	last_scan           = 0;
+	scan_started        = {};
 	created             = 0;
 }
 
@@ -526,8 +530,10 @@ bool set_enabled(bool is_enabled) {
 }
 
 bool scan() {
-	return device != 0 &&
-		call(make_path(k_device_prefix, device).data(), k_wireless_iface, "RequestScan", on_scan, tag(), "a{sv}", 0);
+	if(device == 0)
+		return false;
+	scan_started = chrono::steady_clock::now();
+	return call(make_path(k_device_prefix, device).data(), k_wireless_iface, "RequestScan", on_scan, tag(), "a{sv}", 0);
 }
 
 bool forget(const Saved& s) {

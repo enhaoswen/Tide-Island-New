@@ -10,7 +10,7 @@
 #include <systemd/sd-bus.h>
 
 #include "backend/dbus.hpp"
-
+#include "backend/timer.hpp"
 #include "backend/wifi/wifi.hpp"
 
 // Shared by the NetworkManager and iwd backends; private to the wifi layer.
@@ -76,6 +76,7 @@ inline const Backend* backend{};
 inline uint32_t       generation{}; // bumped on every reset, so replies to an earlier load are dropped
 inline uint32_t       active{};     // Ap::id being joined or joined, 0 if none
 inline bool           is_scanning{};
+inline Timer::EventHandle scan_timer{};
 inline bool           is_requested{}; // a connect() is in flight; only its failure is reported
 inline Error          error{};
 inline Update         changes{};
@@ -95,6 +96,11 @@ void assign(T& dst, T value, Update u) {
 		return;
 	dst = value;
 	mark(u);
+}
+
+inline void stop_scan() {
+	Timer::cancel(scan_timer);
+	assign(is_scanning, false, Update::State);
 }
 
 /// @brief Records a failure for get_error() and reports it as Update::Error.
