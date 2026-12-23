@@ -704,6 +704,8 @@ array<uint32_t, 2> get_target_size() {
 uint32_t fit_extent(uint32_t v, bool is_even) {
 	const float scale{viewport && fractional_scale ? surface_scale : 1.0f};
 	for(uint32_t c{v}; c < v + 240; ++c) {
+		if(is_even && c % 2 != 0)
+			continue;
 		const float physical{static_cast<float>(c) * scale};
 		const float rounded{round(physical)};
 		if(abs(physical - rounded) < 1e-3f && (!is_even || static_cast<uint32_t>(rounded) % 2 == 0)) {
