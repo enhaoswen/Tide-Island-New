@@ -216,12 +216,18 @@ void reload() {
 
 }
 
+void notify() {
+	if(has_flag(changes, Update::Networks))
+		rebuild();
+	if(const Update u{exchange(changes, Update::None)}; u != Update::None && listener)
+		listener(u);
+}
+
 void on_scan_timeout() {
 	if(!bus)
 		return;
 	stop_scan();
-	if(const Update u{exchange(changes, Update::None)}; u != Update::None && listener)
-		listener(u);
+	notify();
 }
 
 void start() {
@@ -279,10 +285,7 @@ void process() {
 	} else if(backend && backend->flush) {
 		backend->flush();
 	}
-	if(has_flag(changes, Update::Networks))
-		rebuild();
-	if(const Update u{exchange(changes, Update::None)}; u != Update::None && listener)
-		listener(u);
+	notify();
 }
 
 void set_listener(void (*l)(Update)) {
@@ -323,7 +326,14 @@ bool set_enabled(bool is_enabled) {
 bool scan() {
 	if(!begin())
 		return false;
-	if(get_state().status < Status::Disconnected || !backend->scan())
+	if(get_state().status < Status::Disconnected)
+		return finish(false);
+	if(is_scanning) {
+		Timer::cancel(scan_timer);
+		scan_timer = Timer::push(k_scan_duration, on_scan_timeout, 0);
+		return true;
+	}
+	if(!backend->scan())
 		return finish(false);
 	Timer::cancel(scan_timer);
 	scan_timer = Timer::push(k_scan_duration, on_scan_timeout, 0);
