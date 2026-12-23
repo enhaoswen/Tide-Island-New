@@ -10,12 +10,12 @@
 #include <utility>
 
 #include <fcntl.h>
+#include <unistd.h>
 #include <sys/epoll.h>
 #include <systemd/sd-bus.h>
-#include <unistd.h>
 
-#include "backend/sysinfo/source.hpp"
 #include "backend/timer.hpp"
+#include "backend/sysinfo/source.hpp"
 #include "utils/log.hpp"
 
 using namespace std;
@@ -25,7 +25,6 @@ namespace Fs = filesystem;
 
 namespace {
 
-// Some panels blink when their backlight is rewritten faster than this.
 constexpr auto k_write_interval{50ms};
 
 constexpr const char* k_service{"org.freedesktop.login1"};
@@ -103,14 +102,13 @@ void write_brightness(float level) {
 	const long     wanted{lround(clamp(level, 0.f, 1.f) * static_cast<float>(max_value))};
 	const uint32_t raw{static_cast<uint32_t>(max(wanted, 1L))};
 
-	// logind merges writes that outpace the device, and the kernel reports the result, so no reply is needed.
 	sd_bus_message* m{};
 	int             r{sd_bus_message_new_method_call(bus,
 		&m,
 		k_service,
 		"/org/freedesktop/login1/session/auto",
 		"org.freedesktop.login1.Session",
-		"SetBrightness")};
+		"SetBrightness"),};
 	if(r >= 0)
 		r = sd_bus_message_set_expect_reply(m, false);
 	if(r >= 0)

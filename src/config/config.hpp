@@ -51,13 +51,15 @@ struct TideConfig {
 	uint8_t custom_gap{14};
 };
 
-/// @brief Loads the config file, writing the default config first if it is missing.
+/// @brief Loads the config file. If it is missing, it is first created as a copy of the shared config.json, or from
+/// the defaults when there is none.
 void init();
 
 /// @brief Returns the config loaded by init().
 [[nodiscard]] const TideConfig& get_config();
 
-/// @brief Returns the path to the user's config file.
+/// @brief Returns the path to the user's config file for the running compositor, such as config_hyprland.json or
+/// config_niri.json; config.json when the compositor is not recognized.
 [[nodiscard]] std::filesystem::path get_path();
 
 /// @brief Returns true if the config file exists.

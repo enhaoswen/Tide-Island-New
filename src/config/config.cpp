@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <format>
 #include <fstream>
 #include <iterator>
 #include <ranges>
@@ -13,6 +14,7 @@
 #include <glaze/json/read.hpp>
 #include <glaze/json/write.hpp>
 
+#include "backend/wminfo/detect.hpp"
 #include "utils/color_json.hpp"
 #include "utils/log.hpp"
 
@@ -36,16 +38,45 @@ void report(const char* what, const string& path, const string& error, source_lo
 		error);
 }
 
+filesystem::path get_directory() {
+	const char* const home{getenv("HOME")};
+	if(home == nullptr)
+		Log::fatal("HOME is not set");
+
+	return filesystem::path(home) / ".config" / "Tide Island";
+}
+
+filesystem::path get_shared_path() {
+	return get_directory() / "config.json";
+}
+
+// A compositor without a file of its own starts from the shared config.
+void seed_from_shared() {
+	const filesystem::path shared_path{get_shared_path()};
+	const filesystem::path config_path{Config::get_path()};
+	error_code             ec{};
+	if(config_path == shared_path || Config::has_config() || !filesystem::exists(shared_path, ec))
+		return;
+
+	filesystem::copy_file(shared_path, config_path, ec);
+	if(ec)
+		report("copy the shared config to", config_path.string(), ec.message(), source_location::current());
+}
+
 }
 
 namespace Config {
 
 filesystem::path get_path() {
-	const char* const home{getenv("HOME")};
-	if(home == nullptr)
-		Log::fatal("HOME is not set");
+	static const WmInfo::Compositor compositor{WmInfo::detect_compositor().compositor};
+	if(compositor == WmInfo::Compositor::Unknown)
+		return get_shared_path();
 
-	return filesystem::path(home) / ".config" / "Tide Island" / "config.json";
+	string name{WmInfo::get_name(compositor)};
+	ranges::transform(name,
+		name.begin(),
+		[](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; });
+	return get_directory() / format("config_{}.json", name);
 }
 
 bool has_config() {
@@ -54,6 +85,9 @@ bool has_config() {
 }
 
 void init() {
+	seed_from_shared();
+	Log::logger(Log::LogLevel::Debug, "Config: using {}", get_path().string());
+
 	const auto is_blank{[] {
 			ifstream     file{get_path()};
 			const string text{istreambuf_iterator<char>{file}, istreambuf_iterator<char>{}};
