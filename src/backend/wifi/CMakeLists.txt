@@ -7,7 +7,7 @@ add_library(tide_wifi STATIC
 )
 
 target_link_libraries(tide_wifi
-        PUBLIC tide_utils
+        PUBLIC tide_utils tide_platform
         PRIVATE PkgConfig::SYSTEMD
 )
 

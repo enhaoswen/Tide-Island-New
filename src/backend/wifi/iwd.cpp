@@ -291,8 +291,7 @@ int read_props(sd_bus_message* m, string_view path, string_view iface) {
 				bool is_on{};
 				r = read_bool(msg, is_on);
 				if(!is_on) {
-					if(is_scanning)
-						is_order_wanted = true;
+					is_order_wanted = true;
 					stop_scan();
 				} else {
 					assign(is_scanning, true, Update::State);

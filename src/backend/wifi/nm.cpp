@@ -16,6 +16,7 @@
 #include "utils/log.hpp"
 
 using namespace std;
+using namespace std::chrono;
 
 namespace Wifi::Nm {
 
@@ -67,6 +68,9 @@ constexpr int      k_raw_wpa_shift{1};
 constexpr int      k_raw_rsn_shift{7};
 constexpr uint16_t k_raw_key_mgmt_mask{0x3f};
 
+constexpr auto k_early_update{2s};
+constexpr auto k_early_limit{4s};
+
 constexpr array<const char*, 4> k_property_ifaces{k_manager_iface, k_device_iface, k_wireless_iface, k_ap_iface};
 
 using Path = array<char, 64>;
@@ -76,8 +80,9 @@ bool     is_hardware_enabled{};
 uint32_t device{}; // 0 while there is no Wi-Fi device
 uint32_t device_state{};
 int64_t  last_scan{};
-std::chrono::steady_clock::time_point scan_started{};
 uint32_t created{}; // profile added by the connect() in flight, deleted again if it fails
+
+steady_clock::time_point scan_started{};
 
 uint32_t parse_id(string_view path, string_view prefix) {
 	if(!path.starts_with(prefix))
@@ -264,8 +269,12 @@ int read_props(sd_bus_message* m, string_view path, string_view iface) {
 				r = sd_bus_message_read(msg, "v", "x", &at);
 				if(r >= 0 && at != last_scan) {
 					last_scan = at;
-					if(chrono::steady_clock::now() - scan_started >= chrono::seconds{2})
+					// On top of iwd, NetworkManager updates LastScan once the scan is accepted and never when it
+					// ends, so an early update may be the only one: it shortens the wait instead of ending it.
+					if(steady_clock::now() - scan_started >= k_early_update)
 						stop_scan();
+					else if(is_scanning)
+						limit_scan(k_early_limit);
 				}
 			} else {
 				return nullopt;
@@ -532,7 +541,7 @@ bool set_enabled(bool is_enabled) {
 bool scan() {
 	if(device == 0)
 		return false;
-	scan_started = chrono::steady_clock::now();
+	scan_started = steady_clock::now();
 	return call(make_path(k_device_prefix, device).data(), k_wireless_iface, "RequestScan", on_scan, tag(), "a{sv}", 0);
 }
 

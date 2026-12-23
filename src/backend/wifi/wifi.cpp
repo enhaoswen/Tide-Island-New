@@ -181,6 +181,18 @@ void rebuild() {
 	saved_names.erase(first, last);
 }
 
+void notify() {
+	if(has_flag(changes, Update::Networks))
+		rebuild();
+	if(const Update u{exchange(changes, Update::None)}; u != Update::None && listener)
+		listener(u);
+}
+
+void on_scan_timeout() {
+	stop_scan();
+	notify();
+}
+
 bool begin() {
 	error = Error::None;
 	if(backend)
@@ -214,20 +226,11 @@ void reload() {
 	backend->load();
 }
 
+void limit_scan(chrono::microseconds duration) {
+	Timer::cancel(scan_timer);
+	scan_timer = Timer::push(duration, on_scan_timeout, 0.f);
 }
 
-void notify() {
-	if(has_flag(changes, Update::Networks))
-		rebuild();
-	if(const Update u{exchange(changes, Update::None)}; u != Update::None && listener)
-		listener(u);
-}
-
-void on_scan_timeout() {
-	if(!bus)
-		return;
-	stop_scan();
-	notify();
 }
 
 void start() {
@@ -244,7 +247,6 @@ void start() {
 }
 
 void stop() {
-	Timer::cancel(scan_timer);
 	// Matches and the agent hold references to the bus, so they go first.
 	if(backend) {
 		drop_matches();
@@ -326,17 +328,9 @@ bool set_enabled(bool is_enabled) {
 bool scan() {
 	if(!begin())
 		return false;
-	if(get_state().status < Status::Disconnected)
+	if(get_state().status < Status::Disconnected || (!is_scanning && !backend->scan()))
 		return finish(false);
-	if(is_scanning) {
-		Timer::cancel(scan_timer);
-		scan_timer = Timer::push(k_scan_duration, on_scan_timeout, 0);
-		return true;
-	}
-	if(!backend->scan())
-		return finish(false);
-	Timer::cancel(scan_timer);
-	scan_timer = Timer::push(k_scan_duration, on_scan_timeout, 0);
+	limit_scan(k_scan_duration);
 	assign(is_scanning, true, Update::State);
 	return true;
 }

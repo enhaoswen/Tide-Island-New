@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <optional>
 #include <string_view>
@@ -76,10 +77,11 @@ inline const Backend* backend{};
 inline uint32_t       generation{}; // bumped on every reset, so replies to an earlier load are dropped
 inline uint32_t       active{};     // Ap::id being joined or joined, 0 if none
 inline bool           is_scanning{};
-inline Timer::EventHandle scan_timer{};
 inline bool           is_requested{}; // a connect() is in flight; only its failure is reported
 inline Error          error{};
 inline Update         changes{};
+
+inline Timer::EventHandle scan_timer{};
 
 inline std::vector<Ap>    aps;
 inline std::vector<Saved> saved;
@@ -98,10 +100,14 @@ void assign(T& dst, T value, Update u) {
 	mark(u);
 }
 
+/// @brief Ends the scanning state and its timeout.
 inline void stop_scan() {
 	Timer::cancel(scan_timer);
 	assign(is_scanning, false, Update::State);
 }
+
+/// @brief Ends the scanning state after duration unless something ends it earlier; replaces the previous limit.
+void limit_scan(std::chrono::microseconds duration);
 
 /// @brief Records a failure for get_error() and reports it as Update::Error.
 void fail(Error e);
