@@ -15,6 +15,7 @@
 #include "backend/wayland.hpp"
 #include "backend/bluetooth/bluetooth.hpp"
 #include "backend/effects/compositor_effects.hpp"
+#include "backend/shortcuts/shortcuts.hpp"
 #include "backend/sysinfo/sysinfo.hpp"
 #include "backend/wifi/wifi.hpp"
 #include "backend/wminfo/wminfo.hpp"
@@ -67,6 +68,7 @@ bool wait(bool is_animating, nanoseconds frame_delay) {
 	fds.push_back({.fd = Wifi::get_fd(), .events = POLLIN, .revents = 0});
 	fds.push_back({.fd = Bluetooth::get_fd(), .events = POLLIN, .revents = 0});
 	fds.push_back({.fd = CompositorEffects::get_fd(), .events = POLLIN, .revents = 0});
+	fds.push_back({.fd = Shortcuts::get_fd(), .events = POLLIN, .revents = 0});
 	Media::append_poll_fds(fds);
 	const size_t media_end{fds.size()};
 	SpotifyBridge::append_poll_fds(fds);
@@ -105,7 +107,7 @@ bool wait(bool is_animating, nanoseconds frame_delay) {
 	}
 
 	{
-		constexpr size_t         k_fixed{8};
+		constexpr size_t         k_fixed{9};
 		const span<const pollfd> media_fds{fds.begin() + k_fixed, fds.begin() + static_cast<ptrdiff_t>(media_end)};
 		if(const bool is_ready{ranges::any_of(media_fds, [](const pollfd& p) { return p.revents != 0; })};
 			is_ready || (media_deadline && steady_clock::now() >= *media_deadline))
@@ -132,6 +134,9 @@ bool wait(bool is_animating, nanoseconds frame_delay) {
 
 	if(fds[7].revents != 0)
 		CompositorEffects::process();
+
+	if(fds[8].revents != 0)
+		Shortcuts::process();
 
 	if(fds[1].revents & POLLIN) {
 		Timer::handle_events();

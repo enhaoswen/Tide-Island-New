@@ -12,6 +12,7 @@
 #include "app/views/clock_view.hpp"
 #include "app/views/sysinfo.hpp"
 #include "backend/effects/compositor_effects.hpp"
+#include "backend/shortcuts/shortcuts.hpp"
 #include "backend/sysinfo/sysinfo.hpp"
 #include "backend/timer.hpp"
 #include "backend/wayland.hpp"
@@ -215,6 +216,7 @@ void shutdown() {
 	Media::shutdown();
 	SysInfo::shutdown();
 	WmInfo::stop();
+	Shortcuts::stop();
 	CompositorEffects::stop();
 	Timer::shutdown();
 	Text::shutdown();

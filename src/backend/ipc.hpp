@@ -25,6 +25,17 @@ inline constexpr std::size_t k_hyprland_max_line{std::size_t{64} * 1024};
 
 }
 
+namespace Ipc::Hyprland {
+
+/// @brief Returns "$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/"; nullopt, after logging under `tag`, if a
+/// variable is unset.
+[[nodiscard]] std::optional<std::string> get_socket_dir(std::string_view tag);
+
+/// @brief Sends one command over the request socket in socket_dir and returns the reply; empty on failure.
+[[nodiscard]] std::string request(std::string_view socket_dir, std::string_view command, std::string_view tag);
+
+}
+
 // The i3 IPC that Sway and SwayFX speak: every message is a magic, a payload length and a type, both
 // native-endian, then the payload.
 namespace Ipc::I3 {

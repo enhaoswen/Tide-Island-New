@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <pipewire/device.h>
@@ -32,6 +33,9 @@ struct Sink {
 };
 
 constexpr size_t k_max_channels{64};
+
+// BlueZ queues every volume and waits for the headset to answer each one, so faster writes only pile up.
+constexpr auto k_bluetooth_write_interval{100ms};
 
 // Hardware volume belongs to the card's active route; writing the node alone would bypass the mixer and
 // not be remembered by the session manager. Bound only while the volume is being controlled.
@@ -70,6 +74,10 @@ uint32_t                     card_id{SPA_ID_INVALID};
 int                          profile_device{-1};
 array<float, k_max_channels> balance{}; // each channel relative to the loudest
 uint32_t                     channel_count{};
+
+bool               is_bluetooth{};
+optional<float>    pending_volume{}; // latest level asked for since the last write
+Timer::EventHandle write_timer{};
 
 void set_volume(optional<SysInfo::Volume> v) {
 	if(current == v)
@@ -117,6 +125,8 @@ void on_node_info(void*, const pw_node_info* info) {
 		return;
 	read_prop(info->props, PW_KEY_DEVICE_ID, card_id);
 	read_prop(info->props, "card.profile.device", profile_device);
+	const char* const api{spa_dict_lookup(info->props, PW_KEY_DEVICE_API)};
+	is_bluetooth = api && strcmp(api, "bluez5") == 0;
 }
 
 const pw_node_events k_node_events{[] {
@@ -168,6 +178,18 @@ void write_volume(float level) {
 	pw_device_set_param(card.proxy_, SPA_PARAM_Route, 0, reinterpret_cast<const spa_pod*>(buf.data()));
 }
 
+void on_write_timer() {
+	write_timer = {};
+	if(const auto level{exchange(pending_volume, nullopt)})
+		SysInfo::Pipewire::set_volume(*level);
+}
+
+void send_volume(float level) {
+	write_volume(level);
+	if(is_bluetooth)
+		write_timer = Timer::push(k_bluetooth_write_interval, on_write_timer, 0.f);
+}
+
 void on_card_param(void*, int, uint32_t id, uint32_t, uint32_t, const spa_pod* param) {
 	if(id != SPA_PARAM_Route || !param || !spa_pod_is_object_type(param, SPA_TYPE_OBJECT_ParamRoute))
 		return;
@@ -211,6 +233,11 @@ void unbind_card() {
 }
 
 void unbind_node() {
+	// A level meant for this sink must not reach the next one.
+	Timer::cancel(write_timer);
+	write_timer = {};
+	pending_volume.reset();
+	is_bluetooth = false;
 	unbind_card();
 	card_id        = SPA_ID_INVALID;
 	profile_device = -1;
@@ -315,7 +342,7 @@ void on_core_done(void*, uint32_t id, int seq) {
 		return;
 	card.is_ready_ = true;
 	if(const auto level{exchange(card.pending_, nullopt)})
-		write_volume(*level);
+		send_volume(*level);
 }
 
 const pw_core_events k_core_events{[] {
@@ -454,6 +481,10 @@ void set_volume(float level) {
 	if(!node || !current)
 		return;
 	level = max(level, 0.f);
+	if(Timer::is_pending(write_timer)) {
+		pending_volume = level;
+		return;
+	}
 	if(card_id != SPA_ID_INVALID && profile_device >= 0) {
 		if(!card.proxy_)
 			bind_card();
@@ -462,10 +493,14 @@ void set_volume(float level) {
 			return;
 		}
 	}
-	write_volume(level);
+	send_volume(level);
 }
 
 void release_control() {
+	Timer::cancel(write_timer);
+	write_timer = {};
+	if(const auto level{exchange(pending_volume, nullopt)})
+		write_volume(*level);
 	unbind_card();
 }
 

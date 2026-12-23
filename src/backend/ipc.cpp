@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <cstdlib>
 #include <cstring>
+#include <format>
 
 #include <unistd.h>
 #include <sys/socket.h>
@@ -69,6 +71,47 @@ bool read_exact(int fd, char* out, size_t size, string_view tag) {
 		got += static_cast<size_t>(n);
 	}
 	return true;
+}
+
+}
+
+namespace Ipc::Hyprland {
+
+optional<string> get_socket_dir(string_view tag) {
+	const char* runtime{getenv("XDG_RUNTIME_DIR")};
+	const char* signature{getenv("HYPRLAND_INSTANCE_SIGNATURE")};
+	if(!runtime || !*runtime || !signature || !*signature) {
+		Log::logger(Log::LogLevel::Warning, "{}: XDG_RUNTIME_DIR or HYPRLAND_INSTANCE_SIGNATURE is not set", tag);
+		return nullopt;
+	}
+	return format("{}/hypr/{}/", runtime, signature);
+}
+
+string request(string_view socket_dir, string_view command, string_view tag) {
+	const int fd{connect_unix(format("{}.socket.sock", socket_dir), tag)};
+	if(fd == -1)
+		return {};
+	if(!send_all(fd, command, tag)) {
+		close(fd);
+		return {};
+	}
+
+	string            reply{};
+	array<char, 1024> buf{};
+	while(true) {
+		const ssize_t n{read(fd, buf.data(), buf.size())};
+		if(n > 0) {
+			reply.append(buf.data(), static_cast<size_t>(n));
+			continue;
+		}
+		if(n == -1 && errno == EINTR)
+			continue;
+		if(n == -1)
+			Log::logger(Log::LogLevel::Warning, "{}: read failed: {}", tag, strerror(errno));
+		break;
+	}
+	close(fd);
+	return reply;
 }
 
 }

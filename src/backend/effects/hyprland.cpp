@@ -1,10 +1,10 @@
 #include <array>
 #include <cerrno>
-#include <cstdlib>
 #include <cstring>
 #include <format>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include <fcntl.h>
 #include <unistd.h>
@@ -33,32 +33,8 @@ int connect_socket(string_view name) {
 	return Ipc::connect_unix(format("{}{}", socket_dir, name), "Hyprland effects");
 }
 
-// Sends one command over the request socket and returns the reply, or an empty string on failure.
 string request(string_view command) {
-	const int fd{connect_socket(".socket.sock")};
-	if(fd == -1)
-		return {};
-	if(!Ipc::send_all(fd, command, "Hyprland effects")) {
-		close(fd);
-		return {};
-	}
-
-	string            reply;
-	array<char, 1024> buf{};
-	while(true) {
-		const ssize_t n{read(fd, buf.data(), buf.size())};
-		if(n > 0) {
-			reply.append(buf.data(), static_cast<size_t>(n));
-			continue;
-		}
-		if(n == -1 && errno == EINTR)
-			continue;
-		if(n == -1)
-			Log::logger(Log::LogLevel::Warning, "Hyprland effects: read failed: {}", strerror(errno));
-		break;
-	}
-	close(fd);
-	return reply;
+	return Ipc::Hyprland::request(socket_dir, command, "Hyprland effects");
 }
 
 [[nodiscard]] bool is_ok(string_view reply) {
@@ -69,13 +45,10 @@ bool start() {
 	if(event_fd != -1)
 		return true;
 
-	const char* runtime{getenv("XDG_RUNTIME_DIR")};
-	const char* signature{getenv("HYPRLAND_INSTANCE_SIGNATURE")};
-	if(!runtime || !*runtime || !signature || !*signature) {
-		Log::logger(Log::LogLevel::Warning, "Hyprland effects: XDG_RUNTIME_DIR or HYPRLAND_INSTANCE_SIGNATURE is not set");
+	auto dir{Ipc::Hyprland::get_socket_dir("Hyprland effects")};
+	if(!dir)
 		return false;
-	}
-	socket_dir = format("{}/hypr/{}/", runtime, signature);
+	socket_dir = std::move(*dir);
 
 	// Connect before the first rule so a reload in between is not missed.
 	event_fd = connect_socket(".socket2.sock");
