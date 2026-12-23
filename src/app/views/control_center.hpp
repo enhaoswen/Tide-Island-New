@@ -4,9 +4,11 @@
 
 namespace ControlCenter {
 
-/// @brief Size of the control center page.
+/// @brief Width of the control center page.
 inline constexpr float k_width{420.f};
-inline constexpr float k_height{352.f};
+
+/// @brief Returns the page height, which is smaller on machines without a backlight.
+[[nodiscard]] float get_height();
 
 /// @brief Fonts of the control center: header line, then switch titles and their status.
 struct Fonts {

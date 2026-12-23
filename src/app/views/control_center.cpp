@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "widgets.hpp"
 #include "app/API.hpp"
@@ -18,6 +19,7 @@
 #include "backend/wifi/wifi.hpp"
 #include "graphics/image.hpp"
 #include "graphics/renderer.hpp"
+#include "scene/animation.hpp"
 #include "utils/memory.hpp"
 
 using namespace std;
@@ -50,8 +52,20 @@ constexpr float k_toggle_text_max{
 constexpr Color k_switch_on{.04f, .5f, 1.f, 1.f};
 constexpr Color k_switch_off{1.f, 1.f, 1.f, .16f};
 
+constexpr float k_full_height{338.f};
+constexpr float k_slider_card_height{66.f};
+constexpr float k_slider_height{22.f};
+constexpr float k_slider_width{ControlCenter::k_width - 2.f * k_padding - 2.f * k_switch_padding};
+constexpr float k_slider_travel{k_slider_width - k_slider_height};
+constexpr float k_slider_icon{20.f};
+constexpr float k_scroll_range{300.f}; // scroll distance that covers the whole slider
+constexpr float k_min_brightness{.01f};
+constexpr Color k_slider_fill{.82f, .82f, .82f, 1.f};
+constexpr Color k_slider_glyph{.3f, .3f, .3f, 1.f};
+
 constexpr int  k_frames{30};
 constexpr auto k_frame_time{16667us};
+constexpr auto k_settle_time{300ms};
 
 enum class Id : uint8_t {
 	Wifi,
@@ -70,6 +84,30 @@ struct Switch {
 	int         frame{-1};     // -1 at rest
 };
 
+enum class SliderId : uint8_t {
+	Display,
+	Sound,
+};
+
+constexpr size_t k_slider_count{2};
+
+enum class Glyph : uint8_t {
+	L25,
+	L50,
+	L75,
+	L100,
+	Muted,
+};
+
+struct Slider {
+	Handle          track{}, fill{}, knob{}, icon{}, value{};
+	float           level{};
+	float           grab{}; // pointer offset from the knob's center
+	optional<int>   percent{};
+	optional<Glyph> glyph{};
+	bool            is_dragging{};
+};
+
 struct Nodes {
 	Handle content_{};
 	Handle header_{};
@@ -77,6 +115,7 @@ struct Nodes {
 	Handle battery_icon_{}, battery_num_{};
 
 	array<Switch, k_switch_count> switches_{};
+	array<Slider, k_slider_count> sliders_{};
 };
 
 ControlCenter::Fonts        fonts{};
@@ -87,7 +126,7 @@ string                      last_time{}, last_date{}, last_battery{}, last_ssid{
 optional<bool>              shown_plugged{};
 optional<Wifi::Status>      shown_wifi{};
 optional<Bluetooth::Status> shown_bt{};
-Timer::EventHandle          next_tick{}, frame_timer{};
+Timer::EventHandle          next_tick{}, frame_timer{}, settle_timer{};
 
 void (*on_wifi_clicked)(){};
 
@@ -95,6 +134,10 @@ void (*on_bt_clicked)(){};
 
 Switch& get(Id id) {
 	return n.switches_[to_underlying(id)];
+}
+
+Slider& get(SliderId id) {
+	return n.sliders_[to_underlying(id)];
 }
 
 string format_date() {
@@ -132,7 +175,7 @@ Handle make_card(Handle parent, const Object::LayoutData& layout) {
 bool upload(Handle image, string_view file, int frames, float size) {
 	const float scale{Renderer::get_text_scale()};
 	const int   side{max(1, static_cast<int>(lround(size * scale)))};
-	const auto  path{format("{}/glyph-icons/{}.png", TIDE_RESOURCE_DIR, file)};
+	const auto  path{format("{}/{}.png", TIDE_RESOURCE_DIR, file)};
 	const auto  px{Image::load_strip(path.c_str(), frames, side)};
 	if(!px)
 		return false;
@@ -141,7 +184,7 @@ bool upload(Handle image, string_view file, int frames, float size) {
 }
 
 bool load_glyph(const Switch& s, string_view state, int frames) {
-	return upload(s.icon, format("{}_{}", s.glyph, state), frames, k_switch_icon);
+	return upload(s.icon, format("glyph-icons/{}_{}", s.glyph, state), frames, k_switch_icon);
 }
 
 Handle make_icon(Handle parent, float size) {
@@ -342,7 +385,7 @@ void make_cell(Handle card, Id id, string_view glyph, string_view title) {
 	make_switch(row, id, glyph, title, k_cell_text_max);
 	const Handle chevron{make_icon(row, k_chevron)};
 	context->image(chevron).set_tint(k_dim);
-	upload(chevron, "chevron", 1, k_chevron);
+	upload(chevron, "glyph-icons/chevron", 1, k_chevron);
 }
 
 void make_toggle(Handle parent, Id id, string_view glyph, string_view title) {
@@ -350,6 +393,186 @@ void make_toggle(Handle parent, Id id, string_view glyph, string_view title) {
 		{.padding_ = Object::Insets::xy(k_switch_padding, 0.f), .align_ = Object::Alignment::Center}),};
 	make_switch(card, id, glyph, title, k_toggle_text_max);
 	set_toggle(id, false, false);
+}
+
+int to_percent(float level) {
+	return static_cast<int>(lround(level * 100.f));
+}
+
+Glyph glyph_of(SliderId id, float level, bool is_muted) {
+	if(id == SliderId::Sound && (is_muted || to_percent(level) == 0))
+		return Glyph::Muted;
+	return static_cast<Glyph>(clamp(static_cast<int>(ceil(level * 4.f - 1e-3f)), 1, 4) - 1);
+}
+
+void show_glyph(SliderId id, Glyph glyph) {
+	Slider& s{get(id)};
+	if(s.glyph == glyph)
+		return;
+	s.glyph = glyph;
+	if(glyph == Glyph::Muted) {
+		constexpr float k_last{static_cast<float>(k_frames - 1) / k_frames};
+		if(upload(s.icon, "volume-icons/mute/volume-mute", k_frames, k_slider_icon))
+			context->image(s.icon).set_uv({.u0_ = k_last, .v0_ = 0.f, .u1_ = 1.f, .v1_ = 1.f});
+		return;
+	}
+	const string_view name{id == SliderId::Sound ? "volume" : "brightness"};
+	const int         step{(to_underlying(glyph) + 1) * 25};
+	if(upload(s.icon, format("{0}-icons/static/{0}-{1}", name, step), 1, k_slider_icon))
+		context->image(s.icon).set_uv({});
+}
+
+void slide_to(Handle h, Prop p, float value, bool should_animate) {
+	if(should_animate) {
+		context->animate(
+			Object::TAnimDesc{.h_ = h, .to_ = value, .t_ = Timings::k_quick, .delay_ = 0.f, .p_ = p, .on_done_ = {}});
+		return;
+	}
+	context->cancel_animation(h, p);
+	context->set_prop(h, p, value);
+}
+
+void show_level(SliderId id, float level, bool is_muted, bool should_animate) {
+	Slider& s{get(id)};
+	s.level = clamp(level, 0.f, 1.f);
+	const float x{s.level * k_slider_travel};
+	slide_to(s.knob, Prop::X, x, should_animate);
+	slide_to(s.fill, Prop::W, x + k_slider_height, should_animate);
+	show_glyph(id, glyph_of(id, level, is_muted));
+	if(const int percent{to_percent(level)}; s.percent != percent) {
+		s.percent = percent;
+		context->text(s.value).set_text(format("{}%", percent));
+	}
+}
+
+void sync_slider(SliderId id, bool should_animate) {
+	if(!get(id).knob || get(id).is_dragging || Timer::is_pending(settle_timer))
+		return;
+	if(id == SliderId::Sound) {
+		if(const auto v{SysInfo::get_volume()})
+			show_level(id, v->level_, v->is_muted_, should_animate);
+	} else if(const auto b{SysInfo::get_brightness()}) {
+		show_level(id, *b, false, should_animate);
+	}
+}
+
+void on_settled() {
+	settle_timer = {};
+	sync_slider(SliderId::Display, true);
+	sync_slider(SliderId::Sound, true);
+	Island::request_redraw(true);
+}
+
+void restart_settle() {
+	Api::cancel_event(settle_timer);
+	settle_timer = Api::push_event(k_settle_time, on_settled, 0.f);
+}
+
+void change_level(SliderId id, float level, bool should_animate) {
+	const bool is_sound{id == SliderId::Sound};
+	if(is_sound ? !SysInfo::get_volume() : !SysInfo::get_brightness())
+		return;
+	const auto before{get(id).percent};
+	level = clamp(level, is_sound ? 0.f : k_min_brightness, 1.f);
+	show_level(id, level, false, should_animate);
+	Island::request_redraw(true);
+	const int percent{to_percent(level)};
+	if(before == percent)
+		return;
+	const float rounded{static_cast<float>(percent) / 100.f};
+	if(is_sound)
+		SysInfo::set_volume(rounded);
+	else
+		SysInfo::set_brightness(rounded);
+}
+
+void on_slider(const Object::Event& e) {
+	const auto  id{static_cast<SliderId>(e.tag_)};
+	Slider&     s{get(id)};
+	const float at{e.x_ - context->get_absolute_frame(s.track).x_ - k_slider_height * .5f};
+	switch(e.type_) {
+		case Object::EventType::Press:
+			if(e.button_ != Object::Button::Left)
+				return;
+			s.is_dragging = true;
+			s.grab        = at - s.level * k_slider_travel;
+			if(abs(s.grab) <= k_slider_height * .5f)
+				return;
+			s.grab = 0.f;
+			change_level(id, at / k_slider_travel, true);
+			return;
+		case Object::EventType::DragStart:
+		case Object::EventType::Drag:
+			if(s.is_dragging)
+				change_level(id, (at - s.grab) / k_slider_travel, false);
+			return;
+		case Object::EventType::Release:
+		case Object::EventType::DragEnd:
+		case Object::EventType::HoverLeave: // all a cancelled press leaves behind
+			if(exchange(s.is_dragging, false))
+				restart_settle();
+			return;
+		default:
+			return;
+	}
+}
+
+void on_slider_scroll(const Object::Event& e) {
+	const auto id{static_cast<SliderId>(e.tag_)};
+	if(get(id).is_dragging)
+		return;
+	restart_settle();
+	change_level(id, get(id).level - e.dy_ / k_scroll_range, false);
+}
+
+void on_sysinfo(SysInfo::Update u) {
+	if(!n.content_)
+		return;
+	if(SysInfo::has_flag(u, SysInfo::Update::Brightness))
+		sync_slider(SliderId::Display, true);
+	if(SysInfo::has_flag(u, SysInfo::Update::Volume))
+		sync_slider(SliderId::Sound, true);
+	Island::request_redraw(true);
+}
+
+void make_slider(Handle parent, SliderId id, string_view title) {
+	Slider&      s{get(id)};
+	const Handle card{make_card(parent,
+		{.padding_ = Object::Insets::xy(k_switch_padding, 10.f),
+		 .dir_     = Object::Direction::Column,
+		 .justify_ = Object::Justify::SpaceBetween,}),};
+	context->set_size_mode(card, Object::Axis::Vertical, Object::SizeMode::Fixed);
+	context->set_size(card, 0.f, k_slider_card_height);
+	// Clickable so that a near miss does not reach the island and close the page.
+	context->set_clickable(card, true);
+	context->set_tag(card, to_underlying(id));
+	context->on(card, Object::EventType::Scroll, on_slider_scroll);
+
+	const Handle header{
+		make_box(card, {.align_ = Object::Alignment::Baseline, .justify_ = Object::Justify::SpaceBetween}),};
+	context->set_size_mode(header, Object::Axis::Horizontal, Object::SizeMode::Grow);
+	context->text(Widgets::make_text(*context, header, fonts.label_font, Color::k_white)).set_text(title);
+	s.value = Widgets::make_text(*context, header, fonts.minor_font, k_dim);
+
+	constexpr float k_radius{k_slider_height * .5f};
+	const Frame     frame{.x_ = 0.f, .y_ = 0.f, .width_ = k_slider_width, .height_ = k_slider_height};
+	const Frame     square{.x_ = 0.f, .y_ = 0.f, .width_ = k_slider_height, .height_ = k_slider_height};
+	s.track = context->create_rect(card, Object::RectDesc{.frame_ = frame, .color_ = k_switch_off, .radius_ = k_radius});
+	context->set_tag(s.track, to_underlying(id));
+	context->on(s.track,
+		Object::EventType::Press | Object::EventType::Release | Object::EventType::DragStart | Object::EventType::Drag |
+			Object::EventType::DragEnd | Object::EventType::HoverLeave,
+		on_slider);
+	s.fill = context->create_rect(s.track,
+		Object::RectDesc{.frame_ = square, .color_ = k_slider_fill, .radius_ = k_radius});
+	s.knob = context->create_rect(s.track,
+		Object::RectDesc{.frame_ = square, .color_ = Color::k_white, .radius_ = k_radius});
+	s.icon = make_icon(s.track, k_slider_icon);
+	// The drawings sit below the middle of their 64px cells.
+	const float art_center{id == SliderId::Sound ? 35.5f / 64.f : 38.f / 64.f};
+	context->set_pos(s.icon, 3.f, k_slider_height * .5f - k_slider_icon * art_center);
+	context->image(s.icon).set_tint(k_slider_glyph);
+	sync_slider(id, false);
 }
 
 void update_header() {
@@ -417,6 +640,18 @@ void build_switches() {
 	make_toggle(toggles, Id::Night, "moon", "Night Mode");
 }
 
+void build_sliders() {
+	const Handle column{make_box(n.content_, {.spacing_ = k_gap, .dir_ = Object::Direction::Column})};
+	context->set_size_mode(column, Object::Axis::Horizontal, Object::SizeMode::Grow);
+	if(SysInfo::get_brightness())
+		make_slider(column, SliderId::Display, "Display");
+	make_slider(column, SliderId::Sound, "Sound");
+}
+
+}
+
+float ControlCenter::get_height() {
+	return SysInfo::get_brightness() ? k_full_height : k_full_height - k_slider_card_height - k_gap;
 }
 
 void ControlCenter::start(Object::Context& ctx, Handle page, Fonts arg_fonts, Callbacks callbacks) {
@@ -430,9 +665,11 @@ void ControlCenter::start(Object::Context& ctx, Handle page, Fonts arg_fonts, Ca
 	Wifi::set_listener(on_wifi);
 	Bluetooth::start();
 	Bluetooth::set_listener(on_bt);
+	SysInfo::add_listener(on_sysinfo);
 
 	n.content_ = ctx.create_group(page);
 	ctx.set_layout(page, {});
+	ctx.set_clip(page, true);
 	ctx.set_layout(n.content_,
 		{.padding_ = Object::Insets::all(k_padding), .spacing_ = 12.f, .dir_ = Object::Direction::Column});
 	ctx.set_size_mode(n.content_, Object::Axis::Horizontal, Object::SizeMode::Grow);
@@ -440,6 +677,7 @@ void ControlCenter::start(Object::Context& ctx, Handle page, Fonts arg_fonts, Ca
 
 	build_header();
 	build_switches();
+	build_sliders();
 
 	on_tick();
 }
@@ -451,12 +689,17 @@ void ControlCenter::stop() {
 	Wifi::stop();
 	Bluetooth::set_listener(nullptr);
 	Bluetooth::stop();
+	SysInfo::remove_listener(on_sysinfo);
+	SysInfo::release_controls();
 	Api::cancel_event(next_tick);
 	Api::cancel_event(frame_timer);
-	next_tick   = {};
-	frame_timer = {};
+	Api::cancel_event(settle_timer);
+	next_tick    = {};
+	frame_timer  = {};
+	settle_timer = {};
 	context->destroy(n.content_);
 	context->clear_layout(root);
+	context->set_clip(root, false);
 	n = {};
 	release(last_time);
 	release(last_date);

@@ -1,13 +1,17 @@
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <cstring>
 #include <string>
 #include <vector>
 
+#include <pipewire/device.h>
 #include <pipewire/extensions/metadata.h>
 #include <pipewire/pipewire.h>
 #include <spa/param/props.h>
+#include <spa/param/route.h>
+#include <spa/pod/builder.h>
 #include <spa/pod/iter.h>
 #include <spa/utils/json.h>
 #include <sys/epoll.h>
@@ -25,6 +29,19 @@ namespace {
 struct Sink {
 	uint32_t id_{};
 	string   name_{};
+};
+
+constexpr size_t k_max_channels{64};
+
+// Hardware volume belongs to the card's active route; writing the node alone would bypass the mixer and
+// not be remembered by the session manager. Bound only while the volume is being controlled.
+struct Card {
+	pw_device*      proxy_{};
+	spa_hook        hook_{};
+	int             sync_{};
+	bool            is_ready_{}; // the routes known so far are complete
+	optional<int>   route_{};
+	optional<float> pending_{};
 };
 
 pw_loop*     loop{};
@@ -48,6 +65,12 @@ optional<SysInfo::Volume> current{};
 bool                      has_pending_change{};
 bool                      is_lost{};
 
+Card                         card{};
+uint32_t                     card_id{SPA_ID_INVALID};
+int                          profile_device{-1};
+array<float, k_max_channels> balance{}; // each channel relative to the loudest
+uint32_t                     channel_count{};
+
 void set_volume(optional<SysInfo::Volume> v) {
 	if(current == v)
 		return;
@@ -59,9 +82,9 @@ void on_node_param(void*, int, uint32_t id, uint32_t, uint32_t, const spa_pod* p
 	if(id != SPA_PARAM_Props || !param || !spa_pod_is_object_type(param, SPA_TYPE_OBJECT_Props))
 		return;
 
-	array<float, 64> vols{};
-	uint32_t         n{};
-	bool             is_muted{current && current->is_muted_};
+	array<float, k_max_channels> vols{};
+	uint32_t                     n{};
+	bool                         is_muted{current && current->is_muted_};
 
 	const auto*         obj{reinterpret_cast<const spa_pod_object*>(param)};
 	const spa_pod_prop* prop{};
@@ -75,17 +98,122 @@ void on_node_param(void*, int, uint32_t id, uint32_t, uint32_t, const spa_pod* p
 	if(n == 0)
 		return;
 	const float peak{*max_element(vols.begin(), vols.begin() + n)};
+	// Silence says nothing about the balance, so the last audible one is kept.
+	if(peak > 0.f || n != channel_count)
+		for(uint32_t i{}; i < n; ++i)
+			balance[i] = peak > 0.f ? vols[i] / peak : 1.f;
+	channel_count = n;
 	set_volume(SysInfo::Volume{.level_ = cbrt(peak), .is_muted_ = is_muted});
+}
+
+template<typename T>
+void read_prop(const spa_dict* props, const char* key, T& out) {
+	if(const char* v{spa_dict_lookup(props, key)})
+		from_chars(v, v + strlen(v), out);
+}
+
+void on_node_info(void*, const pw_node_info* info) {
+	if(!(info->change_mask & PW_NODE_CHANGE_MASK_PROPS) || !info->props)
+		return;
+	read_prop(info->props, PW_KEY_DEVICE_ID, card_id);
+	read_prop(info->props, "card.profile.device", profile_device);
 }
 
 const pw_node_events k_node_events{[] {
 	pw_node_events e{};
 	e.version = PW_VERSION_NODE_EVENTS;
+	e.info    = on_node_info;
 	e.param   = on_node_param;
 	return e;
 }()};
 
+void add_volume_props(spa_pod_builder& b, float level) {
+	array<float, k_max_channels> vols{};
+	const float                  peak{level * level * level};
+	ranges::transform(balance, vols.begin(), [peak](float share) { return share * peak; });
+
+	spa_pod_frame frame{};
+	spa_pod_builder_push_object(&b, &frame, SPA_TYPE_OBJECT_Props, SPA_PARAM_Props);
+	if(level > 0.f) {
+		spa_pod_builder_prop(&b, SPA_PROP_mute, 0);
+		spa_pod_builder_bool(&b, false);
+	}
+	spa_pod_builder_prop(&b, SPA_PROP_channelVolumes, 0);
+	spa_pod_builder_array(&b, sizeof(float), SPA_TYPE_Float, channel_count, vols.data());
+	spa_pod_builder_pop(&b, &frame);
+}
+
+void write_volume(float level) {
+	alignas(8) array<uint8_t, 1024> buf{};
+	spa_pod_builder                 b{};
+	spa_pod_builder_init(&b, buf.data(), buf.size());
+
+	if(!card.route_) {
+		add_volume_props(b, level);
+		pw_node_set_param(node, SPA_PARAM_Props, 0, reinterpret_cast<const spa_pod*>(buf.data()));
+		return;
+	}
+
+	spa_pod_frame frame{};
+	spa_pod_builder_push_object(&b, &frame, SPA_TYPE_OBJECT_ParamRoute, SPA_PARAM_Route);
+	spa_pod_builder_prop(&b, SPA_PARAM_ROUTE_index, 0);
+	spa_pod_builder_int(&b, *card.route_);
+	spa_pod_builder_prop(&b, SPA_PARAM_ROUTE_device, 0);
+	spa_pod_builder_int(&b, profile_device);
+	spa_pod_builder_prop(&b, SPA_PARAM_ROUTE_props, 0);
+	add_volume_props(b, level);
+	spa_pod_builder_prop(&b, SPA_PARAM_ROUTE_save, 0);
+	spa_pod_builder_bool(&b, true);
+	spa_pod_builder_pop(&b, &frame);
+	pw_device_set_param(card.proxy_, SPA_PARAM_Route, 0, reinterpret_cast<const spa_pod*>(buf.data()));
+}
+
+void on_card_param(void*, int, uint32_t id, uint32_t, uint32_t, const spa_pod* param) {
+	if(id != SPA_PARAM_Route || !param || !spa_pod_is_object_type(param, SPA_TYPE_OBJECT_ParamRoute))
+		return;
+	int                 index{-1};
+	int                 device{-1};
+	const auto*         obj{reinterpret_cast<const spa_pod_object*>(param)};
+	const spa_pod_prop* prop{};
+	SPA_POD_OBJECT_FOREACH(obj, prop) {
+		if(prop->key == SPA_PARAM_ROUTE_index)
+			spa_pod_get_int(&prop->value, &index);
+		else if(prop->key == SPA_PARAM_ROUTE_device)
+			spa_pod_get_int(&prop->value, &device);
+	}
+	if(index >= 0 && device == profile_device)
+		card.route_ = index;
+}
+
+const pw_device_events k_card_events{
+	.version = PW_VERSION_DEVICE_EVENTS,
+	.info    = nullptr,
+	.param   = on_card_param,
+};
+
+void bind_card() {
+	card.proxy_ = static_cast<pw_device*>(
+		pw_registry_bind(registry, card_id, PW_TYPE_INTERFACE_Device, PW_VERSION_DEVICE, 0));
+	if(!card.proxy_)
+		return;
+	pw_device_add_listener(card.proxy_, &card.hook_, &k_card_events, nullptr);
+	array<uint32_t, 1> ids{SPA_PARAM_Route};
+	pw_device_subscribe_params(card.proxy_, ids.data(), ids.size());
+	card.sync_ = pw_core_sync(core, PW_ID_CORE, 0);
+}
+
+void unbind_card() {
+	if(card.proxy_) {
+		spa_hook_remove(&card.hook_);
+		pw_proxy_destroy(reinterpret_cast<pw_proxy*>(card.proxy_));
+	}
+	card = {};
+}
+
 void unbind_node() {
+	unbind_card();
+	card_id        = SPA_ID_INVALID;
+	profile_device = -1;
 	if(!node)
 		return;
 	spa_hook_remove(&node_hook);
@@ -156,6 +284,10 @@ void on_global(void*, uint32_t id, uint32_t, const char* type, uint32_t, const s
 
 void on_global_remove(void*, uint32_t id) {
 	erase_if(sinks, [id](const Sink& s) { return s.id_ == id; });
+	if(id == card_id) {
+		unbind_card();
+		card_id = SPA_ID_INVALID;
+	}
 	if(id == node_id)
 		rebind_node();
 	if(id == metadata_id) {
@@ -178,9 +310,18 @@ void on_core_error(void*, uint32_t id, int, int res, const char* message) {
 		is_lost = true;
 }
 
+void on_core_done(void*, uint32_t id, int seq) {
+	if(id != PW_ID_CORE || !card.proxy_ || card.is_ready_ || seq != card.sync_)
+		return;
+	card.is_ready_ = true;
+	if(const auto level{exchange(card.pending_, nullopt)})
+		write_volume(*level);
+}
+
 const pw_core_events k_core_events{[] {
 	pw_core_events e{};
 	e.version = PW_VERSION_CORE_EVENTS;
+	e.done    = on_core_done;
 	e.error   = on_core_error;
 	return e;
 }()};
@@ -307,6 +448,25 @@ pw_loop* get_loop() {
 
 optional<Volume> get_volume() {
 	return current;
+}
+
+void set_volume(float level) {
+	if(!node || !current)
+		return;
+	level = max(level, 0.f);
+	if(card_id != SPA_ID_INVALID && profile_device >= 0) {
+		if(!card.proxy_)
+			bind_card();
+		if(card.proxy_ && !card.is_ready_) {
+			card.pending_ = level;
+			return;
+		}
+	}
+	write_volume(level);
+}
+
+void release_control() {
+	unbind_card();
 }
 
 }

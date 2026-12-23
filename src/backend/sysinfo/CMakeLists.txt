@@ -11,6 +11,7 @@ target_link_libraries(tide_sysinfo
         PUBLIC tide_utils
         PRIVATE tide_platform
         PkgConfig::PIPEWIRE
+        PkgConfig::SYSTEMD
 )
 
 target_compile_options(tide_sysinfo PRIVATE -Wall -Wextra -Wpedantic -Werror)
@@ -18,5 +19,4 @@ target_compile_options(tide_sysinfo PRIVATE -Wall -Wextra -Wpedantic -Werror)
 if(TIDE_WITH_UPOWER)
     target_sources(tide_sysinfo PRIVATE upower.cpp)
     target_compile_definitions(tide_sysinfo PRIVATE TIDE_HAS_UPOWER)
-    target_link_libraries(tide_sysinfo PRIVATE PkgConfig::SYSTEMD)
 endif()

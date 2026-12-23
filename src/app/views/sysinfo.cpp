@@ -529,11 +529,11 @@ void init(Object::Context& arg_ctx, const Fonts& f, void (*arg_switch_state)(Sta
 	last_volume     = SysInfo::get_volume();
 	last_brightness = SysInfo::get_brightness();
 	last_power      = SysInfo::get_power();
-	SysInfo::set_listener(on_sysinfo);
+	SysInfo::add_listener(on_sysinfo);
 }
 
 void shutdown() {
-	SysInfo::set_listener(nullptr);
+	SysInfo::remove_listener(on_sysinfo);
 	stop();
 }
 

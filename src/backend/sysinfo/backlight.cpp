@@ -1,10 +1,15 @@
+#include <algorithm>
 #include <array>
 #include <charconv>
+#include <cmath>
+#include <cstring>
 #include <filesystem>
+#include <string>
 #include <string_view>
 
 #include <fcntl.h>
 #include <sys/epoll.h>
+#include <systemd/sd-bus.h>
 #include <unistd.h>
 
 #include "backend/sysinfo/source.hpp"
@@ -19,6 +24,8 @@ namespace {
 int             value_fd{-1};
 long            max_value{};
 optional<float> current{};
+string          device{};
+sd_bus*         bus{};
 
 long read_long(int fd) {
 	array<char, 32> buf{};
@@ -81,6 +88,7 @@ void init() {
 	if(best.empty())
 		return;
 
+	device    = best.filename();
 	max_value = read_long(best / "max_brightness");
 	value_fd  = open((best / "actual_brightness").c_str(), O_RDONLY | O_CLOEXEC);
 	if(max_value <= 0 || value_fd == -1) {
@@ -96,6 +104,7 @@ void init() {
 }
 
 void shutdown() {
+	release_control();
 	if(value_fd != -1) {
 		Detail::unwatch(value_fd);
 		close(value_fd);
@@ -110,6 +119,47 @@ bool dispatch() {
 
 optional<float> get_brightness() {
 	return current;
+}
+
+void set_brightness(float level) {
+	if(value_fd == -1)
+		return;
+	if(!bus) {
+		if(const int r{sd_bus_open_system(&bus)}; r < 0) {
+			bus = nullptr;
+			Log::logger(Log::LogLevel::Warning, "SysInfo: cannot reach logind: {}", strerror(-r));
+			return;
+		}
+	}
+
+	const long     wanted{lround(clamp(level, 0.f, 1.f) * static_cast<float>(max_value))};
+	const uint32_t raw{static_cast<uint32_t>(max(wanted, 1L))};
+
+	// logind merges writes that outpace the device, and the kernel reports the result, so no reply is needed.
+	sd_bus_message* m{};
+	int             r{sd_bus_message_new_method_call(bus,
+		&m,
+		"org.freedesktop.login1",
+		"/org/freedesktop/login1/session/auto",
+		"org.freedesktop.login1.Session",
+		"SetBrightness")};
+	if(r >= 0)
+		r = sd_bus_message_set_expect_reply(m, false);
+	if(r >= 0)
+		r = sd_bus_message_append(m, "ssu", "backlight", device.c_str(), raw);
+	if(r >= 0)
+		r = sd_bus_send(bus, m, nullptr);
+	sd_bus_message_unref(m);
+	if(r >= 0)
+		r = sd_bus_flush(bus);
+	if(r < 0) {
+		Log::logger(Log::LogLevel::Warning, "SysInfo: setting brightness failed: {}", strerror(-r));
+		release_control();
+	}
+}
+
+void release_control() {
+	bus = sd_bus_flush_close_unref(bus);
 }
 
 }

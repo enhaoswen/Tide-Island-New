@@ -42,6 +42,12 @@ pw_loop* get_loop();
 /// @brief Returns current volume, or nullopt if unavailable.
 std::optional<Volume> get_volume();
 
+/// @brief Sets the default sink's volume, binding its device on first use.
+void set_volume(float level);
+
+/// @brief Unbinds the device bound by set_volume().
+void release_control();
+
 }
 
 namespace SysInfo::Backlight {
@@ -57,6 +63,12 @@ bool dispatch();
 
 /// @brief Returns current brightness 0..1, or nullopt if unavailable.
 std::optional<float> get_brightness();
+
+/// @brief Sets the brightness through logind, connecting to it on first use.
+void set_brightness(float level);
+
+/// @brief Closes the connection opened by set_brightness().
+void release_control();
 
 }
 

@@ -1,6 +1,8 @@
 #include "backend/sysinfo/sysinfo.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cassert>
 #include <cerrno>
 #include <cstring>
 
@@ -17,7 +19,7 @@ namespace {
 
 int epoll_fd{-1};
 
-void (*listener)(SysInfo::Update){};
+array<SysInfo::Listener, 2> listeners{};
 
 uint64_t pack(int fd, SysInfo::Detail::Tag tag) {
 	return static_cast<uint64_t>(to_underlying(tag)) << 32 | static_cast<uint32_t>(fd);
@@ -97,12 +99,21 @@ void process() {
 				break;
 		}
 	}
-	if(changed != Update::None && listener)
-		listener(changed);
+	if(changed == Update::None)
+		return;
+	for(const Listener l : listeners)
+		if(l)
+			l(changed);
 }
 
-void set_listener(void (*l)(Update)) {
-	listener = l;
+void add_listener(Listener l) {
+	const auto it{ranges::find(listeners, nullptr)};
+	assert(it != listeners.end());
+	*it = l;
+}
+
+void remove_listener(Listener l) {
+	ranges::replace(listeners, l, nullptr);
 }
 
 optional<Volume> get_volume() {
@@ -111,6 +122,19 @@ optional<Volume> get_volume() {
 
 optional<float> get_brightness() {
 	return Backlight::get_brightness();
+}
+
+void set_volume(float level) {
+	Pipewire::set_volume(level);
+}
+
+void set_brightness(float level) {
+	Backlight::set_brightness(level);
+}
+
+void release_controls() {
+	Pipewire::release_control();
+	Backlight::release_control();
 }
 
 optional<Power> get_power() {
