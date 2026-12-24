@@ -8,11 +8,20 @@ namespace Renderer {
 struct TextureAccess;
 }
 
-/// @brief GPU texture with RAII ownership of the underlying sokol image and view.
+/// @brief GPU texture with RAII ownership of the underlying sokol image and view, which share() can split
+/// between several handles. Render thread only.
 class Texture {
 private:
 	struct Impl;
 	Impl* impl_{};
+
+	explicit Texture(Impl* impl) :
+		impl_{impl} {
+	}
+
+	[[nodiscard]] bool is_shared() const;
+
+	void drop();
 
 public:
 	/// @brief Source pixel layout of an uploaded texture.
@@ -41,6 +50,10 @@ public:
 	}
 
 	~Texture();
+
+	/// @brief Returns another handle to the same GPU image, which is freed with its last handle. Scale and origin
+	/// are common to all of them; reset, upload and update only affect the handle they are called on.
+	[[nodiscard]] Texture share() const;
 
 	/// @brief Releases the GPU image and view, restoring the empty state.
 	void reset();

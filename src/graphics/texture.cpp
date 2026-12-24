@@ -4,8 +4,8 @@
 #include <cstdint>
 #include <limits>
 
-#include "graphics/renderer.hpp"
 #include "sokol_gfx.h"
+#include "graphics/renderer.hpp"
 #include "utils/log.hpp"
 
 using namespace std;
@@ -23,11 +23,11 @@ constexpr uint64_t k_never{numeric_limits<uint64_t>::max()};
 	sg_pixel_format pixel_format{};
 	switch(format) {
 		case Texture::Format::R8:
-			channels     = 1;
+			channels = 1;
 			pixel_format = SG_PIXELFORMAT_R8;
 			break;
 		case Texture::Format::RGBA8:
-			channels     = 4;
+			channels = 4;
 			pixel_format = SG_PIXELFORMAT_RGBA8;
 			break;
 		default:
@@ -57,11 +57,12 @@ struct Texture::Impl {
 	int             width_{};
 	int             height_{};
 	sg_pixel_format format_{};
-	bool            is_dynamic_{};
 	uint64_t        updated_frame_{k_never};
 	float           scale_{1.f};
 	float           origin_x_{};
 	float           origin_y_{};
+	bool            is_dynamic_{};
+	uint16_t        ref_count_{1};
 
 	void reset() {
 		release();
@@ -75,12 +76,12 @@ struct Texture::Impl {
 		if(image_.id)
 			sg_destroy_image(image_);
 
-		view_  = {};
-		image_ = {};
-		width_ = height_ = 0;
-		format_          = {};
-		is_dynamic_      = false;
-		updated_frame_   = k_never;
+		view_          = {};
+		image_         = {};
+		width_         = height_ = 0;
+		format_        = {};
+		is_dynamic_    = false;
+		updated_frame_ = k_never;
 	}
 
 	void create(int width, int height, sg_pixel_format format, const sg_range& pixels) {
@@ -117,22 +118,41 @@ struct Texture::Impl {
 	~Impl() { release(); }
 };
 
-Texture::Texture() :
-	impl_{new Impl{}} {
+Texture::Texture() : impl_{new Impl{}} {
 }
 
 Texture::~Texture() {
-	delete impl_;
+	drop();
+}
+
+bool Texture::is_shared() const {
+	return impl_ && impl_->ref_count_ > 1;
+}
+
+void Texture::drop() {
+	if(impl_ && --impl_->ref_count_ == 0)
+		delete impl_;
+	impl_ = nullptr;
+}
+
+Texture Texture::share() const {
+	if(impl_)
+		++impl_->ref_count_;
+	return Texture{impl_};
 }
 
 void Texture::reset() {
-	if(impl_) {
+	if(is_shared()) {
+		drop();
+	} else if(impl_) {
 		impl_->reset();
 	}
 }
 
 void Texture::upload(int width, int height, Format format, span<const uint8_t> pixels) {
 	const sg_pixel_format pixel_format{checked_format(width, height, format, pixels.size())};
+	if(is_shared())
+		drop();
 	if(!impl_) {
 		impl_ = new Impl{};
 	}
@@ -142,6 +162,14 @@ void Texture::upload(int width, int height, Format format, span<const uint8_t> p
 
 void Texture::update(int width, int height, Format format, span<const uint8_t> pixels) {
 	const sg_pixel_format pixel_format{checked_format(width, height, format, pixels.size())};
+	if(is_shared()) {
+		const float scale{impl_->scale_}, origin_x{impl_->origin_x_}, origin_y{impl_->origin_y_};
+		drop();
+		impl_            = new Impl{};
+		impl_->scale_    = scale;
+		impl_->origin_x_ = origin_x;
+		impl_->origin_y_ = origin_y;
+	}
 	if(!impl_) {
 		impl_ = new Impl{};
 	}
