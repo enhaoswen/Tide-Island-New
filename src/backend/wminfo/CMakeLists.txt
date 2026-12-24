@@ -55,3 +55,6 @@ if(TIDE_WITH_KWIN)
     target_compile_definitions(tide_wminfo PRIVATE TIDE_HAS_KWIN)
     target_link_libraries(tide_wminfo PRIVATE PkgConfig::SYSTEMD)
 endif()
+
+# Per-pixel loops: unusably slow without optimization.
+set_source_files_properties(capture.cpp PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Debug>:-O2>")

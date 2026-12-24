@@ -8,12 +8,14 @@ QtObject {
             bg: "#faf9f5",
             ink: "#1f1e1c",
             muted: "#64615b",
+            separator: "#a39480",
             line: "#241f1e1c"
         },
         dark: {
             bg: "#1d1c1a",
             ink: "#ede8df",
             muted: "#a9a398",
+            separator: "#8f8271",
             line: "#29ede8df"
         }
     })
@@ -30,6 +32,7 @@ QtObject {
     readonly property color bgColor: palette.bg
     readonly property color inkColor: palette.ink
     readonly property color mutedColor: palette.muted
+    readonly property color separatorColor: palette.separator
     readonly property color lineColor: palette.line
 
     readonly property FontLoader loraLoader: FontLoader {

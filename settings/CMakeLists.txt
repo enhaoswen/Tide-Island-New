@@ -15,6 +15,7 @@ set(TIDE_SETTINGS_QML
         qml/Segmented.qml
         qml/ToggleSwitch.qml
         qml/FieldInput.qml
+        qml/PathInput.qml
         qml/NumberField.qml
         qml/CustomItemsEditor.qml
 )

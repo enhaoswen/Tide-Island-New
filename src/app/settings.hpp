@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "config/config.hpp"
@@ -19,6 +20,7 @@ struct AppSettings {
 	uint16_t                custom_interval_{1}; // seconds between custom page refreshes
 	uint8_t                 custom_workspaces_{5}; // most workspaces the custom page shows
 	uint8_t                 custom_gap_{14};       // logical pixels between custom page items
+	std::string             wallpaper_path_{};     // behind the workspace overview's cells; empty for none
 };
 
 /// @brief Returns the loaded application settings.

@@ -13,47 +13,79 @@
 
 using namespace std;
 
+namespace {
+
+using StbPixels = unique_ptr<unsigned char, decltype(&stbi_image_free)>;
+
+// Center-crops RGBA pixels to the aspect of width x height and area-averages them down; never enlarges.
+Image::Pixels shrink_to_cover(const uint8_t* src, int w, int h, int width, int height) {
+	const double ratio{min(static_cast<double>(w) / width, static_cast<double>(h) / height)};
+	const int    crop_w{clamp(static_cast<int>(lround(width * ratio)), 1, w)};
+	const int    crop_h{clamp(static_cast<int>(lround(height * ratio)), 1, h)};
+	const int    x0{(w - crop_w) / 2};
+	const int    y0{(h - crop_h) / 2};
+	const int    out_w{min(width, crop_w)};
+	const int    out_h{min(height, crop_h)};
+
+	// First source pixel of output pixel `o`; 64-bit, as the product overflows int on large images.
+	const auto edge{[](int o, int crop, int out) { return static_cast<int>(static_cast<int64_t>(o) * crop / out); }};
+
+	Image::Pixels pixels{out_w,
+		out_h,
+		Texture::Format::RGBA8,
+		PageVector<uint8_t>(static_cast<size_t>(out_w) * static_cast<size_t>(out_h) * 4)};
+	uint8_t* dst{pixels.data_.data()};
+	for(int oy{0}; oy < out_h; ++oy) {
+		const int sy0{y0 + edge(oy, crop_h, out_h)};
+		const int sy1{y0 + edge(oy + 1, crop_h, out_h)};
+		for(int ox{0}; ox < out_w; ++ox, dst += 4) {
+			const int sx0{x0 + edge(ox, crop_w, out_w)};
+			const int sx1{x0 + edge(ox + 1, crop_w, out_w)};
+
+			uint64_t sum[4]{};
+			for(int sy{sy0}; sy < sy1; ++sy) {
+				const uint8_t* row{src + (static_cast<size_t>(sy) * static_cast<size_t>(w) + static_cast<size_t>(sx0)) * 4};
+				for(int sx{sx0}; sx < sx1; ++sx, row += 4)
+					for(int c{0}; c < 4; ++c)
+						sum[c] += row[c];
+			}
+			const uint64_t n{static_cast<uint64_t>(sy1 - sy0) * static_cast<uint64_t>(sx1 - sx0)};
+			for(int c{0}; c < 4; ++c)
+				dst[c] = static_cast<uint8_t>((sum[c] + n / 2) / n);
+		}
+	}
+	return pixels;
+}
+
+}
+
 namespace Image {
 optional<Image::Pixels> decode_square(span<const uint8_t> encoded, int side) {
 	if(encoded.empty() || side <= 0 || encoded.size() > static_cast<size_t>(numeric_limits<int>::max()))
 		return nullopt;
 
-	int                                                         w{}, h{}, channels{};
-	const unique_ptr<unsigned char, decltype(&stbi_image_free)> src{
+	int             w{}, h{}, channels{};
+	const StbPixels src{
 		stbi_load_from_memory(encoded.data(), static_cast<int>(encoded.size()), &w, &h, &channels, 4),
 		&stbi_image_free};
 	if(!src) {
 		Log::logger(Log::LogLevel::Warning, "Failed to decode image: {}", stbi_failure_reason());
 		return nullopt;
 	}
+	return shrink_to_cover(src.get(), w, h, side, side);
+}
 
-	const int crop{min(w, h)};
-	const int x0{(w - crop) / 2};
-	const int y0{(h - crop) / 2};
-	const int out{min(side, crop)};
+optional<Pixels> load_cover(const char* path, int width, int height) {
+	if(width <= 0 || height <= 0)
+		return nullopt;
 
-	Pixels pixels{out, out, Texture::Format::RGBA8, PageVector<uint8_t>(static_cast<size_t>(out) * out * 4)};
-	for(int oy{0}; oy < out; ++oy) {
-		const int sy0{y0 + oy * crop / out};
-		const int sy1{max(sy0 + 1, y0 + (oy + 1) * crop / out)};
-		for(int ox{0}; ox < out; ++ox) {
-			const int sx0{x0 + ox * crop / out};
-			const int sx1{max(sx0 + 1, x0 + (ox + 1) * crop / out)};
-
-			uint32_t sum[4]{};
-			for(int sy{sy0}; sy < sy1; ++sy) {
-				const uint8_t* row{src.get() + (static_cast<size_t>(sy) * w + sx0) * 4};
-				for(int sx{sx0}; sx < sx1; ++sx, row += 4)
-					for(int c{0}; c < 4; ++c)
-						sum[c] += row[c];
-			}
-			const uint32_t n{static_cast<uint32_t>((sy1 - sy0) * (sx1 - sx0))};
-			uint8_t*       dst{pixels.data_.data() + (static_cast<size_t>(oy) * out + ox) * 4};
-			for(int c{0}; c < 4; ++c)
-				dst[c] = static_cast<uint8_t>((sum[c] + n / 2) / n);
-		}
+	int             w{}, h{}, channels{};
+	const StbPixels src{stbi_load(path, &w, &h, &channels, 4), &stbi_image_free};
+	if(!src) {
+		Log::logger(Log::LogLevel::Warning, R"_(Failed to load image path="{}": {})_", path, stbi_failure_reason());
+		return nullopt;
 	}
-	return pixels;
+	return shrink_to_cover(src.get(), w, h, width, height);
 }
 
 optional<Pixels> load_strip(const char* path, int frames, int side) {

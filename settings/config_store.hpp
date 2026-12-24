@@ -29,6 +29,7 @@ class ConfigStore : public QObject {
 	Q_PROPERTY(int custom_gap READ get_custom_gap WRITE set_custom_gap NOTIFY changed)
 	Q_PROPERTY(int custom_gap_min READ get_custom_gap_min CONSTANT)
 	Q_PROPERTY(int custom_gap_max READ get_custom_gap_max CONSTANT)
+	Q_PROPERTY(QString wallpaper_path READ get_wallpaper_path WRITE set_wallpaper_path NOTIFY changed)
 	Q_PROPERTY(QString resource_dir READ get_resource_dir CONSTANT)
 	// 0: no workspaces on this compositor, 1: workspaces without window counts, 2: with window counts.
 	Q_PROPERTY(int workspace_support READ get_workspace_support CONSTANT)
@@ -55,6 +56,7 @@ public:
 	int         get_custom_gap() const { return config_.custom_gap; }
 	int         get_custom_gap_min() const { return Config::k_custom_gap_min; }
 	int         get_custom_gap_max() const { return Config::k_custom_gap_max; }
+	QString     get_wallpaper_path() const { return QString::fromStdString(config_.wallpaper_path); }
 	QString     get_resource_dir() const { return QStringLiteral(TIDE_RESOURCE_DIR); }
 	int         get_workspace_support() const { return workspace_support_; }
 	bool        get_focused_window_support() const { return is_focused_window_supported_; }
@@ -69,6 +71,7 @@ public:
 	void set_custom_interval(int value);
 	void set_custom_workspaces(int value);
 	void set_custom_gap(int value);
+	void set_wallpaper_path(const QString& value);
 
 signals:
 	void changed();

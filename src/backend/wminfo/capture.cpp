@@ -17,6 +17,7 @@
 
 #include "backend/timer.hpp"
 #include "backend/wminfo/detail.hpp"
+#include "backend/worker.hpp"
 #include "ext-foreign-toplevel-list-v1-client-protocol.h"
 #include "ext-image-capture-source-v1-client-protocol.h"
 #include "ext-image-copy-capture-v1-client-protocol.h"
@@ -53,16 +54,32 @@ struct Constraints {
 	bool     has_xrgb{};
 };
 
-struct ShmBuffer {
-	wl_buffer*     buffer{};
-	size_t         size{};
-	uint32_t       width{};
-	uint32_t       height{};
-	uint32_t       format{};
+struct Mapping {
 	const uint8_t* data{};
+	size_t         size{};
+
+	Mapping(const uint8_t* arg_data, size_t arg_size) :
+		data{arg_data},
+		size{arg_size} {
+	}
+
+	Mapping(const Mapping&) = delete;
+
+	Mapping& operator=(const Mapping&) = delete;
+
+	~Mapping() { munmap(const_cast<uint8_t*>(data), size); }
+};
+
+struct ShmBuffer {
+	wl_buffer*                buffer{};
+	uint32_t                  width{};
+	uint32_t                  height{};
+	uint32_t                  format{};
+	shared_ptr<const Mapping> mapping; // shared with a running ScaleJob, which may outlive the watch
 };
 
 struct Watch {
+	uint64_t                           id{}; // unique, unlike the address of a window watched again
 	uint64_t                           address{};
 	uint64_t                           stable_id{};
 	ext_image_capture_source_v1*       source{};
@@ -82,6 +99,7 @@ struct Watch {
 	bool                               is_frame_due{};        // capture once next_frame passes
 	bool                               is_reopen_due{};       // session closed, reopen at next_reopen
 	bool                               is_rescale_due{};      // target size changed, rescale the last frame
+	bool                               is_scaling{};     // a ScaleJob reads the buffer: no capture into it
 	bool                               has_image{};
 	uint8_t                            failures{};
 };
@@ -109,10 +127,7 @@ pmr::vector<Toplevel> toplevels{&capture_arena};
 pmr::vector<WatchPtr> watches{&capture_arena};
 Timer::EventHandle    tick{};
 
-PageVector<uint32_t> scratch_xs;
-PageVector<uint16_t> scratch_u16;
-PageVector<uint32_t> scratch_u32;
-PageVector<uint8_t>  scratch_rgba;
+uint64_t              next_watch_id{1};
 
 Watch* find_watch(uint64_t address) {
 	const auto it{ranges::find(watches, address, [](const WatchPtr& p) { return p->address; })};
@@ -122,8 +137,6 @@ Watch* find_watch(uint64_t address) {
 void release_buffer(ShmBuffer& b) {
 	if(b.buffer)
 		wl_buffer_destroy(b.buffer);
-	if(b.data)
-		munmap(const_cast<uint8_t*>(b.data), b.size);
 	b = {};
 }
 
@@ -167,27 +180,23 @@ bool ensure_buffer(Watch& w, uint32_t width, uint32_t height, uint32_t format) {
 	wl_shm_pool_destroy(pool);
 
 	b = {
-		.buffer = buffer,
-		.size   = size,
-		.width  = width,
-		.height = height,
-		.format = format,
-		.data   = static_cast<const uint8_t*>(data),
+		.buffer  = buffer,
+		.width   = width,
+		.height  = height,
+		.format  = format,
+		.mapping = make_shared<const Mapping>(static_cast<const uint8_t*>(data), size),
 	};
 	return true;
 }
 
 template<typename Acc>
-void average(const ShmBuffer& src, uint32_t dw, uint32_t dh, uint8_t* out, PageVector<Acc>& columns) {
-	const uint32_t sw{src.width};
-	const uint32_t sh{src.height};
+void average(const uint8_t* src, uint32_t sw, uint32_t sh, bool has_alpha, uint32_t dw, uint32_t dh, uint8_t* out) {
 	const size_t   row_bytes{size_t{sw} * 4};
-	const bool     has_alpha{src.format == WL_SHM_FORMAT_ARGB8888};
 
-	scratch_xs.resize(size_t{dw} + 1);
+	PageVector<uint32_t> xs(size_t{dw} + 1);
 	for(uint32_t i{}; i <= dw; ++i)
-		scratch_xs[i] = static_cast<uint32_t>(uint64_t{i} * sw / dw);
-	columns.resize(row_bytes);
+		xs[i] = static_cast<uint32_t>(uint64_t{i} * sw / dw);
+	PageVector<Acc> columns(row_bytes);
 
 	for(uint32_t oy{}; oy < dh; ++oy) {
 		const uint32_t y0{static_cast<uint32_t>(uint64_t{oy} * sh / dh)};
@@ -195,12 +204,12 @@ void average(const ShmBuffer& src, uint32_t dw, uint32_t dh, uint8_t* out, PageV
 
 		Acc* __restrict const col{columns.data()};
 		{
-			const uint8_t* __restrict const row{src.data + size_t{y0} * row_bytes};
+			const uint8_t* __restrict const row{src + size_t{y0} * row_bytes};
 			for(size_t i{}; i < row_bytes; ++i)
 				col[i] = row[i];
 		}
 		for(uint32_t y{y0 + 1}; y < y1; ++y) {
-			const uint8_t* __restrict const row{src.data + size_t{y} * row_bytes};
+			const uint8_t* __restrict const row{src + size_t{y} * row_bytes};
 			for(size_t i{}; i < row_bytes; ++i)
 				col[i] = static_cast<Acc>(col[i] + row[i]);
 		}
@@ -209,14 +218,14 @@ void average(const ShmBuffer& src, uint32_t dw, uint32_t dh, uint8_t* out, PageV
 		for(uint32_t ox{}; ox < dw; ++ox, dst += 4) {
 			// ARGB8888 / XRGB8888 are little-endian words: bytes are B, G, R, A.
 			uint64_t b{}, g{}, r{}, a{};
-			for(uint32_t x{scratch_xs[ox]}; x < scratch_xs[ox + 1]; ++x) {
+			for(uint32_t x{xs[ox]}; x < xs[ox + 1]; ++x) {
 				const Acc* const p{col + size_t{x} * 4};
 				b += p[0];
 				g += p[1];
 				r += p[2];
 				a += p[3];
 			}
-			const uint64_t count{uint64_t{y1 - y0} * (scratch_xs[ox + 1] - scratch_xs[ox])};
+			const uint64_t count{uint64_t{y1 - y0} * (xs[ox + 1] - xs[ox])};
 			const uint64_t alpha{has_alpha ? a : 255 * count};
 			if(alpha == 0) {
 				ranges::fill_n(dst, 4, uint8_t{0});
@@ -230,30 +239,66 @@ void average(const ShmBuffer& src, uint32_t dw, uint32_t dh, uint8_t* out, PageV
 	}
 }
 
-// Returns false when the result equals the current Image, which then keeps its serial: Hyprland
-// hands out a frame on every repaint of the monitor, even when this window did not change.
-bool downscale(Watch& w) {
-	const uint32_t sw{w.buffer.width};
-	const uint32_t sh{w.buffer.height};
-	w.factor = options.target_factor ? options.target_factor(w.address) : 1.0;
-	const uint32_t dw{clamp<uint32_t>(static_cast<uint32_t>(lround(sw * w.factor)), 1, sw)};
-	const uint32_t dh{clamp<uint32_t>(static_cast<uint32_t>(lround(sh * w.factor)), 1, sh)};
+void request_frame(Watch& w);
 
-	scratch_rgba.resize(size_t{dw} * dh * 4);
-	if((sh + dh - 1) / dh <= k_max_u16_rows)
-		average(w.buffer, dw, dh, scratch_rgba.data(), scratch_u16);
-	else
-		average(w.buffer, dw, dh, scratch_rgba.data(), scratch_u32);
+struct ScaleJob final : Worker::Job {
+	uint64_t                  watch_id{};
+	shared_ptr<const Mapping> source;
+	uint32_t                  source_width{};
+	uint32_t                  source_height{};
+	bool                      has_alpha{};
+	double                    factor{};
+	uint32_t                  width{};
+	uint32_t                  height{};
+	PageVector<uint8_t>       rgba;
 
-	auto& [width, height, serial, rgba]{w.image};
-	if(w.has_image && width == dw && height == dh && rgba == scratch_rgba)
-		return false;
-	width  = static_cast<uint16_t>(dw);
-	height = static_cast<uint16_t>(dh);
-	rgba.swap(scratch_rgba);
-	++serial;
-	w.has_image = true;
-	return true;
+	void run() override {
+		if(source.use_count() == 1)
+			return; // the watch is gone
+		rgba.resize(size_t{width} * height * 4);
+		const auto scale{(source_height + height - 1) / height <= k_max_u16_rows ? average<uint16_t> : average<uint32_t>};
+		scale(source->data, source_width, source_height, has_alpha, width, height, rgba.data());
+	}
+
+	void finish() override {
+		const auto it{ranges::find(watches, watch_id, [](const WatchPtr& p) { return p->id; })};
+		if(it == watches.end())
+			return;
+		Watch& w{**it};
+		w.is_scaling = false;
+		w.factor     = factor;
+
+		// An equal result keeps the serial: Hyprland hands out a frame on every repaint of the monitor, even
+		// when this window did not change.
+		WmInfo::Image& image{w.image};
+		const bool     is_new{!w.has_image || image.width != width || image.height != height || image.rgba != rgba};
+		if(is_new) {
+			image.width  = static_cast<uint16_t>(width);
+			image.height = static_cast<uint16_t>(height);
+			image.rgba   = std::move(rgba);
+			++image.serial;
+			w.has_image = true;
+		}
+		request_frame(w);
+		// Last: the listener may unwatch, which destroys w.
+		if(is_new && options.notify_images)
+			options.notify_images();
+	}
+};
+
+void start_scale(Watch& w) {
+	const ShmBuffer& b{w.buffer};
+	auto             job{make_unique<ScaleJob>()};
+	job->watch_id      = w.id;
+	job->source        = b.mapping;
+	job->source_width  = b.width;
+	job->source_height = b.height;
+	job->has_alpha     = b.format == WL_SHM_FORMAT_ARGB8888;
+	job->factor        = options.target_factor ? options.target_factor(w.address) : 1.0;
+	job->width         = clamp<uint32_t>(static_cast<uint32_t>(lround(b.width * job->factor)), 1, b.width);
+	job->height        = clamp<uint32_t>(static_cast<uint32_t>(lround(b.height * job->factor)), 1, b.height);
+	w.is_scaling       = true;
+	Worker::post(std::move(job));
 }
 
 void schedule_tick();
@@ -297,8 +342,6 @@ void frame_damage(void*, ext_image_copy_capture_frame_v1*, int32_t, int32_t, int
 void frame_presentation_time(void*, ext_image_copy_capture_frame_v1*, uint32_t, uint32_t, uint32_t) {
 }
 
-void request_frame(Watch& w);
-
 void frame_ready(void* data, ext_image_copy_capture_frame_v1*) {
 	Watch& w{*static_cast<Watch*>(data)};
 	ext_image_copy_capture_frame_v1_destroy(w.frame);
@@ -306,11 +349,7 @@ void frame_ready(void* data, ext_image_copy_capture_frame_v1*) {
 	w.failures        = 0;
 	w.is_buffer_stale = false;
 	w.has_frame_data  = true;
-	const bool is_new{downscale(w)};
-	request_frame(w);
-	// Last: the listener may unwatch, which destroys w.
-	if(is_new && options.notify_images)
-		options.notify_images();
+	start_scale(w); // requests the next frame once the buffer is free again
 }
 
 void frame_failed(void* data, ext_image_copy_capture_frame_v1*, uint32_t reason) {
@@ -367,7 +406,7 @@ void capture_frame(Watch& w) {
 }
 
 void request_frame(Watch& w) {
-	if(w.frame || !w.session || w.serial == 0)
+	if(w.frame || w.is_scaling || !w.session || w.serial == 0)
 		return;
 	if(Clock::now() < w.next_frame) {
 		w.is_frame_due = true;
@@ -441,25 +480,24 @@ void destroy_watch(Watch& w) {
 void on_tick() {
 	tick = {};
 	const auto now{Clock::now()};
-	bool       has_rescaled{};
 	for(const auto& p : watches) {
 		Watch& w{*p};
 		if(w.is_reopen_due && w.next_reopen <= now) {
 			w.is_reopen_due = false;
 			open_session(w);
 		}
-		if(w.is_frame_due && w.next_frame <= now)
-			capture_frame(w);
+		if(w.is_frame_due && w.next_frame <= now) {
+			w.is_frame_due = false;
+			request_frame(w);
+		}
 		if(w.is_rescale_due) {
 			w.is_rescale_due = false;
 			// A frame in flight may be writing the buffer; it rescales on arrival anyway.
-			if(w.has_frame_data && !w.frame)
-				has_rescaled = downscale(w) || has_rescaled;
+			if(w.has_frame_data && !w.frame && !w.is_scaling)
+				start_scale(w);
 		}
 	}
 	schedule_tick();
-	if(has_rescaled && options.notify_images)
-		options.notify_images();
 }
 
 void schedule_tick() {
@@ -610,10 +648,6 @@ void stop() {
 	source_manager = nullptr;
 	shm            = nullptr;
 	registry       = nullptr;
-	release(scratch_xs);
-	release(scratch_u16);
-	release(scratch_u32);
-	release(scratch_rgba);
 	capture_arena.release();
 	is_started   = false;
 	is_supported = true;
@@ -625,6 +659,7 @@ bool watch(uint64_t address, uint64_t stable_id) {
 	if(find_watch(address))
 		return true;
 	WatchPtr w{pmr::polymorphic_allocator<Watch>{&capture_arena}.new_object<Watch>()};
+	w->id        = next_watch_id++;
 	w->address   = address;
 	w->stable_id = stable_id;
 	open_session(*w);

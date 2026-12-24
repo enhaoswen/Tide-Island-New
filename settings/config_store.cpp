@@ -84,3 +84,7 @@ void ConfigStore::set_custom_workspaces(int value) {
 void ConfigStore::set_custom_gap(int value) {
 	update(config_.custom_gap, std::clamp(value, int{Config::k_custom_gap_min}, int{Config::k_custom_gap_max}));
 }
+
+void ConfigStore::set_wallpaper_path(const QString& value) {
+	update(config_.wallpaper_path, value.trimmed().toStdString());
+}

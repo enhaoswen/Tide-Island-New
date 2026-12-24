@@ -15,8 +15,7 @@ private:
 	struct Impl;
 	Impl* impl_{};
 
-	explicit Texture(Impl* impl) :
-		impl_{impl} {
+	explicit Texture(Impl* impl) : impl_{impl} {
 	}
 
 	[[nodiscard]] bool is_shared() const;
@@ -44,8 +43,7 @@ public:
 	}
 
 	/// @brief Move-constructs, leaving `other` empty.
-	Texture(Texture&& other) noexcept :
-		impl_(other.impl_) {
+	Texture(Texture&& other) noexcept : impl_(other.impl_) {
 		other.impl_ = nullptr;
 	}
 

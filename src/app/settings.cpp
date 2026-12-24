@@ -1,6 +1,8 @@
 #include "app/settings.hpp"
 
 #include <algorithm>
+#include <cstdlib>
+#include <string>
 #include <utility>
 
 #include "config/config.hpp"
@@ -11,6 +13,11 @@ using namespace std;
 namespace {
 
 Settings::AppSettings settings{};
+
+string expand_home(const string& path) {
+	const char* const home{getenv("HOME")};
+	return home && path.starts_with("~/") ? home + path.substr(1) : path;
+}
 
 }
 
@@ -31,6 +38,8 @@ void init() {
 	settings.custom_workspaces_ =
 		clamp(config.custom_workspaces, Config::k_custom_workspaces_min, Config::k_custom_workspaces_max);
 	settings.custom_gap_ = clamp(config.custom_gap, Config::k_custom_gap_min, Config::k_custom_gap_max);
+
+	settings.wallpaper_path_ = expand_home(config.wallpaper_path);
 
 	settings.custom_items_.clear();
 	for(const CustomItem item : config.custom_items) {

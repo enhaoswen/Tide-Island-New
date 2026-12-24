@@ -1,8 +1,11 @@
+find_package(Threads REQUIRED)
+
 add_library(tide_platform STATIC
         app_info.cpp
         ipc.cpp
         timer.cpp
         wayland.cpp
+        worker.cpp
         effects/compositor_effects.cpp
         effects/hyprland.cpp
         effects/swayfx.cpp
@@ -23,7 +26,7 @@ target_include_directories(tide_platform
 
 target_link_libraries(tide_platform
         PUBLIC tide_utils
-        PRIVATE tide_wminfo_detect ${WAYLAND_CLIENT_LIBRARIES} PkgConfig::XKBCOMMON
+        PRIVATE tide_wminfo_detect ${WAYLAND_CLIENT_LIBRARIES} PkgConfig::XKBCOMMON Threads::Threads
 )
 
 target_compile_options(tide_platform PRIVATE -Wall -Wextra -Wpedantic -Werror)

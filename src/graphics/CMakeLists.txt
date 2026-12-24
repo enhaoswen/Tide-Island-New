@@ -19,3 +19,6 @@ target_link_libraries(tide_gfx
 )
 
 target_compile_options(tide_gfx PRIVATE -Wall -Wextra -Wpedantic -Werror)
+
+# Per-pixel loops: unusably slow without optimization.
+set_source_files_properties(image.cpp PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Debug>:-O2>")

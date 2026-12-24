@@ -1,5 +1,6 @@
 #include "app/state_manager.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 
@@ -14,11 +15,14 @@
 #include "app/views/music_player.hpp"
 #include "app/views/swipe_view.hpp"
 #include "app/views/sysinfo.hpp"
+#include "backend/shortcuts/shortcuts.hpp"
 #include "backend/wayland.hpp"
+#include "backend/wminfo/wminfo.hpp"
 #include "config/config.hpp"
 #include "scene/animation.hpp"
 #include "utils/log.hpp"
 #include "utils/memory.hpp"
+#include "views/workspace_overview.hpp"
 
 using namespace std;
 
@@ -39,6 +43,16 @@ using namespace std;
 // Size of NotificationExpanded: 520*(84–240)                 radius 28
 
 namespace {
+
+constexpr float k_workspace_min_width  = 180.f;
+constexpr float k_workspace_min_height = 120.f;
+
+constexpr float k_overview_columns       = 5.f;
+constexpr float k_overview_rows          = 2.f;
+constexpr float k_overview_gap           = 6.f;
+constexpr float k_overview_padding       = 14.f;
+constexpr float k_overview_corner_radius = 30.f; // outer corners of the workspace grid
+
 struct StateSize {
 	uint32_t width_{};
 	uint32_t height_{};
@@ -49,6 +63,32 @@ constexpr uint32_t to_px(float size) {
 	return static_cast<uint32_t>(size);
 }
 
+pair<float, float> get_workspace_size() {
+	const auto monitors{WmInfo::get_monitors()};
+	if(monitors.empty())
+		return {k_workspace_min_width, k_workspace_min_height};
+
+	const auto  focused{ranges::find_if(monitors, &WmInfo::Monitor::is_focused)};
+	const auto& monitor{focused != monitors.end() ? *focused : monitors.front()};
+	const auto  [left, top, right, bottom]{monitor.reserved};
+	return {
+		max(k_workspace_min_width, static_cast<float>(monitor.width - left - right) * WorkspaceOverview::k_workspace_scale),
+		max(k_workspace_min_height, static_cast<float>(monitor.height - top - bottom) * WorkspaceOverview::k_workspace_scale),
+	};
+}
+
+StateSize get_overview_size() {
+	const auto [cell_w, cell_h]{get_workspace_size()};
+	const auto span_of{[](float cell, float count) {
+		return cell * count + k_overview_gap * (count - 1.f) + k_overview_padding * 2.f;
+	},};
+	return {
+		.width_  = to_px(round(span_of(cell_w, k_overview_columns))),
+		.height_ = to_px(round(span_of(cell_h, k_overview_rows))),
+		.radius_ = k_overview_corner_radius + k_overview_padding,
+	};
+}
+
 StateSize size_of(StateType t) {
 	switch(t) {
 		case StateType::Clock:
@@ -56,15 +96,19 @@ StateSize size_of(StateType t) {
 		case StateType::Custom:
 			return {.width_ = SwipeView::get_width(t), .height_ = 38, .radius_ = 19};
 		case StateType::MusicPlayer:
-			return {.width_ = to_px(MusicPlayerView::k_width), .height_ = to_px(MusicPlayerView::k_height), .radius_ = 32};
+			return {.width_  = to_px(MusicPlayerView::k_width), .height_ = to_px(MusicPlayerView::k_height),
+			        .radius_ = 32};
 		case StateType::ControlCenter:
-			return {.width_ = to_px(ControlCenter::k_width), .height_ = to_px(ControlCenter::get_height()), .radius_ = 28};
+			return {.width_  = to_px(ControlCenter::k_width), .height_ = to_px(ControlCenter::get_height()),
+			        .radius_ = 28};
 		case StateType::Osd:
 			return {.width_ = SysInfoView::get_width(), .height_ = 38, .radius_ = 19};
 		case StateType::Wifi:
 			return {.width_ = 440, .height_ = 452, .radius_ = 20};
 		case StateType::Bluetooth:
 			return {.width_ = 440, .height_ = 392, .radius_ = 20};
+		case StateType::WorkspaceOverview:
+			return get_overview_size();
 	}
 	return {.width_ = Island::k_rest_width, .height_ = Island::k_rest_height, .radius_ = Island::k_rest_radius};
 }
@@ -91,6 +135,7 @@ bool is_expended(StateType type) {
 		case StateType::ControlCenter:
 		case StateType::Wifi:
 		case StateType::Bluetooth:
+		case StateType::WorkspaceOverview:
 			return true;
 	}
 
@@ -201,6 +246,11 @@ void on_hovered([[maybe_unused]] const Object::Event& event) {
 	hover(ctx.get_hovered() == bg);
 }
 
+void toggle_overview() {
+	StateManager::switch_state(
+		Island::get_state() == StateType::WorkspaceOverview ? resting_state : StateType::WorkspaceOverview);
+}
+
 void on_wifi_clicked();
 
 void on_bt_clicked();
@@ -257,6 +307,8 @@ void init(const Resources& arg_resources) {
 
 	SysInfoView::init(ctx, {.value_ = resources.main_font_, .label_ = resources.title_}, StateManager::switch_state);
 	SwipeView::init(ctx, {.clock_ = resources.main_font_, .text_ = resources.title_}, on_swipe_page);
+
+	static_cast<void>(Shortcuts::bind("ALT + Tab", toggle_overview));
 }
 
 Object::Context& get_context() {
@@ -293,7 +345,7 @@ void switch_state(const StateType state) {
 	stop();
 	// The next state looks up again whatever fallback it needs, e.g. for a CJK title.
 	Api::release_font_fallbacks();
-Utils::trim_heap();
+	Utils::trim_heap();
 
 	Island::set_state(state);
 	Wayland::set_keyboard_focusable(is_expended(state));
@@ -360,6 +412,11 @@ Utils::trim_heap();
 				},
 				on_control_center_back);
 			break;
+
+		case StateType::WorkspaceOverview:
+			WmInfo::start();
+			WorkspaceOverview::start(ctx, bg, get_workspace_size());
+			break;
 	}
 
 	const StateSize size{size_of(state)};
@@ -371,14 +428,14 @@ Utils::trim_heap();
 void handle_key(const Wayland::KeyEvent& event) {
 	const auto has_modifier = [&event](Wayland::KeyModifier m) { return (event.modifiers & to_underlying(m)) != 0; };
 	if(ctx.dispatch_key({
-		   .keysym_    = event.keysym,
-		   .text_      = event.text,
-		   .is_shift_  = has_modifier(Wayland::KeyModifier::Shift),
-		   .is_ctrl_   = has_modifier(Wayland::KeyModifier::Ctrl),
-		   .is_alt_    = has_modifier(Wayland::KeyModifier::Alt),
-		   .is_super_  = has_modifier(Wayland::KeyModifier::Super),
-		   .is_repeat_ = event.is_repeat,
-	   })) {
+		.keysym_    = event.keysym,
+		.text_      = event.text,
+		.is_shift_  = has_modifier(Wayland::KeyModifier::Shift),
+		.is_ctrl_   = has_modifier(Wayland::KeyModifier::Ctrl),
+		.is_alt_    = has_modifier(Wayland::KeyModifier::Alt),
+		.is_super_  = has_modifier(Wayland::KeyModifier::Super),
+		.is_repeat_ = event.is_repeat,
+	})) {
 		Island::request_redraw(true);
 		return;
 	}
@@ -407,6 +464,10 @@ void stop() {
 			break;
 		case StateType::Bluetooth:
 			CcBT::stop();
+			break;
+		case StateType::WorkspaceOverview:
+			WorkspaceOverview::stop();
+			WmInfo::stop();
 			break;
 
 		default:

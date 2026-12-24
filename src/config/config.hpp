@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <source_location>
+#include <string>
 #include <vector>
 
 #include "utils/color.hpp"
@@ -49,6 +50,8 @@ struct TideConfig {
 	uint8_t custom_workspaces{5};
 	// Logical pixels between custom page items.
 	uint8_t custom_gap{14};
+	// Image behind the workspace overview's cells; may start with ~/. Empty for none.
+	std::string wallpaper_path{};
 };
 
 /// @brief Loads the config file. If it is missing, it is first created as a copy of the shared config.json, or from

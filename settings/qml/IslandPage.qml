@@ -143,4 +143,23 @@ SettingsPage {
             }
         }
     }
+
+    SettingsSection {
+        title: "Workspace overview"
+
+        SettingRow {
+            title: "Wallpaper"
+            description: "Path of the image behind each workspace. Leave it empty for a plain background."
+
+            PathInput {
+                implicitWidth: 340
+                text: ConfigStore.wallpaper_path
+                placeholderText: "~/Pictures/wallpaper.jpg"
+                onEditingFinished: {
+                    ConfigStore.wallpaper_path = text
+                    text = Qt.binding(() => ConfigStore.wallpaper_path)
+                }
+            }
+        }
+    }
 }

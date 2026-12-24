@@ -102,6 +102,8 @@ set(SRC
         src/app/views/cc_wifi.hpp
         src/app/views/cc_bt.cpp
         src/app/views/cc_bt.hpp
+        src/app/views/workspace_overview.cpp
+        src/app/views/workspace_overview.hpp
 )
 
 add_library(tide_app STATIC ${SRC})

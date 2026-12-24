@@ -16,6 +16,7 @@
 #include "backend/sysinfo/sysinfo.hpp"
 #include "backend/timer.hpp"
 #include "backend/wayland.hpp"
+#include "backend/worker.hpp"
 #include "backend/wminfo/wminfo.hpp"
 #include "config/config.hpp"
 #include "gpu/driver_memory.hpp"
@@ -216,6 +217,7 @@ void shutdown() {
 	Media::shutdown();
 	SysInfo::shutdown();
 	WmInfo::stop();
+	Worker::stop();
 	Shortcuts::stop();
 	CompositorEffects::stop();
 	Timer::shutdown();
