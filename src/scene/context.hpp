@@ -475,6 +475,10 @@ public:
 	/// @brief Updates the pointer position.
 	void pointer_move(float x, float y, float center_x);
 
+	// The surface resizes around its center, and a still pointer gets no motion event with its new position.
+	/// @brief Keeps the pointer at the same distance from the surface's center after a resize.
+	void set_pointer_center(float center_x);
+
 	/// @brief Handles a pointer button press or release.
 	void pointer_button(Button b, bool is_down);
 

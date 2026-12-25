@@ -77,6 +77,17 @@ void set_fixed(const Handle h) {
 	context->set_size_mode(h, Object::Axis::Vertical, Object::SizeMode::Fixed);
 }
 
+// Reached only where no window covers the cell.
+void on_cell_click(const Object::Event& e) {
+	const auto cell{ranges::find(n.cells, e.target_)};
+	if(e.button_ != Object::Button::Left || cell == n.cells.end())
+		return;
+	const auto workspace{static_cast<int32_t>(cell - n.cells.begin()) + 1};
+	// Hyprland may take a switch to the active workspace as one back to the previous.
+	if(workspace == WmInfo::get_active_workspace() || WmInfo::Windows::focus_workspace(workspace))
+		on_focus();
+}
+
 void build_cells() {
 	for(int row{}; row < k_workspace_row; ++row) {
 		for(int column{}; column < k_workspace_column; ++column) {
@@ -94,6 +105,7 @@ void build_cells() {
 				}),};
 			set_fixed(h);
 			context->set_clip(h, true);
+			context->on_click(h, on_cell_click);
 			n.cells[static_cast<size_t>(row * k_workspace_column + column)] = h;
 		}
 	}

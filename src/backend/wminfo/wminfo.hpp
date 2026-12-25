@@ -179,6 +179,9 @@ void unwatch_all();
 /// @brief Focuses a window and shows its workspace.
 bool focus(uint64_t address);
 
+/// @brief Shows workspace `id` and focuses its monitor; the compositor creates the workspace if needed.
+bool focus_workspace(int32_t id);
+
 /// @brief Asks a window to close; it may take its time or ask the user first.
 bool close(uint64_t address);
 

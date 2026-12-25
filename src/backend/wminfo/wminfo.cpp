@@ -32,6 +32,7 @@ struct WindowsBackend {
 	void (*unwatch_all)();
 	const Image* (*get_image)(uint64_t);
 	bool (*focus)(uint64_t);
+	bool (*focus_workspace)(int32_t);
 	bool (*close)(uint64_t);
 	bool (*move_to_workspace)(uint64_t, int32_t);
 	bool (*move_to)(uint64_t, int32_t, int32_t);
@@ -64,6 +65,7 @@ constexpr WindowsBackend k_hyprland_windows{
 	.unwatch_all       = Hyprland::Windows::unwatch_all,
 	.get_image         = Hyprland::Windows::get_image,
 	.focus             = Hyprland::Windows::focus,
+	.focus_workspace   = Hyprland::Windows::focus_workspace,
 	.close             = Hyprland::Windows::close,
 	.move_to_workspace = Hyprland::Windows::move_to_workspace,
 	.move_to           = Hyprland::Windows::move_to,
@@ -332,6 +334,11 @@ const Image* get_image(uint64_t address) {
 bool focus(uint64_t address) {
 	const auto* w{get_windows_backend()};
 	return w && w->focus(address);
+}
+
+bool focus_workspace(int32_t id) {
+	const auto* w{get_windows_backend()};
+	return w && w->focus_workspace(id);
 }
 
 bool close(uint64_t address) {

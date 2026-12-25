@@ -631,6 +631,10 @@ bool focus(uint64_t address) {
 	return is_windows_active && dispatch(lua, format("focuswindow address:0x{:x}", address));
 }
 
+bool focus_workspace(int32_t id) {
+	return is_windows_active && dispatch(format("hl.dsp.focus({{ workspace = {} }})", id), format("workspace {}", id));
+}
+
 bool close(uint64_t address) {
 	const string lua{format(R"(hl.dsp.window.close({{ window = "address:0x{:x}" }}))", address)};
 	return is_windows_active && dispatch(lua, format("closewindow address:0x{:x}", address));

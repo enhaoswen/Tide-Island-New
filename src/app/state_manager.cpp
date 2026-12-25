@@ -328,6 +328,7 @@ void sync_surface() {
 	if(!Wayland::is_resize_pending()) {
 		const auto [w, h] = Wayland::get_surface_size();
 		ctx.set_size(root, static_cast<float>(w), static_cast<float>(h));
+		ctx.set_pointer_center(static_cast<float>(w) * .5f);
 		ctx.layout();
 	}
 

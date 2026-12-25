@@ -212,6 +212,11 @@ void Context::pointer_move(float x, float y, float center_x) {
 	update_hover();
 }
 
+void Context::set_pointer_center(float center_x) {
+	px_ += center_x - center_x_;
+	center_x_ = center_x;
+}
+
 void Context::pointer_button(Button b, bool is_down) {
 	validate_input();
 	if(!has_pointer_ || b == Button::None)
