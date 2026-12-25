@@ -19,4 +19,7 @@ enum class Support : uint8_t {
 /// @brief Predicts whether WmInfo::has_focused_window would be true, the same way as probe_support.
 [[nodiscard]] bool probe_focused_window();
 
+/// @brief Predicts whether the workspace overview works on the running compositor, the same way as probe_support.
+[[nodiscard]] bool probe_overview();
+
 }

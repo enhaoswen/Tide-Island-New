@@ -37,6 +37,8 @@ class ConfigStore : public QObject {
 	Q_PROPERTY(int workspace_support READ get_workspace_support CONSTANT)
 	// True when the island can tell which window has focus on this compositor.
 	Q_PROPERTY(bool focused_window_support READ get_focused_window_support CONSTANT)
+	// True when the workspace overview works on this compositor.
+	Q_PROPERTY(bool overview_support READ get_overview_support CONSTANT)
 
 public:
 	/// @brief Loads the config file, creating it with defaults if it is missing.
@@ -64,6 +66,7 @@ public:
 	QString     get_resource_dir() const { return QStringLiteral(TIDE_RESOURCE_DIR); }
 	int         get_workspace_support() const { return workspace_support_; }
 	bool        get_focused_window_support() const { return is_focused_window_supported_; }
+	bool        get_overview_support() const { return is_overview_supported_; }
 
 	void set_zone(int value);
 	void set_anchor_top(int value);
@@ -85,6 +88,7 @@ private:
 	Config::TideConfig config_{};
 	int                workspace_support_{};
 	bool               is_focused_window_supported_{};
+	bool               is_overview_supported_{};
 
 	template<typename T, typename U>
 	void update(T& field, U value);

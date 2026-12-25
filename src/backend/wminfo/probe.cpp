@@ -105,4 +105,9 @@ bool probe_focused_window() {
 	return compositor == Compositor::Hyprland || compositor == Compositor::Niri || compositor == Compositor::Sway;
 }
 
+bool probe_overview() {
+	const Compositor compositor{reachable_ipc()};
+	return compositor == Compositor::Hyprland || compositor == Compositor::Sway;
+}
+
 }

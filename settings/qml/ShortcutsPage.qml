@@ -6,6 +6,7 @@ SettingsPage {
     title: "Shortcuts"
 
     SettingsSection {
+        visible: ConfigStore.overview_support
         title: "Workspaces"
 
         SettingRow {

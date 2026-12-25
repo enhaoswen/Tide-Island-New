@@ -145,6 +145,7 @@ SettingsPage {
     }
 
     SettingsSection {
+        visible: ConfigStore.overview_support
         title: "Workspace overview"
 
         SettingRow {
