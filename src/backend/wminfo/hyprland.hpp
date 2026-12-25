@@ -91,5 +91,9 @@ bool                    watch(uint64_t address);
 void                    unwatch(uint64_t address);
 void                    unwatch_all();
 const WmInfo::Image*    get_image(uint64_t address);
+bool                    focus(uint64_t address);
+bool                    close(uint64_t address);
+bool                    move_to_workspace(uint64_t address, int32_t id);
+bool                    move_to(uint64_t address, int32_t x, int32_t y);
 
 }

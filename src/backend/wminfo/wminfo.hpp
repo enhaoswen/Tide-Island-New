@@ -172,6 +172,22 @@ void unwatch_all();
 /// @brief Returns the latest frame of a watched window, or nullptr before the first one.
 [[nodiscard]] const Image* get_image(uint64_t address);
 
+// The actions below return false, after logging, if the compositor refused. A window that is already gone is
+// left to the next update. The moves are done on return: get_windows() has the new geometry and the listener
+// has been told.
+
+/// @brief Focuses a window and shows its workspace.
+bool focus(uint64_t address);
+
+/// @brief Asks a window to close; it may take its time or ask the user first.
+bool close(uint64_t address);
+
+/// @brief Moves a window to workspace `id` without following it.
+bool move_to_workspace(uint64_t address, int32_t id);
+
+/// @brief Moves a floating window's top-left corner to a point in global layout coordinates.
+bool move_to(uint64_t address, int32_t x, int32_t y);
+
 }
 
 }

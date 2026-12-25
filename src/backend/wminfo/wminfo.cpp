@@ -31,6 +31,10 @@ struct WindowsBackend {
 	void (*unwatch)(uint64_t);
 	void (*unwatch_all)();
 	const Image* (*get_image)(uint64_t);
+	bool (*focus)(uint64_t);
+	bool (*close)(uint64_t);
+	bool (*move_to_workspace)(uint64_t, int32_t);
+	bool (*move_to)(uint64_t, int32_t, int32_t);
 };
 
 struct Backend {
@@ -51,14 +55,18 @@ struct Backend {
 };
 
 constexpr WindowsBackend k_hyprland_windows{
-	.start       = Hyprland::Windows::start,
-	.stop        = Hyprland::Windows::stop,
-	.is_active   = Hyprland::Windows::is_active,
-	.get_windows = Hyprland::Windows::get_windows,
-	.watch       = Hyprland::Windows::watch,
-	.unwatch     = Hyprland::Windows::unwatch,
-	.unwatch_all = Hyprland::Windows::unwatch_all,
-	.get_image   = Hyprland::Windows::get_image,
+	.start             = Hyprland::Windows::start,
+	.stop              = Hyprland::Windows::stop,
+	.is_active         = Hyprland::Windows::is_active,
+	.get_windows       = Hyprland::Windows::get_windows,
+	.watch             = Hyprland::Windows::watch,
+	.unwatch           = Hyprland::Windows::unwatch,
+	.unwatch_all       = Hyprland::Windows::unwatch_all,
+	.get_image         = Hyprland::Windows::get_image,
+	.focus             = Hyprland::Windows::focus,
+	.close             = Hyprland::Windows::close,
+	.move_to_workspace = Hyprland::Windows::move_to_workspace,
+	.move_to           = Hyprland::Windows::move_to,
 };
 
 constexpr Backend k_hyprland{
@@ -319,6 +327,26 @@ void unwatch_all() {
 const Image* get_image(uint64_t address) {
 	const auto* w{get_windows_backend()};
 	return w ? w->get_image(address) : nullptr;
+}
+
+bool focus(uint64_t address) {
+	const auto* w{get_windows_backend()};
+	return w && w->focus(address);
+}
+
+bool close(uint64_t address) {
+	const auto* w{get_windows_backend()};
+	return w && w->close(address);
+}
+
+bool move_to_workspace(uint64_t address, int32_t id) {
+	const auto* w{get_windows_backend()};
+	return w && w->move_to_workspace(address, id);
+}
+
+bool move_to(uint64_t address, int32_t x, int32_t y) {
+	const auto* w{get_windows_backend()};
+	return w && w->move_to(address, x, y);
 }
 
 }

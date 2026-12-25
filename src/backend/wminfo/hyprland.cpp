@@ -205,6 +205,30 @@ template<typename T>
 	return true;
 }
 
+// A Lua config takes a Lua expression, a hyprlang one the classic dispatcher. Each refuses the other's syntax
+// without side effects.
+bool dispatch(string_view lua, string_view hyprlang) {
+	const auto lua_reply{request(format("dispatch {}", lua))};
+	if(!lua_reply)
+		return false;
+	if(string_view{*lua_reply}.starts_with("ok"))
+		return true;
+
+	const auto hyprlang_reply{request(format("dispatch {}", hyprlang))};
+	if(!hyprlang_reply)
+		return false;
+	if(string_view{*hyprlang_reply}.starts_with("ok"))
+		return true;
+
+	Log::logger(Log::LogLevel::Warning,
+		"Hyprland: \"{}\" failed: {}; \"{}\" failed: {}",
+		lua,
+		string_view{*lua_reply},
+		hyprlang,
+		string_view{*hyprlang_reply});
+	return false;
+}
+
 optional<int32_t> parse_int(string_view s) {
 	int32_t    value{};
 	const auto [end, ec]{from_chars(s.data(), s.data() + s.size(), value)};
@@ -600,6 +624,33 @@ void unwatch_all() {
 
 const Image* get_image(uint64_t address) {
 	return Capture::get_image(address);
+}
+
+bool focus(uint64_t address) {
+	const string lua{format(R"(hl.dsp.focus({{ window = "address:0x{:x}" }}))", address)};
+	return is_windows_active && dispatch(lua, format("focuswindow address:0x{:x}", address));
+}
+
+bool close(uint64_t address) {
+	const string lua{format(R"(hl.dsp.window.close({{ window = "address:0x{:x}" }}))", address)};
+	return is_windows_active && dispatch(lua, format("closewindow address:0x{:x}", address));
+}
+
+bool move_to_workspace(uint64_t address, int32_t id) {
+	const string lua{
+		format(R"(hl.dsp.window.move({{ workspace = {}, follow = false, window = "address:0x{:x}" }}))", id, address)};
+	if(!is_windows_active || !dispatch(lua, format("movetoworkspacesilent {},address:0x{:x}", id, address)))
+		return false;
+	notify(refresh_windows());
+	return true;
+}
+
+bool move_to(uint64_t address, int32_t x, int32_t y) {
+	const string lua{format(R"(hl.dsp.window.move({{ x = {}, y = {}, window = "address:0x{:x}" }}))", x, y, address)};
+	if(!is_windows_active || !dispatch(lua, format("movewindowpixel exact {} {},address:0x{:x}", x, y, address)))
+		return false;
+	notify(refresh_windows());
+	return true;
 }
 
 }

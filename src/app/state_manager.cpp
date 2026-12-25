@@ -257,6 +257,8 @@ void on_bt_clicked();
 
 void on_control_center_back();
 
+void on_overview_focus();
+
 void on_swipe_page(const StateType page) {
 	resting_state = page;
 	Island::set_state(page);
@@ -415,7 +417,7 @@ void switch_state(const StateType state) {
 
 		case StateType::WorkspaceOverview:
 			WmInfo::start();
-			WorkspaceOverview::start(ctx, bg, get_workspace_size());
+			WorkspaceOverview::start(ctx, bg, get_workspace_size(), on_overview_focus);
 			break;
 	}
 
@@ -489,6 +491,10 @@ void on_bt_clicked() {
 
 void on_control_center_back() {
 	StateManager::switch_state(StateType::ControlCenter);
+}
+
+void on_overview_focus() {
+	StateManager::switch_state(resting_state);
 }
 
 }
