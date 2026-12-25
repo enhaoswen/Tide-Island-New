@@ -90,7 +90,8 @@ ApplicationWindow {
             Repeater {
                 model: [
                     {title: "General", captical: "G", num: 1},
-                    {title: "Island", captical: "I", num: 2}
+                    {title: "Island", captical: "I", num: 2},
+                    {title: "Shortcuts", captical: "S", num: 3}
                 ]
 
                 delegate: Text {
@@ -142,5 +143,6 @@ ApplicationWindow {
 
         GeneralPage {}
         IslandPage {}
+        ShortcutsPage {}
     }
 }

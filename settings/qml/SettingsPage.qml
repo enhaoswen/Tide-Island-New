@@ -5,7 +5,6 @@ Flickable {
     id: page
 
     property string title
-    property string footer: "Changes save on their own. Restart the island to see them."
     default property alias sections: body.data
 
     contentWidth: width
@@ -35,13 +34,6 @@ Flickable {
             id: body
             width: parent.width
             spacing: 52
-        }
-
-        Text {
-            text: page.footer
-            color: Theme.mutedColor
-            font.family: Theme.serifFamily
-            font.pixelSize: Theme.fontSizeSmall
         }
     }
 }

@@ -88,3 +88,11 @@ void ConfigStore::set_custom_gap(int value) {
 void ConfigStore::set_wallpaper_path(const QString& value) {
 	update(config_.wallpaper_path, value.trimmed().toStdString());
 }
+
+QString ConfigStore::get_overview_shortcut_default() const {
+	return QString::fromStdString(Config::TideConfig{}.overview_shortcut);
+}
+
+void ConfigStore::set_overview_shortcut(const QString& value) {
+	update(config_.overview_shortcut, value.toStdString());
+}

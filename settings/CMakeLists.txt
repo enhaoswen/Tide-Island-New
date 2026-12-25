@@ -18,6 +18,8 @@ set(TIDE_SETTINGS_QML
         qml/PathInput.qml
         qml/NumberField.qml
         qml/CustomItemsEditor.qml
+        qml/ShortcutsPage.qml
+        qml/ShortcutInput.qml
 )
 
 foreach(file IN LISTS TIDE_SETTINGS_QML)

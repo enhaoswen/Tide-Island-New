@@ -310,7 +310,8 @@ void init(const Resources& arg_resources) {
 	SysInfoView::init(ctx, {.value_ = resources.main_font_, .label_ = resources.title_}, StateManager::switch_state);
 	SwipeView::init(ctx, {.clock_ = resources.main_font_, .text_ = resources.title_}, on_swipe_page);
 
-	static_cast<void>(Shortcuts::bind("ALT + Tab", toggle_overview));
+	if(!config.overview_shortcut.empty())
+		static_cast<void>(Shortcuts::bind(config.overview_shortcut, toggle_overview));
 }
 
 Object::Context& get_context() {

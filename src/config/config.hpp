@@ -52,6 +52,8 @@ struct TideConfig {
 	uint8_t custom_gap{14};
 	// Image behind the workspace overview's cells; may start with ~/. Empty for none.
 	std::string wallpaper_path{};
+	// Keys that toggle the workspace overview, in the form Shortcuts::bind takes. Empty for none.
+	std::string overview_shortcut{"ALT + Tab"};
 };
 
 /// @brief Loads the config file. If it is missing, it is first created as a copy of the shared config.json, or from
