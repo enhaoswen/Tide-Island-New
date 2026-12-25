@@ -22,10 +22,14 @@ namespace WmInfo::Detail {
 using Workspaces = std::array<Workspace, k_workspace_count>;
 using Monitors   = std::pmr::vector<Monitor>;
 
-/// @brief Parses a hexadecimal window identifier, with or without the 0x prefix; returns 0 on error.
+/// @brief Parses a hexadecimal window identifier, with or without the 0x prefix; returns 0 on error. Only the low
+/// 64 bits are kept: longer identifiers, such as the 128 bits of wlroots, are random and stay unique.
 inline uint64_t parse_hex(std::string_view s) {
 	if(s.starts_with("0x"))
 		s.remove_prefix(2);
+	constexpr size_t k_digits{sizeof(uint64_t) * 2};
+	if(s.size() > k_digits)
+		s.remove_prefix(s.size() - k_digits);
 	uint64_t value{};
 	const auto [end, ec]{std::from_chars(s.data(), s.data() + s.size(), value, 16)};
 	return ec == std::errc{} && end == s.data() + s.size() ? value : 0;

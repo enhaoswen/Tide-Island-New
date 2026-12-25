@@ -9,7 +9,7 @@ struct wl_display;
 
 namespace Capture {
 
-/// @brief Settings and the Hyprland-side hooks capture needs; passed again on every start.
+/// @brief Settings and the backend hooks capture needs; passed again on every start.
 struct Options {
 	std::chrono::milliseconds frame_interval{66};
 	/// @brief Buffer-to-image ratio of a window, or 1 when unknown.

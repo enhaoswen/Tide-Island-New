@@ -105,6 +105,22 @@ constexpr Backend k_niri{
 	.windows              = nullptr,
 };
 
+constexpr WindowsBackend k_sway_windows{
+	.start             = Sway::Windows::start,
+	.stop              = Sway::Windows::stop,
+	.is_active         = Sway::Windows::is_active,
+	.get_windows       = Sway::Windows::get_windows,
+	.watch             = Sway::Windows::watch,
+	.unwatch           = Sway::Windows::unwatch,
+	.unwatch_all       = Sway::Windows::unwatch_all,
+	.get_image         = Sway::Windows::get_image,
+	.focus             = Sway::Windows::focus,
+	.focus_workspace   = Sway::Windows::focus_workspace,
+	.close             = Sway::Windows::close,
+	.move_to_workspace = Sway::Windows::move_to_workspace,
+	.move_to           = Sway::Windows::move_to,
+};
+
 constexpr Backend k_sway{
 	.name                 = "Sway",
 	.start                = Sway::start,
@@ -119,7 +135,7 @@ constexpr Backend k_sway{
 	.has_window_counts    = [] { return true; },
 	.has_focused_window   = [] { return true; },
 	.get_focused_window   = Sway::get_focused_window,
-	.windows              = nullptr,
+	.windows              = &k_sway_windows,
 };
 
 #ifdef TIDE_HAS_KWIN

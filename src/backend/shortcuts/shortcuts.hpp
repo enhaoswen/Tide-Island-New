@@ -3,7 +3,7 @@
 #include <string_view>
 
 // Global shortcuts registered with the running compositor over its IPC, so the user's compositor config stays
-// untouched. Only Hyprland with Lua support is implemented.
+// untouched. Hyprland with Lua support and Sway are implemented.
 
 namespace Shortcuts {
 
@@ -12,7 +12,8 @@ using Callback = void (*)();
 /// @brief Registers a global shortcut and connects to the compositor on first use. It survives compositor config
 /// reloads. The callback runs on the main loop.
 /// @param keys Modifiers and one XKB key name joined by '+', such as "SUPER + SHIFT + I"; case-insensitive.
-/// @return False, after logging why, if the keys are invalid or taken or the compositor is unsupported.
+/// @return False, after logging why, if the keys are invalid or taken or the compositor is unsupported. Sway cannot
+/// tell that keys are taken; the user's own binding then simply keeps precedence.
 [[nodiscard]] bool bind(std::string_view keys, Callback callback);
 
 /// @brief Removes a shortcut added by bind(); returns false if there is none on these keys.

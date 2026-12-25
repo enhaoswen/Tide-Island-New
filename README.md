@@ -157,9 +157,12 @@ The custom page can show your workspaces and how many windows each one holds.
 | Hyprland                             | Hyprland IPC                  | yes               | ok                                                  |
 | niri                                 | niri IPC                      | yes               | ok                                                  |
 | KDE Plasma 6                         | D-Bus and a small KWin script | yes               | AI-written, Tested on a real device by @ElhamSadiqi |
-| Sway                                 | i3 IPC                        | yes               | AI-written, tested only against a simulated Sway    |
+| Sway                                 | i3 IPC                        | yes               | AI-written, tested on SwayFX in a headless session  |
 | COSMIC, labwc, Jay, Mango and others | `ext-workspace-v1`            | no, shown as dots | AI-written, tested on niri                          |
 | GNOME, river 0.5, Wayfire            | none available                | —                 | not supported                                       |
+
+The workspace overview (`ALT + Tab`) works on Hyprland and Sway. Live window images on Sway need Sway 1.12 or
+SwayFX 0.6.1; older versions show plain boxes. If your Sway config already binds the same keys, your binding wins.
 
 > [!NOTE]
 > **To users of Sway, KDE, COSMIC, labwc and other compositors:** everything above except Hyprland

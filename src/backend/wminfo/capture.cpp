@@ -41,6 +41,20 @@ constexpr milliseconds k_retry_max{1500};
 // A column sum over this many rows of 8-bit values still fits 16 bits.
 constexpr uint32_t k_max_u16_rows{UINT16_MAX / UINT8_MAX};
 
+struct PixelFormat {
+	uint32_t shm_format{};
+	bool     has_alpha{};
+	uint8_t  red{}; // byte offset of red; blue is at 2 - red
+};
+
+// In order of preference. Hyprland offers the first two, wlroots only what its renderer reads back fastest.
+constexpr array<PixelFormat, 4> k_formats{{
+	{.shm_format = WL_SHM_FORMAT_ARGB8888, .has_alpha = true, .red = 2},
+	{.shm_format = WL_SHM_FORMAT_ABGR8888, .has_alpha = true, .red = 0},
+	{.shm_format = WL_SHM_FORMAT_XRGB8888, .has_alpha = false, .red = 2},
+	{.shm_format = WL_SHM_FORMAT_XBGR8888, .has_alpha = false, .red = 0},
+}};
+
 struct Toplevel {
 	ext_foreign_toplevel_handle_v1* handle{};
 	uint64_t                        id{};
@@ -50,8 +64,7 @@ struct Toplevel {
 struct Constraints {
 	uint32_t width{};
 	uint32_t height{};
-	bool     has_argb{};
-	bool     has_xrgb{};
+	size_t   format{k_formats.size()}; // index of the best one offered
 };
 
 struct Mapping {
@@ -74,7 +87,7 @@ struct ShmBuffer {
 	wl_buffer*                buffer{};
 	uint32_t                  width{};
 	uint32_t                  height{};
-	uint32_t                  format{};
+	PixelFormat               format{};
 	shared_ptr<const Mapping> mapping; // shared with a running ScaleJob, which may outlive the watch
 };
 
@@ -140,9 +153,9 @@ void release_buffer(ShmBuffer& b) {
 	b = {};
 }
 
-bool ensure_buffer(Watch& w, uint32_t width, uint32_t height, uint32_t format) {
+bool ensure_buffer(Watch& w, uint32_t width, uint32_t height, const PixelFormat& format) {
 	ShmBuffer& b{w.buffer};
-	if(b.buffer && b.width == width && b.height == height && b.format == format)
+	if(b.buffer && b.width == width && b.height == height && b.format.shm_format == format.shm_format)
 		return true;
 	release_buffer(b);
 	w.is_buffer_stale = true;
@@ -175,7 +188,7 @@ bool ensure_buffer(Watch& w, uint32_t width, uint32_t height, uint32_t format) {
 			static_cast<int32_t>(width),
 			static_cast<int32_t>(height),
 			static_cast<int32_t>(stride),
-			format),
+			format.shm_format),
 	};
 	wl_shm_pool_destroy(pool);
 
@@ -190,7 +203,7 @@ bool ensure_buffer(Watch& w, uint32_t width, uint32_t height, uint32_t format) {
 }
 
 template<typename Acc>
-void average(const uint8_t* src, uint32_t sw, uint32_t sh, bool has_alpha, uint32_t dw, uint32_t dh, uint8_t* out) {
+void average(const uint8_t* src, uint32_t sw, uint32_t sh, PixelFormat format, uint32_t dw, uint32_t dh, uint8_t* out) {
 	const size_t   row_bytes{size_t{sw} * 4};
 
 	PageVector<uint32_t> xs(size_t{dw} + 1);
@@ -216,17 +229,16 @@ void average(const uint8_t* src, uint32_t sw, uint32_t sh, bool has_alpha, uint3
 
 		uint8_t* dst{out + size_t{oy} * dw * 4};
 		for(uint32_t ox{}; ox < dw; ++ox, dst += 4) {
-			// ARGB8888 / XRGB8888 are little-endian words: bytes are B, G, R, A.
 			uint64_t b{}, g{}, r{}, a{};
 			for(uint32_t x{xs[ox]}; x < xs[ox + 1]; ++x) {
 				const Acc* const p{col + size_t{x} * 4};
-				b += p[0];
+				b += p[2 - format.red];
 				g += p[1];
-				r += p[2];
+				r += p[format.red];
 				a += p[3];
 			}
 			const uint64_t count{uint64_t{y1 - y0} * (xs[ox + 1] - xs[ox])};
-			const uint64_t alpha{has_alpha ? a : 255 * count};
+			const uint64_t alpha{format.has_alpha ? a : 255 * count};
 			if(alpha == 0) {
 				ranges::fill_n(dst, 4, uint8_t{0});
 				continue;
@@ -246,7 +258,7 @@ struct ScaleJob final : Worker::Job {
 	shared_ptr<const Mapping> source;
 	uint32_t                  source_width{};
 	uint32_t                  source_height{};
-	bool                      has_alpha{};
+	PixelFormat               format{};
 	double                    factor{};
 	uint32_t                  width{};
 	uint32_t                  height{};
@@ -257,7 +269,7 @@ struct ScaleJob final : Worker::Job {
 			return; // the watch is gone
 		rgba.resize(size_t{width} * height * 4);
 		const auto scale{(source_height + height - 1) / height <= k_max_u16_rows ? average<uint16_t> : average<uint32_t>};
-		scale(source->data, source_width, source_height, has_alpha, width, height, rgba.data());
+		scale(source->data, source_width, source_height, format, width, height, rgba.data());
 	}
 
 	void finish() override {
@@ -293,7 +305,7 @@ void start_scale(Watch& w) {
 	job->source        = b.mapping;
 	job->source_width  = b.width;
 	job->source_height = b.height;
-	job->has_alpha     = b.format == WL_SHM_FORMAT_ARGB8888;
+	job->format        = b.format;
 	job->factor        = options.target_factor ? options.target_factor(w.address) : 1.0;
 	job->width         = clamp<uint32_t>(static_cast<uint32_t>(lround(b.width * job->factor)), 1, b.width);
 	job->height        = clamp<uint32_t>(static_cast<uint32_t>(lround(b.height * job->factor)), 1, b.height);
@@ -376,16 +388,16 @@ constexpr ext_image_copy_capture_frame_v1_listener k_frame_listener{
 
 void capture_frame(Watch& w) {
 	w.is_frame_due = false;
-	const auto [width, height, has_argb, has_xrgb]{w.current};
+	const auto [width, height, format]{w.current};
 	if(width == 0 || height == 0 || width > k_max_extent || height > k_max_extent) {
 		schedule_reopen(w, "unusable buffer size");
 		return;
 	}
-	if(!has_argb && !has_xrgb) {
+	if(format >= k_formats.size()) {
 		schedule_reopen(w, "no supported shm format");
 		return;
 	}
-	if(!ensure_buffer(w, width, height, has_argb ? WL_SHM_FORMAT_ARGB8888 : WL_SHM_FORMAT_XRGB8888)) {
+	if(!ensure_buffer(w, width, height, k_formats[format])) {
 		schedule_reopen(w, "no shm buffer");
 		return;
 	}
@@ -424,10 +436,8 @@ void session_buffer_size(void* data, ext_image_copy_capture_session_v1*, uint32_
 
 void session_shm_format(void* data, ext_image_copy_capture_session_v1*, uint32_t format) {
 	Watch& w{*static_cast<Watch*>(data)};
-	if(format == WL_SHM_FORMAT_ARGB8888)
-		w.pending.has_argb = true;
-	else if(format == WL_SHM_FORMAT_XRGB8888)
-		w.pending.has_xrgb = true;
+	const auto it{ranges::find(k_formats, format, &PixelFormat::shm_format)};
+	w.pending.format = min(w.pending.format, static_cast<size_t>(it - k_formats.begin()));
 }
 
 void session_dmabuf_device(void*, ext_image_copy_capture_session_v1*, wl_array*) {
@@ -440,8 +450,7 @@ void session_done(void* data, ext_image_copy_capture_session_v1*) {
 	Watch& w{*static_cast<Watch*>(data)};
 	w.current = w.pending;
 	// Every batch resends the full set, in no particular order.
-	w.pending.has_argb = false;
-	w.pending.has_xrgb = false;
+	w.pending.format = k_formats.size();
 	++w.serial;
 	request_frame(w);
 }
