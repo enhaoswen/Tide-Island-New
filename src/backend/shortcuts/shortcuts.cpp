@@ -87,6 +87,10 @@ const Backend* find_backend() {
 			return &Shortcuts::Detail::hyprland_backend();
 		case WmInfo::Compositor::Sway:
 			return &Shortcuts::Detail::sway_backend();
+#ifdef TIDE_HAS_KWIN
+		case WmInfo::Compositor::KWin:
+			return &Shortcuts::Detail::kwin_backend();
+#endif
 		default:
 			Log::logger(Log::LogLevel::Warning, "{}: not supported on {}", k_tag, WmInfo::get_name(compositor));
 			return nullptr;

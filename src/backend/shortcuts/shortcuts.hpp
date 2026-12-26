@@ -3,7 +3,7 @@
 #include <string_view>
 
 // Global shortcuts registered with the running compositor over its IPC, so the user's compositor config stays
-// untouched. Hyprland with Lua support and Sway are implemented.
+// untouched. Hyprland with Lua support, Sway and KWin are implemented.
 
 namespace Shortcuts {
 

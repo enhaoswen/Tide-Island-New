@@ -28,6 +28,11 @@ constexpr glz::opts k_read_opts{.error_on_unknown_keys = false};
 
 Config::TideConfig config{};
 
+WmInfo::Compositor get_compositor() {
+	static const WmInfo::Compositor compositor{WmInfo::detect_compositor().compositor};
+	return compositor;
+}
+
 void report(const char* what, const string& path, const string& error, source_location location) {
 	Log::logger(Log::LogLevel::Error,
 		"{}:{}: Failed to {} config.\n\tpath={}, error={}",
@@ -68,7 +73,7 @@ void seed_from_shared() {
 namespace Config {
 
 filesystem::path get_path() {
-	static const WmInfo::Compositor compositor{WmInfo::detect_compositor().compositor};
+	const WmInfo::Compositor compositor{get_compositor()};
 	if(compositor == WmInfo::Compositor::Unknown)
 		return get_shared_path();
 
@@ -84,7 +89,16 @@ bool has_config() {
 	return filesystem::exists(get_path(), ec);
 }
 
+TideConfig get_defaults() {
+	TideConfig out{};
+	// KWin switches windows with ALT + Tab.
+	if(get_compositor() == WmInfo::Compositor::KWin)
+		out.overview_shortcut = "SUPER + O";
+	return out;
+}
+
 void init() {
+	config = get_defaults();
 	seed_from_shared();
 	Log::logger(Log::LogLevel::Debug, "Config: using {}", get_path().string());
 

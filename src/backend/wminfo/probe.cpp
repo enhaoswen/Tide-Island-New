@@ -102,12 +102,13 @@ Support probe_support() {
 
 bool probe_focused_window() {
 	const Compositor compositor{reachable_ipc()};
-	return compositor == Compositor::Hyprland || compositor == Compositor::Niri || compositor == Compositor::Sway;
+	return compositor == Compositor::Hyprland || compositor == Compositor::Niri || compositor == Compositor::Sway ||
+		compositor == Compositor::KWin;
 }
 
 bool probe_overview() {
 	const Compositor compositor{reachable_ipc()};
-	return compositor == Compositor::Hyprland || compositor == Compositor::Sway;
+	return compositor == Compositor::Hyprland || compositor == Compositor::Sway || compositor == Compositor::KWin;
 }
 
 }

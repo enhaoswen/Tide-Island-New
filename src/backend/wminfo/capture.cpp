@@ -4,7 +4,6 @@
 #include <array>
 #include <cerrno>
 #include <chrono>
-#include <cmath>
 #include <cstring>
 #include <memory>
 #include <string_view>
@@ -17,7 +16,7 @@
 
 #include "backend/timer.hpp"
 #include "backend/wminfo/detail.hpp"
-#include "backend/worker.hpp"
+#include "backend/wminfo/downscale.hpp"
 #include "ext-foreign-toplevel-list-v1-client-protocol.h"
 #include "ext-image-capture-source-v1-client-protocol.h"
 #include "ext-image-copy-capture-v1-client-protocol.h"
@@ -27,7 +26,13 @@
 
 using namespace std;
 using namespace std::chrono;
+using WmInfo::Detail::Mapping;
+using WmInfo::Detail::MappingPtr;
 using WmInfo::Detail::parse_hex;
+using WmInfo::Detail::PixelLayout;
+using WmInfo::Detail::post_downscale;
+using WmInfo::Detail::ScaledFrame;
+using WmInfo::Detail::update_image;
 
 namespace Capture {
 
@@ -38,21 +43,18 @@ using Utils::release;
 constexpr uint32_t     k_max_extent{16384};
 constexpr milliseconds k_retry_base{25};
 constexpr milliseconds k_retry_max{1500};
-// A column sum over this many rows of 8-bit values still fits 16 bits.
-constexpr uint32_t k_max_u16_rows{UINT16_MAX / UINT8_MAX};
 
 struct PixelFormat {
-	uint32_t shm_format{};
-	bool     has_alpha{};
-	uint8_t  red{}; // byte offset of red; blue is at 2 - red
+	uint32_t    shm_format{};
+	PixelLayout layout{};
 };
 
 // In order of preference. Hyprland offers the first two, wlroots only what its renderer reads back fastest.
 constexpr array<PixelFormat, 4> k_formats{{
-	{.shm_format = WL_SHM_FORMAT_ARGB8888, .has_alpha = true, .red = 2},
-	{.shm_format = WL_SHM_FORMAT_ABGR8888, .has_alpha = true, .red = 0},
-	{.shm_format = WL_SHM_FORMAT_XRGB8888, .has_alpha = false, .red = 2},
-	{.shm_format = WL_SHM_FORMAT_XBGR8888, .has_alpha = false, .red = 0},
+	{.shm_format = WL_SHM_FORMAT_ARGB8888, .layout = {.has_alpha = true, .red = 2}},
+	{.shm_format = WL_SHM_FORMAT_ABGR8888, .layout = {.has_alpha = true, .red = 0}},
+	{.shm_format = WL_SHM_FORMAT_XRGB8888, .layout = {.has_alpha = false, .red = 2}},
+	{.shm_format = WL_SHM_FORMAT_XBGR8888, .layout = {.has_alpha = false, .red = 0}},
 }};
 
 struct Toplevel {
@@ -67,28 +69,12 @@ struct Constraints {
 	size_t   format{k_formats.size()}; // index of the best one offered
 };
 
-struct Mapping {
-	const uint8_t* data{};
-	size_t         size{};
-
-	Mapping(const uint8_t* arg_data, size_t arg_size) :
-		data{arg_data},
-		size{arg_size} {
-	}
-
-	Mapping(const Mapping&) = delete;
-
-	Mapping& operator=(const Mapping&) = delete;
-
-	~Mapping() { munmap(const_cast<uint8_t*>(data), size); }
-};
-
 struct ShmBuffer {
 	wl_buffer*                buffer{};
 	uint32_t                  width{};
 	uint32_t                  height{};
 	PixelFormat               format{};
-	shared_ptr<const Mapping> mapping; // shared with a running ScaleJob, which may outlive the watch
+	MappingPtr                mapping; // shared with a running downscale, which may outlive the watch
 };
 
 struct Watch {
@@ -112,7 +98,7 @@ struct Watch {
 	bool                               is_frame_due{};        // capture once next_frame passes
 	bool                               is_reopen_due{};       // session closed, reopen at next_reopen
 	bool                               is_rescale_due{};      // target size changed, rescale the last frame
-	bool                               is_scaling{};     // a ScaleJob reads the buffer: no capture into it
+	bool                               is_scaling{};     // a downscale reads the buffer: no capture into it
 	bool                               has_image{};
 	uint8_t                            failures{};
 };
@@ -202,115 +188,38 @@ bool ensure_buffer(Watch& w, uint32_t width, uint32_t height, const PixelFormat&
 	return true;
 }
 
-template<typename Acc>
-void average(const uint8_t* src, uint32_t sw, uint32_t sh, PixelFormat format, uint32_t dw, uint32_t dh, uint8_t* out) {
-	const size_t   row_bytes{size_t{sw} * 4};
-
-	PageVector<uint32_t> xs(size_t{dw} + 1);
-	for(uint32_t i{}; i <= dw; ++i)
-		xs[i] = static_cast<uint32_t>(uint64_t{i} * sw / dw);
-	PageVector<Acc> columns(row_bytes);
-
-	for(uint32_t oy{}; oy < dh; ++oy) {
-		const uint32_t y0{static_cast<uint32_t>(uint64_t{oy} * sh / dh)};
-		const uint32_t y1{static_cast<uint32_t>(uint64_t{oy + 1} * sh / dh)};
-
-		Acc* __restrict const col{columns.data()};
-		{
-			const uint8_t* __restrict const row{src + size_t{y0} * row_bytes};
-			for(size_t i{}; i < row_bytes; ++i)
-				col[i] = row[i];
-		}
-		for(uint32_t y{y0 + 1}; y < y1; ++y) {
-			const uint8_t* __restrict const row{src + size_t{y} * row_bytes};
-			for(size_t i{}; i < row_bytes; ++i)
-				col[i] = static_cast<Acc>(col[i] + row[i]);
-		}
-
-		uint8_t* dst{out + size_t{oy} * dw * 4};
-		for(uint32_t ox{}; ox < dw; ++ox, dst += 4) {
-			uint64_t b{}, g{}, r{}, a{};
-			for(uint32_t x{xs[ox]}; x < xs[ox + 1]; ++x) {
-				const Acc* const p{col + size_t{x} * 4};
-				b += p[2 - format.red];
-				g += p[1];
-				r += p[format.red];
-				a += p[3];
-			}
-			const uint64_t count{uint64_t{y1 - y0} * (xs[ox + 1] - xs[ox])};
-			const uint64_t alpha{format.has_alpha ? a : 255 * count};
-			if(alpha == 0) {
-				ranges::fill_n(dst, 4, uint8_t{0});
-				continue;
-			}
-			dst[0] = static_cast<uint8_t>(min<uint64_t>(255, (r * 255 + alpha / 2) / alpha));
-			dst[1] = static_cast<uint8_t>(min<uint64_t>(255, (g * 255 + alpha / 2) / alpha));
-			dst[2] = static_cast<uint8_t>(min<uint64_t>(255, (b * 255 + alpha / 2) / alpha));
-			dst[3] = static_cast<uint8_t>((alpha + count / 2) / count);
-		}
-	}
-}
-
 void request_frame(Watch& w);
 
-struct ScaleJob final : Worker::Job {
-	uint64_t                  watch_id{};
-	shared_ptr<const Mapping> source;
-	uint32_t                  source_width{};
-	uint32_t                  source_height{};
-	PixelFormat               format{};
-	double                    factor{};
-	uint32_t                  width{};
-	uint32_t                  height{};
-	PageVector<uint8_t>       rgba;
+void on_scaled(ScaledFrame&& frame) {
+	const auto it{ranges::find(watches, frame.watch_id, [](const WatchPtr& p) { return p->id; })};
+	if(it == watches.end())
+		return;
+	Watch& w{**it};
+	w.is_scaling = false;
+	w.factor     = frame.factor;
 
-	void run() override {
-		if(source.use_count() == 1)
-			return; // the watch is gone
-		rgba.resize(size_t{width} * height * 4);
-		const auto scale{(source_height + height - 1) / height <= k_max_u16_rows ? average<uint16_t> : average<uint32_t>};
-		scale(source->data, source_width, source_height, format, width, height, rgba.data());
-	}
-
-	void finish() override {
-		const auto it{ranges::find(watches, watch_id, [](const WatchPtr& p) { return p->id; })};
-		if(it == watches.end())
-			return;
-		Watch& w{**it};
-		w.is_scaling = false;
-		w.factor     = factor;
-
-		// An equal result keeps the serial: Hyprland hands out a frame on every repaint of the monitor, even
-		// when this window did not change.
-		WmInfo::Image& image{w.image};
-		const bool     is_new{!w.has_image || image.width != width || image.height != height || image.rgba != rgba};
-		if(is_new) {
-			image.width  = static_cast<uint16_t>(width);
-			image.height = static_cast<uint16_t>(height);
-			image.rgba   = std::move(rgba);
-			++image.serial;
-			w.has_image = true;
-		}
-		request_frame(w);
-		// Last: the listener may unwatch, which destroys w.
-		if(is_new && options.notify_images)
-			options.notify_images();
-	}
-};
+	// An equal result keeps the serial: Hyprland hands out a frame on every repaint of the monitor, even
+	// when this window did not change.
+	const bool is_new{update_image(w.image, std::move(frame))};
+	w.has_image = true;
+	request_frame(w);
+	// Last: the listener may unwatch, which destroys w.
+	if(is_new && options.notify_images)
+		options.notify_images();
+}
 
 void start_scale(Watch& w) {
 	const ShmBuffer& b{w.buffer};
-	auto             job{make_unique<ScaleJob>()};
-	job->watch_id      = w.id;
-	job->source        = b.mapping;
-	job->source_width  = b.width;
-	job->source_height = b.height;
-	job->format        = b.format;
-	job->factor        = options.target_factor ? options.target_factor(w.address) : 1.0;
-	job->width         = clamp<uint32_t>(static_cast<uint32_t>(lround(b.width * job->factor)), 1, b.width);
-	job->height        = clamp<uint32_t>(static_cast<uint32_t>(lround(b.height * job->factor)), 1, b.height);
-	w.is_scaling       = true;
-	Worker::post(std::move(job));
+	w.is_scaling = true;
+	post_downscale(b.mapping,
+		{.data   = b.mapping->data,
+		 .width  = b.width,
+		 .height = b.height,
+		 .stride = size_t{b.width} * 4,
+		 .layout = b.format.layout},
+		options.target_factor ? options.target_factor(w.address) : 1.0,
+		w.id,
+		on_scaled);
 }
 
 void schedule_tick();

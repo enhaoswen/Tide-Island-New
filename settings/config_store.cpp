@@ -91,7 +91,7 @@ void ConfigStore::set_wallpaper_path(const QString& value) {
 }
 
 QString ConfigStore::get_overview_shortcut_default() const {
-	return QString::fromStdString(Config::TideConfig{}.overview_shortcut);
+	return QString::fromStdString(Config::get_defaults().overview_shortcut);
 }
 
 void ConfigStore::set_overview_shortcut(const QString& value) {

@@ -24,8 +24,7 @@ using Object::Handle;
 
 namespace {
 
-constexpr int   k_workspace_row    = 2;
-constexpr int   k_workspace_column = 5;
+constexpr int   k_max_columns      = 5;
 constexpr float k_workspace_radius = 16.f;
 constexpr float k_window_radius    = 16.f;
 constexpr float k_workspace_gap    = 6.f;
@@ -52,17 +51,18 @@ struct WindowNode {
 };
 
 struct Node {
-	Handle                                              grid{};
-	array<Handle, k_workspace_column * k_workspace_row> cells{}; // index is the workspace id - 1
-	array<Handle, k_workspace_column * k_workspace_row> wallpapers{};
-	vector<WindowNode>                                  windows{};     // bottom to top
-	Handle                                              drop_hint{};   // covers the workspace a drop would move to
-	Handle                                              lifted{};      // the box on the grid instead of in its cell
-	bool                                                is_dragging{}; // the pointer still holds the lifted box
+	Handle             grid{};
+	vector<Handle>     cells{}; // index is the workspace id - 1
+	vector<Handle>     wallpapers{};
+	vector<WindowNode> windows{};     // bottom to top
+	Handle             drop_hint{};   // covers the workspace a drop would move to
+	Handle             lifted{};      // the box on the grid instead of in its cell
+	bool               is_dragging{}; // the pointer still holds the lifted box
 };
 
 Object::Context* context{};
 Handle           page{};
+
 void (*on_focus)(){};
 
 Node n{};
@@ -89,25 +89,23 @@ void on_cell_click(const Object::Event& e) {
 }
 
 void build_cells() {
-	for(int row{}; row < k_workspace_row; ++row) {
-		for(int column{}; column < k_workspace_column; ++column) {
-			const Handle h{context->create_rect(n.grid,
-				{
-					.frame_ =
-					{
-						.x_      = static_cast<float>(column) * (workspace_width + k_workspace_gap),
-						.y_      = static_cast<float>(row) * (workspace_height + k_workspace_gap),
-						.width_  = workspace_width,
-						.height_ = workspace_height,
-					},
-					.color_  = k_cell_color,
-					.radius_ = k_workspace_radius,
-				}),};
-			set_fixed(h);
-			context->set_clip(h, true);
-			context->on_click(h, on_cell_click);
-			n.cells[static_cast<size_t>(row * k_workspace_column + column)] = h;
-		}
+	for(int i{}; i < WmInfo::get_workspace_limit(); ++i) {
+		const Handle h{context->create_rect(n.grid,
+		{
+			.frame_ =
+			{
+				.x_      = static_cast<float>(i % k_max_columns) * (workspace_width + k_workspace_gap),
+				.y_      = static_cast<float>(i / k_max_columns) * (workspace_height + k_workspace_gap),
+				.width_  = workspace_width,
+				.height_ = workspace_height,
+			},
+			.color_  = k_cell_color,
+			.radius_ = k_workspace_radius,
+		}),};
+		set_fixed(h);
+		context->set_clip(h, true);
+		context->on_click(h, on_cell_click);
+		n.cells.push_back(h);
 	}
 }
 
@@ -133,10 +131,10 @@ struct WallpaperJob final : Worker::Job {
 
 // The nodes are made at once, to lie below the windows; their texture follows from the worker.
 void build_wallpapers() {
-	for(size_t i{}; i < n.cells.size(); ++i) {
-		n.wallpapers[i] = context->create_image(n.cells[i],
-			{.frame_ = {.width_ = workspace_width, .height_ = workspace_height}});
-		set_fixed(n.wallpapers[i]);
+	for(const Handle cell : n.cells) {
+		n.wallpapers.push_back(context->create_image(cell,
+			{.frame_ = {.width_ = workspace_width, .height_ = workspace_height}}));
+		set_fixed(n.wallpapers.back());
 	}
 
 	const string& path{Settings::get_settings().wallpaper_path_};
@@ -159,8 +157,8 @@ optional<Frame> get_usable_area(int8_t monitor_id) {
 		return nullopt;
 
 	const auto [left, top, right, bottom]{monitor->reserved};
-	const int usable_w{monitor->width - left - right};
-	const int usable_h{monitor->height - top - bottom};
+	const int  usable_w{monitor->width - left - right};
+	const int  usable_h{monitor->height - top - bottom};
 	if(usable_w <= 0 || usable_h <= 0)
 		return nullopt;
 	return Frame{
@@ -273,9 +271,11 @@ void glide(const WindowNode& w) {
 
 vector<Placement> get_placements() {
 	vector<WmInfo::Window> windows{};
-	ranges::copy_if(WmInfo::Windows::get_windows(), back_inserter(windows), [](const WmInfo::Window& w) {
-		return !w.is_hidden && w.workspace >= 1 && w.workspace <= static_cast<int32_t>(n.cells.size());
-	});
+	ranges::copy_if(WmInfo::Windows::get_windows(),
+		back_inserter(windows),
+		[](const WmInfo::Window& w) {
+			return !w.is_hidden && w.workspace >= 1 && w.workspace <= static_cast<int32_t>(n.cells.size());
+		});
 	// Bottom to top: floating windows above tiled ones, recently focused ones on top.
 	ranges::sort(windows, {}, [](const WmInfo::Window& w) { return tuple{w.is_floating, -int{w.focus_order}}; });
 
@@ -444,10 +444,15 @@ void on_wm_update(const WmInfo::Update changed) {
 
 }
 
+WorkspaceOverview::Grid WorkspaceOverview::get_grid() {
+	const int count{WmInfo::get_workspace_limit()};
+	return {.columns = min(count, k_max_columns), .rows = (count + k_max_columns - 1) / k_max_columns};
+}
+
 void WorkspaceOverview::start(Object::Context& arg_context,
 	Object::Handle                             arg_page,
 	pair<float, float>                         workspace_size,
-	void (*arg_on_focus)()) {
+	void (*                                    arg_on_focus)()) {
 	context          = &arg_context;
 	page             = arg_page;
 	on_focus         = arg_on_focus;
@@ -457,22 +462,23 @@ void WorkspaceOverview::start(Object::Context& arg_context,
 	context->set_clip(page, true);
 	context->set_layout(page, {.padding_ = {.top_ = k_page_padding}, .justify_ = Object::Justify::Center});
 
+	const auto [columns, rows]{get_grid()};
+	const auto span_of{[](float cell, int count) {
+		return cell * static_cast<float>(count) + k_workspace_gap * static_cast<float>(count - 1);
+	}};
 	n.grid = context->create_group(page,
-	{
-		.width_  = workspace_width * k_workspace_column + k_workspace_gap * (k_workspace_column - 1),
-		.height_ = workspace_height * k_workspace_row + k_workspace_gap * (k_workspace_row - 1),
-	});
+		{.width_ = span_of(workspace_width, columns), .height_ = span_of(workspace_height, rows)});
 	context->set_size_mode(n.grid, Object::Axis::Horizontal, Object::SizeMode::Fixed);
 	context->set_size_mode(n.grid, Object::Axis::Vertical, Object::SizeMode::Fixed);
 
 	build_cells();
 	build_wallpapers();
 	n.drop_hint = context->create_rect(n.grid,
-		{
-			.frame_  = {.width_ = workspace_width, .height_ = workspace_height},
-			.color_  = k_hint_color,
-			.radius_ = k_workspace_radius,
-		});
+	{
+		.frame_  = {.width_ = workspace_width, .height_ = workspace_height},
+		.color_  = k_hint_color,
+		.radius_ = k_workspace_radius,
+	});
 	set_fixed(n.drop_hint);
 	context->set_visible(n.drop_hint, false);
 

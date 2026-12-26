@@ -1,5 +1,3 @@
-option(TIDE_WITH_KWIN "Read KWin virtual desktops over D-Bus" ON)
-
 # Compositor detection and the support probe, without any backend: the settings app links only this.
 add_library(tide_wminfo_detect STATIC
         detect.cpp
@@ -25,6 +23,7 @@ endif()
 add_library(tide_wminfo STATIC
         capture.cpp
         detail.cpp
+        downscale.cpp
         ext_workspace.cpp
         hyprland.cpp
         niri.cpp
@@ -51,10 +50,14 @@ target_link_libraries(tide_wminfo
 target_compile_options(tide_wminfo PRIVATE -Wall -Wextra -Wpedantic -Werror)
 
 if(TIDE_WITH_KWIN)
-    target_sources(tide_wminfo PRIVATE kwin.cpp)
+    target_sources(tide_wminfo PRIVATE
+            kwin.cpp
+            kwin_capture.cpp
+            ${PROJECT_SOURCE_DIR}/third_party/wayland/zkde-screencast-unstable-v1-protocol.c
+    )
     target_compile_definitions(tide_wminfo PRIVATE TIDE_HAS_KWIN)
-    target_link_libraries(tide_wminfo PRIVATE PkgConfig::SYSTEMD)
+    target_link_libraries(tide_wminfo PRIVATE PkgConfig::SYSTEMD PkgConfig::PIPEWIRE)
 endif()
 
 # Per-pixel loops: unusably slow without optimization.
-set_source_files_properties(capture.cpp PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Debug>:-O2>")
+set_source_files_properties(downscale.cpp PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Debug>:-O2>")

@@ -11,7 +11,7 @@ SettingsPage {
 
         SettingRow {
             title: "Workspace overview"
-            description: "Currently only supports Hyprland and Sway."
+            description: "Currently only supports Hyprland, Sway and KDE Plasma."
 
             RowLayout {
                 spacing: 16

@@ -80,7 +80,7 @@ struct Window {
 	uint16_t width{};
 	uint16_t height{};
 	uint16_t focus_order{}; // 0 = focused most recently
-	bool     is_floating{};
+	bool     is_floating{}; // can be moved freely; every window on KWin
 	bool     is_hidden{}; // inactive tab of a group
 	/// @brief Compares all fields.
 	bool operator==(const Window&) const = default;
@@ -123,11 +123,15 @@ void set_listener(void (*listener)(Update));
 /// @brief Returns the active workspace of the focused monitor, or 0 when unknown. May lie outside 1 to 10.
 [[nodiscard]] int32_t get_active_workspace();
 
+/// @brief Returns how many workspaces the user can have, at most k_workspace_count. Less only where their number is
+/// set in advance, as KWin's virtual desktops are; elsewhere the compositor creates them as needed.
+[[nodiscard]] int32_t get_workspace_limit();
+
 /// @brief Returns true if Workspace::window_count is known. Some compositors publish no window list; their
 /// counts stay 0, which must not be read as empty.
 [[nodiscard]] bool has_window_counts();
 
-/// @brief Returns true if the active backend reports the focused window: Hyprland, niri and Sway do.
+/// @brief Returns true if the active backend reports the focused window: Hyprland, niri, Sway and KWin do.
 [[nodiscard]] bool has_focused_window();
 
 /// @brief Returns the focused window. Its views stay valid until the next process() or stop(). Always empty
@@ -179,7 +183,8 @@ void unwatch_all();
 /// @brief Focuses a window and shows its workspace.
 bool focus(uint64_t address);
 
-/// @brief Shows workspace `id` and focuses its monitor; the compositor creates the workspace if needed.
+/// @brief Shows workspace `id` and focuses its monitor; the compositor creates the workspace if needed, but none
+/// past get_workspace_limit().
 bool focus_workspace(int32_t id);
 
 /// @brief Asks a window to close; it may take its time or ask the user first.

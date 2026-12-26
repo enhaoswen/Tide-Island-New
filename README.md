@@ -161,8 +161,11 @@ The custom page can show your workspaces and how many windows each one holds.
 | COSMIC, labwc, Jay, Mango and others | `ext-workspace-v1`            | no, shown as dots | AI-written, tested on niri                          |
 | GNOME, river 0.5, Wayfire            | none available                | —                 | not supported                                       |
 
-The workspace overview (`ALT + Tab`) works on Hyprland and Sway. Live window images on Sway need Sway 1.12 or
-SwayFX 0.6.1; older versions show plain boxes. If your Sway config already binds the same keys, your binding wins.
+The workspace overview (`ALT + Tab`, on KDE `SUPER + O`) works on Hyprland, Sway and KDE Plasma 6. Live window
+images on Sway need Sway 1.12 or SwayFX 0.6.1; older versions show plain boxes. If your Sway config or KDE already
+uses the same keys, yours win; pick others in the settings. On KDE the overview shows your virtual desktops, up to
+ten, and has only been tested in a virtual KWin 6.8 session. Before Plasma 6.8, window images need the `.desktop`
+file that `cmake --install` puts in place.
 
 > [!NOTE]
 > **To users of Sway, KDE, COSMIC, labwc and other compositors:** everything above except Hyprland
@@ -170,8 +173,8 @@ SwayFX 0.6.1; older versions show plain boxes. If your Sway config already binds
 > as the table says. I merged it now so that support for your compositor doesn't fall behind while I work on the
 > rest of the island, and I will review it line by line in the coming releases.
 >
-> Until then, please treat it as experimental. On KDE, Tide Island loads a small script into KWin to count
-> windows. If the workspace bar looks wrong or anything misbehaves,
+> Until then, please treat it as experimental. On KDE, Tide Island loads a small script into KWin to list
+> and count windows. If the workspace bar looks wrong or anything misbehaves,
 > please let me know, it helps a lot.
 
 ### Live RAM monitor

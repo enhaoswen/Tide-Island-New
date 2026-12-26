@@ -60,6 +60,9 @@ struct TideConfig {
 /// the defaults when there is none.
 void init();
 
+/// @brief Returns the defaults for the running compositor.
+[[nodiscard]] TideConfig get_defaults();
+
 /// @brief Returns the config loaded by init().
 [[nodiscard]] const TideConfig& get_config();
 

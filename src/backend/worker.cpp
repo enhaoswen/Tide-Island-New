@@ -11,8 +11,8 @@
 #include <thread>
 #include <utility>
 
-#include <sys/eventfd.h>
 #include <unistd.h>
+#include <sys/eventfd.h>
 
 #include "utils/log.hpp"
 

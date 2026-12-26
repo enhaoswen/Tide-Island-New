@@ -47,8 +47,6 @@ namespace {
 constexpr float k_workspace_min_width  = 180.f;
 constexpr float k_workspace_min_height = 120.f;
 
-constexpr float k_overview_columns       = 5.f;
-constexpr float k_overview_rows          = 2.f;
 constexpr float k_overview_gap           = 6.f;
 constexpr float k_overview_padding       = 14.f;
 constexpr float k_overview_corner_radius = 30.f; // outer corners of the workspace grid
@@ -79,12 +77,14 @@ pair<float, float> get_workspace_size() {
 
 StateSize get_overview_size() {
 	const auto [cell_w, cell_h]{get_workspace_size()};
-	const auto span_of{[](float cell, float count) {
+	const auto [columns, rows]{WorkspaceOverview::get_grid()};
+	const auto span_of{[](float cell, int cells) {
+		const auto count{static_cast<float>(cells)};
 		return cell * count + k_overview_gap * (count - 1.f) + k_overview_padding * 2.f;
 	},};
 	return {
-		.width_  = to_px(round(span_of(cell_w, k_overview_columns))),
-		.height_ = to_px(round(span_of(cell_h, k_overview_rows))),
+		.width_  = to_px(round(span_of(cell_w, columns))),
+		.height_ = to_px(round(span_of(cell_h, rows))),
 		.radius_ = k_overview_corner_radius + k_overview_padding,
 	};
 }

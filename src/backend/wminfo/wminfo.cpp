@@ -49,6 +49,7 @@ struct Backend {
 	span<const Monitor> (*get_monitors)();
 	const array<Workspace, k_workspace_count>& (*get_workspaces)();
 	int32_t (*get_active_workspace)();
+	int32_t (*get_workspace_limit)(){}; // absent where the compositor creates workspaces as needed
 	bool (*has_window_counts)();
 	bool (*has_focused_window)();
 	FocusedWindow (*get_focused_window)();
@@ -139,6 +140,22 @@ constexpr Backend k_sway{
 };
 
 #ifdef TIDE_HAS_KWIN
+constexpr WindowsBackend k_kwin_windows{
+	.start             = KWin::Windows::start,
+	.stop              = KWin::Windows::stop,
+	.is_active         = KWin::Windows::is_active,
+	.get_windows       = KWin::Windows::get_windows,
+	.watch             = KWin::Windows::watch,
+	.unwatch           = KWin::Windows::unwatch,
+	.unwatch_all       = KWin::Windows::unwatch_all,
+	.get_image         = KWin::Windows::get_image,
+	.focus             = KWin::Windows::focus,
+	.focus_workspace   = KWin::Windows::focus_workspace,
+	.close             = KWin::Windows::close,
+	.move_to_workspace = KWin::Windows::move_to_workspace,
+	.move_to           = KWin::Windows::move_to,
+};
+
 constexpr Backend k_kwin{
 	.name                 = "KWin",
 	.start                = KWin::start,
@@ -150,10 +167,11 @@ constexpr Backend k_kwin{
 	.get_monitors         = KWin::get_monitors,
 	.get_workspaces       = KWin::get_workspaces,
 	.get_active_workspace = KWin::get_active_workspace,
+	.get_workspace_limit  = KWin::get_workspace_limit,
 	.has_window_counts    = KWin::has_window_counts,
-	.has_focused_window   = [] { return false; },
-	.get_focused_window   = [] { return FocusedWindow{}; },
-	.windows              = nullptr,
+	.has_focused_window   = KWin::has_focused_window,
+	.get_focused_window   = KWin::get_focused_window,
+	.windows              = &k_kwin_windows,
 };
 #endif
 
@@ -277,6 +295,10 @@ const array<Workspace, k_workspace_count>& get_workspaces() {
 
 int32_t get_active_workspace() {
 	return backend ? backend->get_active_workspace() : 0;
+}
+
+int32_t get_workspace_limit() {
+	return backend && backend->get_workspace_limit ? backend->get_workspace_limit() : k_workspace_count;
 }
 
 bool has_window_counts() {

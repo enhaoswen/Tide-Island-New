@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Tide Island
+Exec=@CMAKE_INSTALL_FULL_BINDIR@/@name@
+NoDisplay=true
+X-KDE-Wayland-Interfaces=zkde_screencast_unstable_v1

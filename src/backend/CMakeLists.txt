@@ -32,3 +32,9 @@ target_link_libraries(tide_platform
 )
 
 target_compile_options(tide_platform PRIVATE -Wall -Wextra -Wpedantic -Werror)
+
+if(TIDE_WITH_KWIN)
+    target_sources(tide_platform PRIVATE shortcuts/kwin.cpp)
+    target_compile_definitions(tide_platform PRIVATE TIDE_HAS_KWIN)
+    target_link_libraries(tide_platform PRIVATE PkgConfig::SYSTEMD)
+endif()

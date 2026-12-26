@@ -62,6 +62,8 @@ if(TIDE_BUILD_VULKAN)
 endif()
 message(STATUS "Vulkan executable: ${TIDE_BUILD_VULKAN}")
 
+option(TIDE_WITH_KWIN "Support KWin over D-Bus and PipeWire" ON)
+
 add_subdirectory(src/lyricsmpris)
 add_subdirectory(src/utils)
 add_subdirectory(src/config)
@@ -164,3 +166,15 @@ install(DIRECTORY resource/ DESTINATION ${CMAKE_INSTALL_DATADIR}/tide-island-new
 install(FILES integrations/spicetify/tide-island.js DESTINATION ${CMAKE_INSTALL_DATADIR}/tide-island-new/spicetify)
 install(PROGRAMS scripts/spotify-setup.py DESTINATION ${CMAKE_INSTALL_BINDIR} RENAME tide-island-new-spotify-setup)
 install(FILES tide-island-new.service DESTINATION ${CMAKE_INSTALL_PREFIX}/lib/systemd/user)
+
+# KWin before 6.8 lets a program stream windows only if a .desktop file with its path asks for it.
+if(TIDE_WITH_KWIN)
+    set(TIDE_EXES ${TIDE_EXE_GLES})
+    if(TIDE_BUILD_VULKAN)
+        list(APPEND TIDE_EXES ${TIDE_EXE_VULKAN})
+    endif()
+    foreach(name IN LISTS TIDE_EXES)
+        configure_file(tide-island-new.desktop.in ${name}.desktop @ONLY)
+        install(FILES ${CMAKE_CURRENT_BINARY_DIR}/${name}.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+    endforeach()
+endif()

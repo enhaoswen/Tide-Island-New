@@ -47,6 +47,9 @@ struct Backend {
 
 [[nodiscard]] const Backend& hyprland_backend();
 [[nodiscard]] const Backend& sway_backend();
+#ifdef TIDE_HAS_KWIN
+[[nodiscard]] const Backend& kwin_backend();
+#endif
 
 /// @brief Returns the XKB name of a key.
 [[nodiscard]] std::string get_key_name(xkb_keysym_t keysym);
