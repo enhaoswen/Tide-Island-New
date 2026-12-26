@@ -56,7 +56,20 @@ SettingsPage {
     }
 
     SettingsSection {
-        title: "Position"
+        title: "Size and position"
+
+        SettingRow {
+            title: "Scale"
+            description: "Size of the whole island, text and expanded pages included."
+
+            NumberField {
+                value: ConfigStore.scale_percent
+                from: ConfigStore.scale_percent_min
+                to: ConfigStore.scale_percent_max
+                suffix: "%"
+                onCommitted: value => ConfigStore.scale_percent = value
+            }
+        }
 
         SettingRow {
             title: "Distance from the top"
@@ -73,7 +86,7 @@ SettingsPage {
 
         SettingRow {
             title: "Reserved space"
-            description: "Space kept free at the top so windows don't slide underneath."
+            description: "Space kept free at the top so windows don't slide underneath. It grows and shrinks with the scale."
 
             NumberField {
                 value: ConfigStore.zone

@@ -13,10 +13,12 @@ namespace Wayland {
 /// @brief Layer-shell namespace of the island surface, which compositor rules match on.
 inline constexpr std::string_view k_layer_namespace{"tide-island"};
 
+// Sizes and positions are in island units, which `island_scale` maps to the compositor's logical pixels.
+// Only the exclusive zone and the top margin are logical pixels already.
 /// @brief Connects Wayland, creates the layer-shell surface and GPU surface, and configures blur.
-void init(uint16_t width, uint16_t height, int32_t exclusive_zone, int32_t margin_top);
+void init(uint16_t width, uint16_t height, int32_t exclusive_zone, int32_t margin_top, float island_scale);
 
-/// @brief Requests a new logical surface size.
+/// @brief Requests a new surface size in island units.
 void request_resize(uint16_t width, uint16_t height);
 
 // The island stays centered at the top; the padding is transparent but still takes pointer input.
@@ -31,13 +33,13 @@ bool sync_surface();
 /// @brief Returns true while a resize is staged but not yet applied.
 bool is_resize_pending();
 
-/// @brief Returns the current logical surface size in pixels.
-std::array<uint32_t, 2> get_surface_size();
+/// @brief Returns the current surface size in island units.
+std::array<float, 2> get_surface_size();
 
 /// @brief Returns the current GPU buffer size in pixels.
 std::array<uint32_t, 2> get_buffer_size();
 
-/// @brief Returns the effective output scale factor.
+/// @brief Returns the buffer pixels per island unit: the output's scale times the island's.
 float get_scale();
 
 /// @brief Presents the drawn frame, submitting it with any pending surface state.
@@ -55,7 +57,7 @@ void set_blur(bool is_enabled);
 /// @brief Clips blur to the shape's bounding box only, for a compositor that already follows the surface's alpha.
 void set_blur_shaped(bool is_shaped);
 
-/// @brief Sets the rectangular blur region in surface coordinates.
+/// @brief Sets the rectangular blur region in island units.
 void set_blur_shape(float x, float y, float width, float height, float radius);
 
 /// @brief Button reported to pointer callbacks.
@@ -66,9 +68,9 @@ enum class PointerButton : uint8_t {
 	Other,
 };
 
-// Pointer input in surface coordinates. Motion is coalesced per wl_pointer.frame and always
+// Pointer input in island units. Motion is coalesced per wl_pointer.frame and always
 // flushed before a button, so `button` sees the position it happened at. Scrolling is summed per frame;
-// dy is in pixels, positive towards the end of the content.
+// dy is in island units, positive towards the end of the content.
 /// @brief Callbacks for pointer input; null members are ignored.
 struct PointerCallbacks {
 	void (*motion_)(float x, float y, float center_x){};

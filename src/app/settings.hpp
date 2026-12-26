@@ -16,6 +16,7 @@ struct AppSettings {
 	uint16_t                fps_{}; // frame cap; 0 = uncapped
 	bool                    is_blur_{false};
 	bool                    is_24h_{true};
+	float                   scale_{1.f}; // of the whole island, on top of the output's own scale
 	std::vector<CustomItem> custom_items_{};    // left to right, no duplicates
 	uint16_t                custom_interval_{1}; // seconds between custom page refreshes
 	uint8_t                 custom_workspaces_{5}; // most workspaces the custom page shows

@@ -35,6 +35,11 @@ void ConfigStore::set_anchor_top(int value) {
 	update(config_.anchor_top, value);
 }
 
+void ConfigStore::set_scale_percent(int value) {
+	const int percent{std::clamp(value, get_scale_percent_min(), get_scale_percent_max())};
+	update(config_.scale, static_cast<float>(percent) / 100.f);
+}
+
 void ConfigStore::set_color(const QString& value) {
 	const auto parsed{Color::parse(value.toStdString())};
 	if(!parsed || parsed->to_string() == config_.color.to_string())

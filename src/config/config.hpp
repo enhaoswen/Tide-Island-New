@@ -34,10 +34,15 @@ inline constexpr uint8_t k_custom_workspaces_max{10};
 inline constexpr uint8_t k_custom_gap_min{0};
 inline constexpr uint8_t k_custom_gap_max{40};
 
+/// @brief Allowed range of the island's scale.
+inline constexpr float k_scale_min{0.5f};
+inline constexpr float k_scale_max{2.f};
+
 /// @brief Configuration persisted as JSON; member names are the serialized keys, initializers the defaults.
 struct TideConfig {
 	int16_t  zone{40};
 	int16_t  anchor_top{2};
+	float    scale{1.f}; // size of the whole island, on top of the output's own scale
 	Color    color{"#00000044"};
 	uint16_t fps{0};
 	bool     blur{true};

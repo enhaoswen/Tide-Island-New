@@ -451,13 +451,13 @@ WorkspaceOverview::Grid WorkspaceOverview::get_grid() {
 
 void WorkspaceOverview::start(Object::Context& arg_context,
 	Object::Handle                             arg_page,
-	pair<float, float>                         workspace_size,
+	const Cell&                                cell,
 	void (*                                    arg_on_focus)()) {
 	context          = &arg_context;
 	page             = arg_page;
 	on_focus         = arg_on_focus;
-	workspace_width  = workspace_size.first;
-	workspace_height = workspace_size.second;
+	workspace_width  = cell.width;
+	workspace_height = cell.height;
 
 	context->set_clip(page, true);
 	context->set_layout(page, {.padding_ = {.top_ = k_page_padding}, .justify_ = Object::Justify::Center});
@@ -483,7 +483,7 @@ void WorkspaceOverview::start(Object::Context& arg_context,
 	context->set_visible(n.drop_hint, false);
 
 	WmInfo::set_listener(on_wm_update);
-	WmInfo::Windows::start({.image_scale = k_workspace_scale});
+	WmInfo::Windows::start({.image_scale = cell.image_scale});
 	sync_windows();
 }
 

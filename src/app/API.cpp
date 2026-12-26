@@ -44,6 +44,13 @@ Renderer::GpuRenderer renderer{};
 constexpr uint16_t k_drag_padding_side{320};
 constexpr uint16_t k_drag_padding_below{150};
 
+// The configured zone is meant for the unscaled island: it changes by as much as the resting island does.
+int32_t get_exclusive_zone(int32_t zone, float scale) {
+	if(zone <= 0)
+		return zone;
+	return max(0, zone + static_cast<int32_t>(lround(static_cast<float>(Island::k_rest_height) * (scale - 1.f))));
+}
+
 void sync_drag_padding() {
 	const bool is_dragging{StateManager::get_context().is_dragging()};
 	Wayland::set_surface_padding(is_dragging ? k_drag_padding_side : 0, is_dragging ? k_drag_padding_below : 0);
@@ -97,7 +104,12 @@ void init() {
 	Settings::init();
 	Log::logger(Log::LogLevel::Debug, "Settings initialized successfully");
 
-	Wayland::init(Island::k_rest_width, Island::k_rest_height, config.zone, config.anchor_top);
+	const float scale{Settings::get_settings().scale_};
+	Wayland::init(Island::k_rest_width,
+		Island::k_rest_height,
+		get_exclusive_zone(config.zone, scale),
+		config.anchor_top,
+		scale);
 	Log::logger(Log::LogLevel::Debug, "Wayland initialized successfully");
 
 	Text::init();

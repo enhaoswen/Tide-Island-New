@@ -15,6 +15,9 @@ class ConfigStore : public QObject {
 
 	Q_PROPERTY(int zone READ get_zone WRITE set_zone NOTIFY changed)
 	Q_PROPERTY(int anchor_top READ get_anchor_top WRITE set_anchor_top NOTIFY changed)
+	Q_PROPERTY(int scale_percent READ get_scale_percent WRITE set_scale_percent NOTIFY changed)
+	Q_PROPERTY(int scale_percent_min READ get_scale_percent_min CONSTANT)
+	Q_PROPERTY(int scale_percent_max READ get_scale_percent_max CONSTANT)
 	Q_PROPERTY(QString color READ get_color WRITE set_color NOTIFY changed)
 	Q_PROPERTY(int fps READ get_fps WRITE set_fps NOTIFY changed)
 	Q_PROPERTY(bool blur READ get_blur WRITE set_blur NOTIFY changed)
@@ -46,6 +49,9 @@ public:
 
 	int     get_zone() const { return config_.zone; }
 	int     get_anchor_top() const { return config_.anchor_top; }
+	int     get_scale_percent() const { return to_percent(config_.scale); }
+	int     get_scale_percent_min() const { return to_percent(Config::k_scale_min); }
+	int     get_scale_percent_max() const { return to_percent(Config::k_scale_max); }
 	QString get_color() const;
 	int     get_fps() const { return config_.fps; }
 	bool    get_blur() const { return config_.blur; }
@@ -70,6 +76,7 @@ public:
 
 	void set_zone(int value);
 	void set_anchor_top(int value);
+	void set_scale_percent(int value);
 	void set_color(const QString& value);
 	void set_fps(int value);
 	void set_blur(bool value);
@@ -89,6 +96,8 @@ private:
 	int                workspace_support_{};
 	bool               is_focused_window_supported_{};
 	bool               is_overview_supported_{};
+
+	static int to_percent(float scale) { return qRound(scale * 100.f); }
 
 	template<typename T, typename U>
 	void update(T& field, U value);

@@ -50,6 +50,7 @@ constexpr float k_workspace_min_height = 120.f;
 constexpr float k_overview_gap           = 6.f;
 constexpr float k_overview_padding       = 14.f;
 constexpr float k_overview_corner_radius = 30.f; // outer corners of the workspace grid
+constexpr float k_overview_max_share     = .95f; // of the monitor's usable area, per axis
 
 struct StateSize {
 	uint32_t width_{};
@@ -61,30 +62,48 @@ constexpr uint32_t to_px(float size) {
 	return static_cast<uint32_t>(size);
 }
 
-pair<float, float> get_workspace_size() {
+float get_overview_span(float cell, int cells) {
+	const auto count{static_cast<float>(cells)};
+	return cell * count + k_overview_gap * (count - 1.f) + k_overview_padding * 2.f;
+}
+
+WorkspaceOverview::Cell get_workspace_cell() {
 	const auto monitors{WmInfo::get_monitors()};
 	if(monitors.empty())
-		return {k_workspace_min_width, k_workspace_min_height};
+		return {.width = k_workspace_min_width, .height = k_workspace_min_height};
 
 	const auto  focused{ranges::find_if(monitors, &WmInfo::Monitor::is_focused)};
 	const auto& monitor{focused != monitors.end() ? *focused : monitors.front()};
 	const auto  [left, top, right, bottom]{monitor.reserved};
+	const float usable_width{static_cast<float>(monitor.width - left - right)};
+	const float usable_height{static_cast<float>(monitor.height - top - bottom)};
+	const float width{max(k_workspace_min_width, usable_width * WorkspaceOverview::k_workspace_scale)};
+	const float height{max(k_workspace_min_height, usable_height * WorkspaceOverview::k_workspace_scale)};
+
+	// The cells follow the monitor's size, so a scaled-up grid could outgrow it: shrink them until it fits.
+	const auto  [columns, rows]{WorkspaceOverview::get_grid()};
+	const float island_scale{Settings::get_settings().scale_};
+	const auto  fit_of{[island_scale](float usable, float cell, int cells) {
+		const float cells_span{cell * static_cast<float>(cells)};
+		const float chrome{get_overview_span(cell, cells) - cells_span};
+		return (usable * k_overview_max_share / island_scale - chrome) / cells_span;
+	}};
+	const float fit{min({1.f, fit_of(usable_width, width, columns), fit_of(usable_height, height, rows)})};
+	if(fit <= 0.f)
+		return {.width = width, .height = height};
 	return {
-		max(k_workspace_min_width, static_cast<float>(monitor.width - left - right) * WorkspaceOverview::k_workspace_scale),
-		max(k_workspace_min_height, static_cast<float>(monitor.height - top - bottom) * WorkspaceOverview::k_workspace_scale),
+		.width       = width * fit,
+		.height      = height * fit,
+		.image_scale = WorkspaceOverview::k_workspace_scale * fit,
 	};
 }
 
 StateSize get_overview_size() {
-	const auto [cell_w, cell_h]{get_workspace_size()};
-	const auto [columns, rows]{WorkspaceOverview::get_grid()};
-	const auto span_of{[](float cell, int cells) {
-		const auto count{static_cast<float>(cells)};
-		return cell * count + k_overview_gap * (count - 1.f) + k_overview_padding * 2.f;
-	},};
+	const WorkspaceOverview::Cell cell{get_workspace_cell()};
+	const auto                    [columns, rows]{WorkspaceOverview::get_grid()};
 	return {
-		.width_  = to_px(round(span_of(cell_w, columns))),
-		.height_ = to_px(round(span_of(cell_h, rows))),
+		.width_  = to_px(round(get_overview_span(cell.width, columns))),
+		.height_ = to_px(round(get_overview_span(cell.height, rows))),
 		.radius_ = k_overview_corner_radius + k_overview_padding,
 	};
 }
@@ -328,8 +347,8 @@ void sync_surface() {
 	// Actual size: the backend pads and rounds the requested one.
 	if(!Wayland::is_resize_pending()) {
 		const auto [w, h] = Wayland::get_surface_size();
-		ctx.set_size(root, static_cast<float>(w), static_cast<float>(h));
-		ctx.set_pointer_center(static_cast<float>(w) * .5f);
+		ctx.set_size(root, w, h);
+		ctx.set_pointer_center(w * .5f);
 		ctx.layout();
 	}
 
@@ -419,7 +438,7 @@ void switch_state(const StateType state) {
 
 		case StateType::WorkspaceOverview:
 			WmInfo::start();
-			WorkspaceOverview::start(ctx, bg, get_workspace_size(), on_overview_focus);
+			WorkspaceOverview::start(ctx, bg, get_workspace_cell(), on_overview_focus);
 			break;
 	}
 

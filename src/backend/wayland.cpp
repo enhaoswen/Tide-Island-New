@@ -87,6 +87,7 @@ uint32_t buffer_width{};
 uint32_t buffer_height{};
 bool     is_surface_configured{false};
 float    surface_scale{1.0f};
+float    island_scale{1.0f}; // logical pixels per island unit
 
 float pointer_x{};
 float pointer_y{};
@@ -100,6 +101,11 @@ bool  has_pending_redraw{false};
 
 wl_callback*                          frame_callback{};
 std::chrono::steady_clock::time_point frame_requested{};
+
+uint32_t to_logical(uint32_t extent) {
+	// The tolerance keeps float error, as in 140 * 1.1f, from adding a pixel.
+	return static_cast<uint32_t>(ceil(static_cast<float>(extent) * island_scale - 1e-3f));
+}
 
 void frame_done(void*, wl_callback* callback, uint32_t) {
 	wl_callback_destroy(callback);
@@ -226,13 +232,13 @@ void flush_blur() {
 
 void flush_pointer_motion() {
 	if(exchange(is_pointer_motion_pending, false) && pointer_callbacks.motion_) {
-		pointer_callbacks.motion_(pointer_x, pointer_y, pointer_center_x);
+		pointer_callbacks.motion_(pointer_x / island_scale, pointer_y / island_scale, pointer_center_x / island_scale);
 	}
 }
 
 void flush_pointer_scroll() {
 	if(const float dy{exchange(pending_scroll, 0.f)}; dy != 0.f && pointer_callbacks.scroll_)
-		pointer_callbacks.scroll_(dy);
+		pointer_callbacks.scroll_(dy / island_scale);
 }
 
 void queue_pointer_motion(wl_fixed_t surface_x, wl_fixed_t surface_y) {
@@ -716,8 +722,8 @@ uint32_t fit_extent(uint32_t v, bool is_even) {
 }
 
 void apply_size() {
-	const uint32_t width{fit_extent(asked_width + 2 * padding_side, true)};
-	const uint32_t height{fit_extent(asked_height + padding_below, false)};
+	const uint32_t width{fit_extent(asked_width + 2 * to_logical(padding_side), true)};
+	const uint32_t height{fit_extent(asked_height + to_logical(padding_below), false)};
 	if(width == requested_width && height == requested_height) {
 		return;
 	}
@@ -783,17 +789,25 @@ constexpr zwlr_layer_surface_v1_listener k_layer_surface_listener{
 
 namespace Wayland {
 
-void init(uint16_t island_width, uint16_t island_height, int32_t exclusive_zone, int32_t margin_top) {
+void init(uint16_t island_width,
+	uint16_t       island_height,
+	int32_t        exclusive_zone,
+	int32_t        margin_top,
+	float          arg_island_scale) {
 	if(island_width == 0 || island_height == 0) {
 		Log::fatal("Invalid island size: {}*{}", island_width, island_height);
 	}
+	if(!isfinite(arg_island_scale) || arg_island_scale <= 0.f) {
+		Log::fatal("Invalid island scale: {}", arg_island_scale);
+	}
+	island_scale = arg_island_scale;
 
 	// Hyprland Error
 	// see more info in Hyprland Discussion #12878
 	// we add 1 pixel to avoid the issue
 	// Widen before adding so a configured size of 65535 does not wrap to zero.
-	const uint32_t width{static_cast<uint32_t>(island_width) + 1};
-	const uint32_t height{static_cast<uint32_t>(island_height) + 1};
+	const uint32_t width{to_logical(island_width) + 1};
+	const uint32_t height{to_logical(island_height) + 1};
 
 	requested_width       = width;
 	requested_height      = height;
@@ -941,8 +955,8 @@ void request_resize(uint16_t width, uint16_t height) {
 	// Widen before adding so a configured size of 65535 does not wrap to zero.
 
 	// plus another 1 for the sake of safety
-	asked_width  = static_cast<uint32_t>(width) + 1;
-	asked_height = static_cast<uint32_t>(height) + 1;
+	asked_width  = to_logical(width) + 1;
+	asked_height = to_logical(height) + 1;
 	apply_size();
 }
 
@@ -955,8 +969,8 @@ void set_surface_padding(uint16_t side, uint16_t below) {
 		apply_size();
 }
 
-array<uint32_t, 2> get_surface_size() {
-	return {current_width, current_height};
+array<float, 2> get_surface_size() {
+	return {static_cast<float>(current_width) / island_scale, static_cast<float>(current_height) / island_scale};
 }
 
 array<uint32_t, 2> get_buffer_size() {
@@ -964,22 +978,22 @@ array<uint32_t, 2> get_buffer_size() {
 }
 
 float get_scale() {
-	return viewport && fractional_scale ? surface_scale : 1.0f;
+	return (viewport && fractional_scale ? surface_scale : 1.0f) * island_scale;
 }
 
 void apply_config(uint16_t width, uint16_t height, int32_t exclusive_zone, int32_t margin_top) {
 	if(width == 0 || height == 0) {
 		Log::fatal("Island width and height must be positive");
 	}
-	requested_width  = width;
-	requested_height = height;
+	requested_width  = to_logical(width);
+	requested_height = to_logical(height);
 
 	zwlr_layer_surface_v1_set_exclusive_zone(layer_surface.get(), exclusive_zone);
 
 	zwlr_layer_surface_v1_set_margin(layer_surface.get(), margin_top, 0, 0, 0);
 
 	// The layer size is set together with the buffer once the driver catches up.
-	stage_size(width, height);
+	stage_size(requested_width, requested_height);
 
 	Log::logger(Log::LogLevel::Debug, "Applyed config: {}*{}", width, height);
 }
@@ -999,7 +1013,13 @@ void set_blur_shaped(bool is_shaped) {
 }
 
 void set_blur_shape(float x, float y, float width, float height, float radius) {
-	blur_shape = {x, y, width, height, radius};
+	blur_shape = {
+		.x_      = x * island_scale,
+		.y_      = y * island_scale,
+		.width_  = width * island_scale,
+		.height_ = height * island_scale,
+		.radius_ = radius * island_scale,
+	};
 }
 
 void set_pointer_callbacks(const PointerCallbacks& callbacks) {

@@ -162,8 +162,8 @@ ImgVert image_vertices(const Frame frame, const UvRect& uv = {}) {
 Frame snap_to_pixels(Frame frame) {
 	const auto  surface{Wayland::get_surface_size()};
 	const auto  buffer{Wayland::get_buffer_size()};
-	const float scale_x{static_cast<float>(buffer[0]) / static_cast<float>(surface[0])};
-	const float scale_y{static_cast<float>(buffer[1]) / static_cast<float>(surface[1])};
+	const float scale_x{static_cast<float>(buffer[0]) / surface[0]};
+	const float scale_y{static_cast<float>(buffer[1]) / surface[1]};
 	frame.x_ = round(frame.x_ * scale_x) / scale_x;
 	frame.y_ = round(frame.y_ * scale_y) / scale_y;
 	return frame;
@@ -173,8 +173,8 @@ rect_proj_uniform_t projection() {
 	const auto surface_size{Wayland::get_surface_size()};
 
 	rect_proj_uniform_t result{};
-	result.proj[0]  = 2.f / static_cast<float>(surface_size[0]);
-	result.proj[5]  = -2.f / static_cast<float>(surface_size[1]);
+	result.proj[0]  = 2.f / surface_size[0];
+	result.proj[5]  = -2.f / surface_size[1];
 	result.proj[10] = 1.f;
 	result.proj[12] = -1.f;
 	result.proj[13] = 1.f;
@@ -224,14 +224,14 @@ void set_vertex_usage(sg_buffer_desc& desc) {
 array<int, 4> frame_to_scissor(const Frame& frame) {
 	const auto  surface{Wayland::get_surface_size()};
 	const auto  buffer{Wayland::get_buffer_size()};
-	const float scale_x{static_cast<float>(buffer[0]) / static_cast<float>(surface[0])};
-	const float scale_y{static_cast<float>(buffer[1]) / static_cast<float>(surface[1])};
-	const int   x{static_cast<int>(round(clamp(frame.x_, 0.f, static_cast<float>(surface[0])) * scale_x))};
-	const int   y{static_cast<int>(round(clamp(frame.y_, 0.f, static_cast<float>(surface[1])) * scale_y))};
+	const float scale_x{static_cast<float>(buffer[0]) / surface[0]};
+	const float scale_y{static_cast<float>(buffer[1]) / surface[1]};
+	const int   x{static_cast<int>(round(clamp(frame.x_, 0.f, surface[0]) * scale_x))};
+	const int   y{static_cast<int>(round(clamp(frame.y_, 0.f, surface[1]) * scale_y))};
 	const int   right{
-		static_cast<int>(round(clamp(frame.x_ + frame.width_, 0.f, static_cast<float>(surface[0])) * scale_x)),};
+		static_cast<int>(round(clamp(frame.x_ + frame.width_, 0.f, surface[0]) * scale_x)),};
 	const int bottom{
-		static_cast<int>(round(clamp(frame.y_ + frame.height_, 0.f, static_cast<float>(surface[1])) * scale_y)),};
+		static_cast<int>(round(clamp(frame.y_ + frame.height_, 0.f, surface[1]) * scale_y)),};
 	return {x, y, max(0, right - x), max(0, bottom - y)};
 }
 
