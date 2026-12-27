@@ -16,8 +16,9 @@ namespace {
 		return true;
 
 	radius = min(radius, std::min(fw, fh) * .5f);
-	const float dx{px - clamp(px, fx + radius, fx + fw - radius)};
-	const float dy{py - clamp(py, fy + radius, fy + fh - radius)};
+	// Not clamp(): on a pill, rounding can put the upper bound below the lower one, which clamp() forbids.
+	const float dx{px - min(max(px, fx + radius), fx + fw - radius)};
+	const float dy{py - min(max(py, fy + radius), fy + fh - radius)};
 	return dx * dx + dy * dy <= radius * radius;
 }
 
