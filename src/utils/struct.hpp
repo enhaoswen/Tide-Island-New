@@ -43,6 +43,7 @@ struct Font {
 
 /// @brief Kind of content shown in an island state.
 enum class StateType : uint8_t {
+	None, // no page is alive and nothing is drawn
 	Clock,
 	Lyrics,
 	MusicPlayer,

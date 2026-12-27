@@ -12,7 +12,7 @@ struct IslandState {
 	float     current_priority_{};
 	bool      should_redraw_{true};
 	bool      is_running_{true};
-	StateType state_{StateType::Clock};
+	StateType state_{StateType::None};
 };
 
 /// @brief Size of the island at rest (the clock page), before anything resizes it.

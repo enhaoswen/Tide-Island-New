@@ -85,6 +85,17 @@ SettingsPage {
         }
 
         SettingRow {
+            title: "Auto-hide"
+            description: "Keeps the island out of sight until the pointer reaches the top edge, where it would be. Volume, brightness and power changes don't bring it up."
+
+            ToggleSwitch {
+                checked: ConfigStore.auto_hide
+                onToggled: checked => ConfigStore.auto_hide = checked
+            }
+        }
+
+        SettingRow {
+            visible: !ConfigStore.auto_hide
             title: "Reserved space"
             description: "Space kept free at the top so windows don't slide underneath. It grows and shrinks with the scale."
 

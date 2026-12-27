@@ -15,6 +15,7 @@ class ConfigStore : public QObject {
 
 	Q_PROPERTY(int zone READ get_zone WRITE set_zone NOTIFY changed)
 	Q_PROPERTY(int anchor_top READ get_anchor_top WRITE set_anchor_top NOTIFY changed)
+	Q_PROPERTY(bool auto_hide READ get_auto_hide WRITE set_auto_hide NOTIFY changed)
 	Q_PROPERTY(int scale_percent READ get_scale_percent WRITE set_scale_percent NOTIFY changed)
 	Q_PROPERTY(int scale_percent_min READ get_scale_percent_min CONSTANT)
 	Q_PROPERTY(int scale_percent_max READ get_scale_percent_max CONSTANT)
@@ -49,6 +50,7 @@ public:
 
 	int     get_zone() const { return config_.zone; }
 	int     get_anchor_top() const { return config_.anchor_top; }
+	bool    get_auto_hide() const { return config_.auto_hide; }
 	int     get_scale_percent() const { return to_percent(config_.scale); }
 	int     get_scale_percent_min() const { return to_percent(Config::k_scale_min); }
 	int     get_scale_percent_max() const { return to_percent(Config::k_scale_max); }
@@ -76,6 +78,7 @@ public:
 
 	void set_zone(int value);
 	void set_anchor_top(int value);
+	void set_auto_hide(bool value);
 	void set_scale_percent(int value);
 	void set_color(const QString& value);
 	void set_fps(int value);

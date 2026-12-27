@@ -29,10 +29,11 @@ const AppSettings& get_settings() {
 
 void init() {
 	const Config::TideConfig& config{Config::get_config()};
-	settings.fps_     = config.fps;
-	settings.is_blur_ = config.blur;
-	settings.is_24h_  = config.twenty_four_h;
-	settings.scale_   = clamp(config.scale, Config::k_scale_min, Config::k_scale_max);
+	settings.fps_          = config.fps;
+	settings.is_blur_      = config.blur;
+	settings.is_24h_       = config.twenty_four_h;
+	settings.is_auto_hide_ = config.auto_hide;
+	settings.scale_        = clamp(config.scale, Config::k_scale_min, Config::k_scale_max);
 
 	settings.custom_interval_ =
 		clamp(config.custom_interval, Config::k_custom_interval_min, Config::k_custom_interval_max);

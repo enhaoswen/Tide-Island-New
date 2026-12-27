@@ -451,6 +451,8 @@ bool show(Kind k) {
 	if(Island::get_island().current_priority_ > Island::k_priority_sys_info)
 		return false;
 	const StateType s{Island::get_state()};
+	if(s == StateType::None)
+		return false;
 	if(is_open() && kind == k) {
 		refresh(true);
 		restart_hide();

@@ -1,6 +1,7 @@
 #include "app/state_manager.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <utility>
 
@@ -15,8 +16,9 @@
 #include "app/views/music_player.hpp"
 #include "app/views/swipe_view.hpp"
 #include "app/views/sysinfo.hpp"
-#include "backend/shortcuts/shortcuts.hpp"
+#include "backend/timer.hpp"
 #include "backend/wayland.hpp"
+#include "backend/shortcuts/shortcuts.hpp"
 #include "backend/wminfo/wminfo.hpp"
 #include "config/config.hpp"
 #include "scene/animation.hpp"
@@ -25,6 +27,7 @@
 #include "views/workspace_overview.hpp"
 
 using namespace std;
+using namespace std::chrono;
 
 // Sizes of the pages still to come, from the QML island. Built pages take theirs from size_of().
 
@@ -128,6 +131,8 @@ StateSize size_of(StateType t) {
 			return {.width_ = 440, .height_ = 392, .radius_ = 20};
 		case StateType::WorkspaceOverview:
 			return get_overview_size();
+		case StateType::None:
+			return {.width_ = Island::k_rest_width, .height_ = 0, .radius_ = Island::k_rest_radius};
 	}
 	return {.width_ = Island::k_rest_width, .height_ = Island::k_rest_height, .radius_ = Island::k_rest_radius};
 }
@@ -140,6 +145,13 @@ Object::Handle          bg{};
 constexpr float k_hover_scale{1.03f};
 constexpr float k_drag_threshold{6.f};
 
+constexpr auto k_reveal_after{milliseconds{80}};
+constexpr auto k_hide_after{milliseconds{400}};
+
+float              top_gap{}; // between the surface's top and the island, in island units
+bool               is_pointer_near{};
+Timer::EventHandle reveal_timer{};
+
 StateType resting_state{StateType::Clock}; // collapsed page to return to
 
 bool is_expended(StateType type) {
@@ -148,6 +160,7 @@ bool is_expended(StateType type) {
 		case StateType::Lyrics:
 		case StateType::Custom:
 		case StateType::Osd:
+		case StateType::None:
 			return false;
 
 		case StateType::MusicPlayer:
@@ -161,11 +174,18 @@ bool is_expended(StateType type) {
 	return false;
 }
 
+void toggle_page(StateType page) {
+	if(is_expended(Island::get_state()))
+		StateManager::collapse();
+	else
+		StateManager::switch_state(page);
+}
+
 void on_bg_click(const Object::Event& e) {
 	if(e.button_ == Object::Button::Left) {
-		StateManager::switch_state(is_expended(Island::get_state()) ? resting_state : StateType::MusicPlayer);
+		toggle_page(StateType::MusicPlayer);
 	} else if(e.button_ == Object::Button::Right) {
-		StateManager::switch_state(is_expended(Island::get_state()) ? resting_state : StateType::ControlCenter);
+		toggle_page(StateType::ControlCenter);
 	}
 }
 
@@ -244,7 +264,8 @@ void fit_surface() {
 
 	static uint16_t asked_w{}, asked_h{};
 	auto            need_w{static_cast<uint16_t>(ceil(w * scale))};
-	auto            need_h{static_cast<uint16_t>(ceil(h * scale))};
+	// With no page, a strip along the edge stays to catch the pointer.
+	auto            need_h{static_cast<uint16_t>(h > 0.f ? max(1.f, ceil(top_gap + h * scale)) : 1.f)};
 	const bool      is_settling{ctx.is_animating(bg, Prop::W) || ctx.is_animating(bg, Prop::H) ||
 		ctx.is_animating(bg, Prop::Scale) || SwipeView::get_drag_width() > 0.f};
 	if(is_settling) {
@@ -266,8 +287,29 @@ void on_hovered([[maybe_unused]] const Object::Event& event) {
 }
 
 void toggle_overview() {
-	StateManager::switch_state(
-		Island::get_state() == StateType::WorkspaceOverview ? resting_state : StateType::WorkspaceOverview);
+	if(Island::get_state() == StateType::WorkspaceOverview)
+		StateManager::collapse();
+	else
+		StateManager::switch_state(StateType::WorkspaceOverview);
+}
+
+void on_reveal_timer() {
+	reveal_timer = {};
+	if(ctx.is_dragging()) {
+		reveal_timer = Api::push_event(k_hide_after, on_reveal_timer, 0.f);
+		return;
+	}
+	const StateType state{Island::get_state()};
+	if(!is_expended(state) && is_pointer_near == (state == StateType::None))
+		StateManager::collapse();
+}
+
+void set_pointer_near(bool is_near) {
+	if(!Settings::get_settings().is_auto_hide_ || is_near == is_pointer_near)
+		return;
+	is_pointer_near = is_near;
+	Api::cancel_event(reveal_timer);
+	reveal_timer = Api::push_event(is_near ? k_reveal_after : k_hide_after, on_reveal_timer, 0.f);
 }
 
 void on_wifi_clicked();
@@ -295,6 +337,9 @@ void init(const Resources& arg_resources) {
 	resources = arg_resources;
 
 	const Config::TideConfig& config{Config::get_config()};
+	const bool                is_auto_hide{Settings::get_settings().is_auto_hide_};
+	if(is_auto_hide)
+		top_gap = static_cast<float>(config.anchor_top) / Settings::get_settings().scale_;
 	root = ctx.create_root(Island::k_rest_width, Island::k_rest_height);
 
 	bg = ctx.create_rect(root,
@@ -304,7 +349,7 @@ void init(const Resources& arg_resources) {
 				.x_      = 0.f,
 				.y_      = 0.f,
 				.width_  = static_cast<float>(Island::k_rest_width),
-				.height_ = static_cast<float>(Island::k_rest_height),
+				.height_ = is_auto_hide ? 0.f : static_cast<float>(Island::k_rest_height),
 			},
 
 			.color_  = config.color,
@@ -313,6 +358,7 @@ void init(const Resources& arg_resources) {
 
 	ctx.set_layout(root,
 		Object::LayoutData{
+			.padding_ = {.top_ = top_gap},
 			.dir_     = Object::Direction::Row,
 			.justify_ = Object::Justify::Center,
 		});
@@ -440,12 +486,28 @@ void switch_state(const StateType state) {
 			WmInfo::start();
 			WorkspaceOverview::start(ctx, bg, get_workspace_cell(), on_overview_focus);
 			break;
+
+		case StateType::None:
+			break;
 	}
 
 	const StateSize size{size_of(state)};
 	resize(size.width_, size.height_, is_expended(state), size.radius_);
 
 	Island::request_redraw(true);
+}
+
+void collapse() {
+	const bool should_hide{Settings::get_settings().is_auto_hide_ && !is_pointer_near};
+	switch_state(should_hide ? StateType::None : resting_state);
+}
+
+void on_pointer_moved(float y) {
+	set_pointer_near(y <= top_gap + static_cast<float>(Island::k_rest_height) * k_hover_scale);
+}
+
+void on_pointer_left() {
+	set_pointer_near(false);
 }
 
 void handle_key(const Wayland::KeyEvent& event) {
@@ -463,7 +525,7 @@ void handle_key(const Wayland::KeyEvent& event) {
 		return;
 	}
 	if(event.keysym == XKB_KEY_Escape && !event.is_repeat && is_expended(Island::get_state()))
-		switch_state(resting_state);
+		collapse();
 }
 
 void stop() {
@@ -515,7 +577,7 @@ void on_control_center_back() {
 }
 
 void on_overview_focus() {
-	StateManager::switch_state(resting_state);
+	StateManager::collapse();
 }
 
 }

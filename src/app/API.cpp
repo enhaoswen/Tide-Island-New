@@ -58,6 +58,7 @@ void sync_drag_padding() {
 // from Api::run via dispatch_events(), outside Wayland dispatch.
 void on_pointer_motion(float x, float y, float center_x) {
 	StateManager::get_context().pointer_move(x, y, center_x);
+	StateManager::on_pointer_moved(y);
 	sync_drag_padding();
 }
 
@@ -86,6 +87,7 @@ void on_pointer_scroll(float dy) {
 
 void on_pointer_leave() {
 	StateManager::get_context().pointer_cancel();
+	StateManager::on_pointer_left();
 	sync_drag_padding();
 }
 
@@ -103,10 +105,13 @@ void init() {
 	Log::logger(Log::LogLevel::Debug, "Settings initialized successfully");
 
 	const float scale{Settings::get_settings().scale_};
+	// With auto-hide the surface touches the screen edge, or the pointer could not reach it there; StateManager
+	// keeps the top gap inside the surface instead.
+	const bool is_auto_hide{Settings::get_settings().is_auto_hide_};
 	Wayland::init(Island::k_rest_width,
 		Island::k_rest_height,
-		get_exclusive_zone(config.zone, scale),
-		config.anchor_top,
+		is_auto_hide ? min<int32_t>(config.zone, 0) : get_exclusive_zone(config.zone, scale),
+		is_auto_hide ? 0 : config.anchor_top,
 		scale);
 	Log::logger(Log::LogLevel::Debug, "Wayland initialized successfully");
 

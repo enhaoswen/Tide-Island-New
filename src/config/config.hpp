@@ -42,6 +42,7 @@ inline constexpr float k_scale_max{2.f};
 struct TideConfig {
 	int16_t  zone{40};
 	int16_t  anchor_top{2};
+	bool     auto_hide{false}; // show the island only while the pointer is at the top edge
 	float    scale{1.f}; // size of the whole island, on top of the output's own scale
 	Color    color{"#00000044"};
 	uint16_t fps{0};

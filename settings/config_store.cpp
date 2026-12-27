@@ -35,6 +35,10 @@ void ConfigStore::set_anchor_top(int value) {
 	update(config_.anchor_top, value);
 }
 
+void ConfigStore::set_auto_hide(bool value) {
+	update(config_.auto_hide, value);
+}
+
 void ConfigStore::set_scale_percent(int value) {
 	const int percent{std::clamp(value, get_scale_percent_min(), get_scale_percent_max())};
 	update(config_.scale, static_cast<float>(percent) / 100.f);

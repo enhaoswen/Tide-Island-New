@@ -44,7 +44,7 @@ int main([[maybe_unused]] int argc, char** argv) {
 	};
 
 	StateManager::init(resources);
-	StateManager::switch_state(StateType::Clock);
+	StateManager::collapse();
 
 	Api::run();
 	Api::shutdown();
