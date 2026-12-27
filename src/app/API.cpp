@@ -37,8 +37,6 @@ namespace {
 
 const Island::IslandState* island{};
 
-Renderer::GpuRenderer renderer{};
-
 // Leaving the surface ends a drag, so the surface grows while one runs. Not on press: growing
 // shifts the pointer's x, which would count towards the drag threshold.
 constexpr uint16_t k_drag_padding_side{320};
@@ -200,7 +198,7 @@ void run() {
 			StateManager::sync_surface();
 
 			Renderer::begin_frame();
-			Object::draw(ctx, renderer);
+			Object::draw(ctx);
 			Renderer::end_frame();
 
 			// Opt-in test hook: reclaim NVIDIA compiler pages once the first frame is out.

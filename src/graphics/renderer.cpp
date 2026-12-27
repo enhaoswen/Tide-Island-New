@@ -481,7 +481,7 @@ Texture prepare_text(string_view text, FontHandle font, float scale, float sub_x
 	return texture;
 }
 
-void GpuRenderer::draw_rect(const Frame& frame, const Color& color, float radius, float opacity) {
+void draw_rect(const Frame& frame, const Color& color, float radius, float opacity) {
 	auto rgba{color.get_rgba()};
 	rgba[3] *= opacity;
 
@@ -504,12 +504,12 @@ void GpuRenderer::draw_rect(const Frame& frame, const Color& color, float radius
 	sg_draw(0, 4, 1);
 }
 
-void GpuRenderer::draw_image(const Frame& frame,
-	const Texture&                        texture,
-	const UvRect&                         uv,
-	const Gradient&                       tint,
-	float                                 radius,
-	float                                 opacity) {
+void draw_image(const Frame& frame,
+	const Texture&           texture,
+	const UvRect&            uv,
+	const Gradient&          tint,
+	float                    radius,
+	float                    opacity) {
 	if(!texture.is_valid())
 		return;
 
@@ -565,11 +565,7 @@ void GpuRenderer::draw_image(const Frame& frame,
 	sg_draw(0, 4, 1);
 }
 
-void GpuRenderer::draw_text(const Frame& frame,
-	const Texture&                       texture,
-	FontHandle /*font*/,
-	const Color& color,
-	float        opacity) {
+void draw_text(const Frame& frame, const Texture& texture, FontHandle /*font*/, const Color& color, float opacity) {
 	if(!texture.is_valid())
 		return;
 
@@ -609,12 +605,12 @@ void GpuRenderer::draw_text(const Frame& frame,
 	sg_draw(0, 4, 1);
 }
 
-void GpuRenderer::draw_ring(const Frame& frame,
-	const Color&                         color,
-	const Color&                         track,
-	float                                progress,
-	float                                thickness,
-	float                                opacity) {
+void draw_ring(const Frame& frame,
+	const Color&            color,
+	const Color&            track,
+	float                   progress,
+	float                   thickness,
+	float                   opacity) {
 	const float diameter{min(frame.width_, frame.height_)};
 	thickness = min(thickness, diameter * 0.5f);
 	if(!(thickness > 0.f))
@@ -654,7 +650,7 @@ void GpuRenderer::draw_ring(const Frame& frame,
 	sg_draw(0, 4, 1);
 }
 
-void GpuRenderer::push_clip(const Frame& frame, float radius) {
+void push_clip(const Frame& frame, float radius) {
 	const array<int, 4> next{intersect_scissor(current_clip, frame_to_scissor(frame))};
 	clip_stack.push_back({.scissor_ = current_clip, .rounded_count_ = clip_state.clip_count});
 	apply_scissor(next);
@@ -681,7 +677,7 @@ void GpuRenderer::push_clip(const Frame& frame, float radius) {
 	clip_state.clip_radii[i]    = radius;
 }
 
-void GpuRenderer::pop_clip() {
+void pop_clip() {
 	if(clip_stack.empty())
 		return;
 	const SavedClip prev{clip_stack.back()};

@@ -3,6 +3,7 @@ add_library(tide_scene STATIC
         context.cpp
         input.cpp
         layout.cpp
+        render.cpp
 )
 
 target_link_libraries(tide_scene

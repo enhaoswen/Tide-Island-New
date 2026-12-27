@@ -43,38 +43,33 @@ void end_frame();
 [[nodiscard]] Texture
 prepare_text(std::string_view text, FontHandle font, float scale, float sub_x = 0.f, float sub_y = 0.f);
 
-// Satisfies Object::Renderer (see scene/render.hpp). Stateless: all GL state is
-// internal to the renderer translation unit, so a single instance is enough.
-/// @brief Stateless draw sink satisfying Object::Renderer; all GL state is internal to the renderer.
-struct GpuRenderer {
-	/// @brief Draws a solid rectangle with corner `radius` and `opacity`.
-	void draw_rect(const Frame& frame, const Color& color, float radius, float opacity);
+/// @brief Draws a solid rectangle with corner `radius` and `opacity`.
+void draw_rect(const Frame& frame, const Color& color, float radius, float opacity);
 
-	/// @brief Draws `texture` over `frame` sampling `uv`, multiplied by `tint`, with corner `radius` and `opacity`.
-	/// A mask texture is drawn as coverage of the tint alone.
-	void draw_image(const Frame& frame,
-		const Texture&           texture,
-		const UvRect&            uv,
-		const Gradient&          tint,
-		float                    radius,
-		float                    opacity);
+/// @brief Draws `texture` over `frame` sampling `uv`, multiplied by `tint`, with corner `radius` and `opacity`.
+/// A mask texture is drawn as coverage of the tint alone.
+void draw_image(const Frame& frame,
+	const Texture&           texture,
+	const UvRect&            uv,
+	const Gradient&          tint,
+	float                    radius,
+	float                    opacity);
 
-	/// @brief Draws `texture` tinted by `color` with `opacity`.
-	void draw_text(const Frame& frame, const Texture& texture, FontHandle font, const Color& color, float opacity);
+/// @brief Draws `texture` tinted by `color` with `opacity`.
+void draw_text(const Frame& frame, const Texture& texture, FontHandle font, const Color& color, float opacity);
 
-	/// @brief Draws a ring/arc; `progress` in [0,1], `thickness`, `track` background, `opacity`.
-	void draw_ring(const Frame& frame,
-		const Color&            color,
-		const Color&            track,
-		float                   progress,
-		float                   thickness,
-		float                   opacity);
+/// @brief Draws a ring/arc; `progress` in [0,1], `thickness`, `track` background, `opacity`.
+void draw_ring(const Frame& frame,
+	const Color&            color,
+	const Color&            track,
+	float                   progress,
+	float                   thickness,
+	float                   opacity);
 
-	/// @brief Pushes a scissor clip intersected with the current one.
-	void push_clip(const Frame& frame, float radius);
+/// @brief Pushes a scissor clip intersected with the current one.
+void push_clip(const Frame& frame, float radius);
 
-	/// @brief Restores the previously pushed clip.
-	void pop_clip();
-};
+/// @brief Restores the previously pushed clip.
+void pop_clip();
 
 }
