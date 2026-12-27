@@ -253,9 +253,9 @@ double target_factor(uint64_t address) {
 	if(const auto win{ranges::find(windows, address, &Hyprland::Window::address)}; win != windows.end())
 		if(const auto m{ranges::find(monitors, win->monitor, &Hyprland::Monitor::id)}; m != monitors.end())
 			monitor_scale = m->scale;
-	const float island_scale{Wayland::get_scale()};
+	const float surface_scale{windows_options.surface ? windows_options.surface->get_scale() : 1.f};
 	return min(1.0,
-		static_cast<double>(windows_options.image_scale) * (island_scale > 0.f ? island_scale : 1.f) / monitor_scale);
+		static_cast<double>(windows_options.image_scale) * surface_scale / monitor_scale);
 }
 
 bool is_window_alive(uint64_t address) {

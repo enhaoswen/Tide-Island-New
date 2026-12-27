@@ -283,8 +283,8 @@ Update refresh_windows() {
 
 // Sway renders a captured window at its logical size, whatever the scale of its monitor.
 double target_factor(uint64_t) {
-	const float island_scale{Wayland::get_scale()};
-	return min(1.0, static_cast<double>(windows_options.image_scale) * (island_scale > 0.f ? island_scale : 1.f));
+	const float surface_scale{windows_options.surface ? windows_options.surface->get_scale() : 1.f};
+	return min(1.0, static_cast<double>(windows_options.image_scale) * surface_scale);
 }
 
 bool is_window_alive(uint64_t address) {

@@ -276,7 +276,7 @@ void fit_surface() {
 		return;
 	asked_w = need_w;
 	asked_h = need_h;
-	Wayland::request_resize(need_w, need_h);
+	Island::get_surface().request_resize(need_w, need_h);
 	Island::request_redraw(true);
 }
 
@@ -387,22 +387,22 @@ void sync_surface() {
 	if(root)
 		fit_surface();
 	// Root follows the surface: it may only change in the frame the new buffer is used.
-	Wayland::sync_surface();
+	Island::get_surface().sync();
 	if(!root)
 		return;
 	// Actual size: the backend pads and rounds the requested one.
-	if(!Wayland::is_resize_pending()) {
-		const auto [w, h] = Wayland::get_surface_size();
+	if(!Island::get_surface().is_resize_pending()) {
+		const auto [w, h] = Island::get_surface().get_size();
 		ctx.set_size(root, w, h);
 		ctx.set_pointer_center(w * .5f);
 		ctx.layout();
 	}
 
 	const bool is_blur{Settings::get_settings().is_blur_};
-	Wayland::set_blur(is_blur);
+	Island::get_surface().set_blur(is_blur);
 	if(is_blur) {
 		const Frame f{ctx.get_absolute_frame(bg)};
-		Wayland::set_blur_shape(f.x_,
+		Island::get_surface().set_blur_shape(f.x_,
 			f.y_,
 			f.width_,
 			f.height_,
@@ -417,7 +417,7 @@ void switch_state(const StateType state) {
 	Utils::trim_heap();
 
 	Island::set_state(state);
-	Wayland::set_keyboard_focusable(is_expended(state));
+	Island::get_surface().set_keyboard_focusable(is_expended(state));
 	if(ctx.get_scale(bg) != 1.f || ctx.is_animating(bg, Prop::Scale))
 		scale_bg(1.f);
 
@@ -510,7 +510,7 @@ void on_pointer_left() {
 	set_pointer_near(false);
 }
 
-void handle_key(const Wayland::KeyEvent& event) {
+void handle_key(void*, const Wayland::KeyEvent& event) {
 	const auto has_modifier = [&event](Wayland::KeyModifier m) { return (event.modifiers & to_underlying(m)) != 0; };
 	if(ctx.dispatch_key({
 		.keysym_    = event.keysym,

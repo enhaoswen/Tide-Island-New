@@ -10,6 +10,10 @@
 
 #include "utils/page_allocator.hpp"
 
+namespace Wayland {
+class Surface;
+}
+
 namespace WmInfo {
 
 /// @brief Bitmask of what changed in a single notification.
@@ -144,9 +148,10 @@ namespace Windows {
 struct Options {
 	std::chrono::milliseconds poll_interval{100}; // window geometry
 	std::chrono::milliseconds frame_interval{66};
-	// Window images are this fraction of the window's logical size, times the island's own output scale
-	// so that one image pixel lands on one island pixel.
-	float image_scale{0.2f};
+	// Window images are this fraction of the window's logical size, times the scale of the surface
+	// showing them so that one image pixel lands on one of its pixels.
+	float                   image_scale{0.2f};
+	const Wayland::Surface* surface{}; // it must outlive stop(); nullptr for a scale of 1
 };
 
 /// @brief Starts tracking windows and capturing. Restarts with new options. Logs and stays inactive when

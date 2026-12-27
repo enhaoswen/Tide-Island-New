@@ -4,6 +4,10 @@
 
 #include "utils/struct.hpp"
 
+namespace Wayland {
+class Surface;
+}
+
 namespace Island {
 
 /// @brief Process-wide runtime state of the island.
@@ -30,6 +34,15 @@ inline constexpr float k_priority_expended{5.f};
 
 /// @brief Returns the process-wide island state.
 [[nodiscard]] const IslandState& get_island();
+
+/// @brief Returns the island's surface; set_surface must have run.
+[[nodiscard]] Wayland::Surface& get_surface();
+
+/// @brief Hands over the surface the island is drawn on.
+void set_surface(Wayland::Surface surface);
+
+/// @brief Destroys the island's surface.
+void destroy_surface();
 
 /// @brief Requests whether the next frame should be drawn.
 void request_redraw(bool should_redraw);

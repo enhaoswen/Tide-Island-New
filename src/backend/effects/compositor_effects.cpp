@@ -13,8 +13,9 @@ using CompositorEffects::Detail::Event;
 
 namespace {
 
-const Backend* backend{};
-float          threshold{};
+const Backend*    backend{};
+Wayland::Surface* surface{};
+float             threshold{};
 
 const Backend* find_backend() {
 	switch(WmInfo::detect_compositor().compositor) {
@@ -26,7 +27,7 @@ const Backend* find_backend() {
 
 bool apply() {
 	const bool is_shaped{backend->apply_(threshold)};
-	Wayland::set_blur_shaped(is_shaped);
+	surface->set_blur_shaped(is_shaped);
 	Log::logger(Log::LogLevel::Debug, "Compositor effects: alpha-shaped blur {}", is_shaped ? "on" : "off");
 	return is_shaped;
 }
@@ -35,13 +36,14 @@ bool apply() {
 
 namespace CompositorEffects {
 
-void start(float tint_alpha) {
+void start(Wayland::Surface& arg_surface, float tint_alpha) {
 	if(backend)
 		return;
 	const Backend* found{find_backend()};
 	if(!found || !found->start_())
 		return;
 	backend = found;
+	surface = &arg_surface;
 	// Halfway into the antialiased edge, where the drawn shape's own coverage crosses one half.
 	threshold = clamp(tint_alpha, 0.f, 1.f) * .5f;
 	// A compositor without the needed effect stays on the plain blur region; nothing is left to listen for.
@@ -54,7 +56,7 @@ void stop() {
 		return;
 	backend->stop_();
 	backend = nullptr;
-	Wayland::set_blur_shaped(false);
+	surface->set_blur_shaped(false);
 }
 
 int get_fd() {

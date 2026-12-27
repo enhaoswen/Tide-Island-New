@@ -12,6 +12,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <sokol_gfx.h>
@@ -82,6 +83,9 @@ sg_sampler image_sampler{};
 sg_sampler text_sampler{};
 
 uint64_t frame_index{};
+
+const Wayland::Surface* target{};
+Wayland::Surface*       drawn_surface{}; // set between begin_frame and end_frame
 
 // The scissor bounds every clip's rectangle; rounded corners are cut in the
 // fragment shaders from clip_state, which holds the active rounded clips.
@@ -160,8 +164,8 @@ ImgVert image_vertices(const Frame frame, const UvRect& uv = {}) {
 }
 
 Frame snap_to_pixels(Frame frame) {
-	const auto  surface{Wayland::get_surface_size()};
-	const auto  buffer{Wayland::get_buffer_size()};
+	const auto  surface{drawn_surface->get_size()};
+	const auto  buffer{drawn_surface->get_buffer_size()};
 	const float scale_x{static_cast<float>(buffer[0]) / surface[0]};
 	const float scale_y{static_cast<float>(buffer[1]) / surface[1]};
 	frame.x_ = round(frame.x_ * scale_x) / scale_x;
@@ -170,7 +174,7 @@ Frame snap_to_pixels(Frame frame) {
 }
 
 rect_proj_uniform_t projection() {
-	const auto surface_size{Wayland::get_surface_size()};
+	const auto surface_size{drawn_surface->get_size()};
 
 	rect_proj_uniform_t result{};
 	result.proj[0]  = 2.f / surface_size[0];
@@ -203,8 +207,8 @@ void enable_blending(sg_pipeline_desc& descriptor) {
 }
 
 sg_swapchain swapchain() {
-	const auto buffer{Wayland::get_buffer_size()};
-	return GpuSurface::acquire(buffer[0], buffer[1]);
+	const auto buffer{drawn_surface->get_buffer_size()};
+	return GpuSurface::acquire(*drawn_surface->get_window(), buffer[0], buffer[1]);
 }
 
 // Vulkan updates dynamic_update buffers through a synchronous staging copy that idles
@@ -222,8 +226,8 @@ void set_vertex_usage(sg_buffer_desc& desc) {
 
 // Logical frame -> scissor rect in buffer pixels, clamped to the surface.
 array<int, 4> frame_to_scissor(const Frame& frame) {
-	const auto  surface{Wayland::get_surface_size()};
-	const auto  buffer{Wayland::get_buffer_size()};
+	const auto  surface{drawn_surface->get_size()};
+	const auto  buffer{drawn_surface->get_buffer_size()};
 	const float scale_x{static_cast<float>(buffer[0]) / surface[0]};
 	const float scale_y{static_cast<float>(buffer[1]) / surface[1]};
 	const int   x{static_cast<int>(round(clamp(frame.x_, 0.f, surface[0]) * scale_x))};
@@ -395,7 +399,16 @@ void shutdown() {
 		sg_shutdown();
 }
 
-void begin_frame() {
+void set_target(const Wayland::Surface* surface) {
+	target = surface;
+}
+
+void begin_frame(Wayland::Surface& surface) {
+	if(drawn_surface || !surface.get_window()) {
+		Log::fatal("begin_frame: {}", drawn_surface ? "another frame is open" : "the surface was not synced");
+	}
+	drawn_surface = &surface;
+
 	sg_pass pass{};
 	pass.action.colors[0].load_action = SG_LOADACTION_CLEAR;
 	pass.action.colors[0].clear_value = {0.f, 0.f, 0.f, 0.f};
@@ -405,7 +418,7 @@ void begin_frame() {
 
 	// Reset the scissor to the whole buffer; sokol may retain state from the
 	// previous pass, so be explicit rather than relying on defaults.
-	const auto buffer{Wayland::get_buffer_size()};
+	const auto buffer{drawn_surface->get_buffer_size()};
 	current_clip = {0, 0, static_cast<int>(buffer[0]), static_cast<int>(buffer[1])};
 	sg_apply_scissor_rect(0, 0, static_cast<int>(buffer[0]), static_cast<int>(buffer[1]), true);
 	clip_stack.clear();
@@ -417,7 +430,7 @@ void end_frame() {
 	sg_commit();
 	++frame_index;
 
-	Wayland::swap_buffer();
+	exchange(drawn_surface, nullptr)->swap_buffer();
 }
 
 uint64_t get_frame_index() {
@@ -454,7 +467,8 @@ Texture prepare_image(string_view path) {
 }
 
 float get_text_scale() {
-	return Wayland::get_scale();
+	const Wayland::Surface* const surface{drawn_surface ? drawn_surface : target};
+	return surface ? surface->get_scale() : 1.f;
 }
 
 Texture prepare_text(string_view text, FontHandle font) {

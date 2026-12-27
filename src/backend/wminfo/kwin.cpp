@@ -668,9 +668,9 @@ double target_factor(uint64_t address, uint32_t buffer_width) {
 	const auto it{ranges::find(windows, address, &Window::address)};
 	if(it == windows.end())
 		return 1.0;
-	const float island_scale{Wayland::get_scale()};
+	const float surface_scale{windows_options.surface ? windows_options.surface->get_scale() : 1.f};
 	const auto  width{static_cast<double>(it->width) * windows_options.image_scale};
-	return min(1.0, width * (island_scale > 0.f ? island_scale : 1.f) / buffer_width);
+	return min(1.0, width * surface_scale / buffer_width);
 }
 
 }

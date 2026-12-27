@@ -35,7 +35,7 @@ void on_pointer_moved(float y);
 void on_pointer_left();
 
 /// @brief Handles a key pressed while the island has keyboard focus.
-void handle_key(const Wayland::KeyEvent& event);
+void handle_key(void* user_data, const Wayland::KeyEvent& event);
 
 /// @brief Stops the active view and destroys the root.
 void stop();

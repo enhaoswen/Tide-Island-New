@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <string_view>
+#include <utility>
 
 #include "app/island.hpp"
 #include "app/main_loop.hpp"
@@ -11,12 +12,12 @@
 #include "app/state_manager.hpp"
 #include "app/views/clock_view.hpp"
 #include "app/views/sysinfo.hpp"
-#include "backend/effects/compositor_effects.hpp"
-#include "backend/shortcuts/shortcuts.hpp"
-#include "backend/sysinfo/sysinfo.hpp"
 #include "backend/timer.hpp"
 #include "backend/wayland.hpp"
 #include "backend/worker.hpp"
+#include "backend/effects/compositor_effects.hpp"
+#include "backend/shortcuts/shortcuts.hpp"
+#include "backend/sysinfo/sysinfo.hpp"
 #include "backend/wminfo/wminfo.hpp"
 #include "config/config.hpp"
 #include "gpu/driver_memory.hpp"
@@ -51,18 +52,18 @@ int32_t get_exclusive_zone(int32_t zone, float scale) {
 
 void sync_drag_padding() {
 	const bool is_dragging{StateManager::get_context().is_dragging()};
-	Wayland::set_surface_padding(is_dragging ? k_drag_padding_side : 0, is_dragging ? k_drag_padding_below : 0);
+	Island::get_surface().set_padding(is_dragging ? k_drag_padding_side : 0, is_dragging ? k_drag_padding_below : 0);
 }
 
 // Wayland input only feeds the scene's state machine and queues events; callbacks run later
 // from Api::run via dispatch_events(), outside Wayland dispatch.
-void on_pointer_motion(float x, float y, float center_x) {
+void on_pointer_motion(void*, float x, float y, float center_x) {
 	StateManager::get_context().pointer_move(x, y, center_x);
 	StateManager::on_pointer_moved(y);
 	sync_drag_padding();
 }
 
-void on_pointer_button(Wayland::PointerButton button, bool is_pressed) {
+void on_pointer_button(void*, Wayland::PointerButton button, bool is_pressed) {
 	Object::Button b{};
 	switch(button) {
 		case Wayland::PointerButton::Left:
@@ -81,14 +82,18 @@ void on_pointer_button(Wayland::PointerButton button, bool is_pressed) {
 	sync_drag_padding();
 }
 
-void on_pointer_scroll(float dy) {
+void on_pointer_scroll(void*, float dy) {
 	StateManager::get_context().pointer_scroll(dy);
 }
 
-void on_pointer_leave() {
+void on_pointer_leave(void*) {
 	StateManager::get_context().pointer_cancel();
 	StateManager::on_pointer_left();
 	sync_drag_padding();
+}
+
+void on_surface_closed(void*) {
+	Log::fatal("The island's surface was closed by the compositor. Exiting...");
 }
 
 }
@@ -108,11 +113,26 @@ void init() {
 	// With auto-hide the surface touches the screen edge, or the pointer could not reach it there; StateManager
 	// keeps the top gap inside the surface instead.
 	const bool is_auto_hide{Settings::get_settings().is_auto_hide_};
-	Wayland::init(Island::k_rest_width,
-		Island::k_rest_height,
-		is_auto_hide ? min<int32_t>(config.zone, 0) : get_exclusive_zone(config.zone, scale),
-		is_auto_hide ? 0 : config.anchor_top,
-		scale);
+	Wayland::init();
+	auto surface{Wayland::Surface::create({
+		.width          = Island::k_rest_width,
+		.height         = Island::k_rest_height,
+		.exclusive_zone = is_auto_hide ? min<int32_t>(config.zone, 0) : get_exclusive_zone(config.zone, scale),
+		.margin         = {.top = is_auto_hide ? 0 : config.anchor_top},
+		.scale          = scale,
+		.pointer        = {
+			.motion_ = on_pointer_motion,
+			.button_ = on_pointer_button,
+			.scroll_ = on_pointer_scroll,
+			.leave_  = on_pointer_leave,
+		},
+		.keyboard       = {.key = StateManager::handle_key},
+		.closed         = on_surface_closed,
+	})};
+	if(!surface || !surface->wait_until_ready())
+		Log::fatal("Failed to create the island's surface");
+	Island::set_surface(std::move(*surface));
+	Renderer::set_target(&Island::get_surface());
 	Log::logger(Log::LogLevel::Debug, "Wayland initialized successfully");
 
 	Text::init();
@@ -132,16 +152,7 @@ void init() {
 	Log::logger(Log::LogLevel::Debug, "Sysinfo initialized successfully");
 
 	if(Settings::get_settings().is_blur_)
-		CompositorEffects::start(config.color.get_rgba()[3]);
-
-	Wayland::set_pointer_callbacks({
-		.motion_ = on_pointer_motion,
-		.button_ = on_pointer_button,
-		.scroll_ = on_pointer_scroll,
-		.leave_  = on_pointer_leave,
-	});
-
-	Wayland::set_keyboard_callbacks({.key = StateManager::handle_key});
+		CompositorEffects::start(Island::get_surface(), config.color.get_rgba()[3]);
 
 	Log::logger(Log::LogLevel::Debug, "Initialization completed successfully");
 }
@@ -178,6 +189,7 @@ void clear_status() {
 void run() {
 	auto        last{steady_clock::now()};
 	auto&       ctx{StateManager::get_context()};
+	auto&       surface{Island::get_surface()};
 	const auto& settings{Settings::get_settings()};
 
 	while(island->is_running_) {
@@ -185,7 +197,7 @@ void run() {
 		const nanoseconds frame_interval{settings.fps_ == 0 ? 0ns : nanoseconds{1s} / settings.fps_};
 		const nanoseconds frame_delay{frame_interval - (steady_clock::now() - last)};
 
-		if(island->should_redraw_ && Wayland::is_frame_ready() && frame_delay <= 0ns) {
+		if(island->should_redraw_ && surface.is_frame_ready() && frame_delay <= 0ns) {
 			Island::request_redraw(false);
 
 			const float max_dt_ms{max(33.f, 2.f * duration<float, milli>{frame_interval}.count())};
@@ -202,7 +214,7 @@ void run() {
 				ctx.layout();
 			StateManager::sync_surface();
 
-			Renderer::begin_frame();
+			Renderer::begin_frame(surface);
 			Object::draw(ctx);
 			Renderer::end_frame();
 
@@ -220,7 +232,8 @@ void run() {
 		};
 		// Pointer input gathered during the wait; callbacks usually change something visible.
 		const bool is_handled{ctx.dispatch_events()};
-		Island::request_redraw(should_redraw || is_handled || island->should_redraw_);
+		const bool is_surface_dirty{surface.take_redraw()};
+		Island::request_redraw(should_redraw || is_surface_dirty || is_handled || island->should_redraw_);
 	}
 }
 
@@ -237,7 +250,9 @@ void shutdown() {
 	CompositorEffects::stop();
 	Timer::shutdown();
 	Text::shutdown();
+	Renderer::set_target(nullptr);
 	Renderer::shutdown();
+	Island::destroy_surface();
 	Wayland::shutdown();
 }
 

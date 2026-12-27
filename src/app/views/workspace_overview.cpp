@@ -483,7 +483,7 @@ void WorkspaceOverview::start(Object::Context& arg_context,
 	context->set_visible(n.drop_hint, false);
 
 	WmInfo::set_listener(on_wm_update);
-	WmInfo::Windows::start({.image_scale = cell.image_scale});
+	WmInfo::Windows::start({.image_scale = cell.image_scale, .surface = &Island::get_surface()});
 	sync_windows();
 }
 

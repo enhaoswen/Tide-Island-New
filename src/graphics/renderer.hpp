@@ -7,19 +7,29 @@
 #include "utils/color.hpp"
 #include "utils/struct.hpp"
 
+namespace Wayland {
+class Surface;
+}
+
 namespace Renderer {
 
-/// @brief Initializes the GPU renderer and its shader pipelines.
+/// @brief Initializes the GPU renderer and its shader pipelines; needs a surface that is ready.
 void init();
 
 // Destroy scene objects before calling shutdown, while the GPU surface still exists.
 /// @brief Tears down the renderer; scene objects must be destroyed first while the GPU surface exists.
 void shutdown();
 
-/// @brief Begins a render pass for the current frame.
-void begin_frame();
+// Several scenes on surfaces of different scales: set the target before updating each one, or its text is
+// rasterized for another scale first and again when drawn.
+/// @brief Sets the surface whose scale text is rasterized at outside of frames, or nullptr for a scale of 1.
+/// It must neither move nor be destroyed while set.
+void set_target(const Wayland::Surface* surface);
 
-/// @brief Ends the render pass, commits, and presents.
+/// @brief Begins a render pass on `surface`, which must have been synced for this frame.
+void begin_frame(Wayland::Surface& surface);
+
+/// @brief Ends the render pass, commits, and presents. Each surface takes a frame of its own.
 void end_frame();
 
 /// @brief Number of frames submitted so far.

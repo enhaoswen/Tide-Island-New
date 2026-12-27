@@ -158,10 +158,9 @@ bool wait(bool is_animating, nanoseconds frame_delay) {
 	}
 #endif
 
-	const bool should_redraw{Wayland::get_wayland_redraw()};
 	// A timeout only means "next animation frame" or a media deadline; the
 	// latter does not need a frame by itself.
-	return should_redraw || is_animating;
+	return is_animating;
 }
 
 }

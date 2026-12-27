@@ -1,8 +1,12 @@
 #include "app/island.hpp"
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
+#include <optional>
+#include <utility>
 
+#include "backend/wayland.hpp"
 #include "utils/log.hpp"
 #include "utils/struct.hpp"
 
@@ -10,13 +14,27 @@ using namespace std;
 
 namespace {
 
-Island::IslandState island{};
+Island::IslandState        island{};
+optional<Wayland::Surface> surface{};
 
 }
 
 namespace Island {
 const Island::IslandState& get_island() {
 	return island;
+}
+
+Wayland::Surface& get_surface() {
+	assert(surface);
+	return *surface;
+}
+
+void set_surface(Wayland::Surface arg_surface) {
+	surface = std::move(arg_surface);
+}
+
+void destroy_surface() {
+	surface.reset();
 }
 
 void set_priority(float priority) {
