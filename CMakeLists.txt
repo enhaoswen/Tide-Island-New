@@ -109,6 +109,7 @@ set(SRC
         src/new_scene/context.cpp
         src/new_scene/context.hpp
         src/new_scene/basic.hpp
+        src/new_scene/layout.hpp
 )
 
 add_library(tide_app STATIC ${SRC})

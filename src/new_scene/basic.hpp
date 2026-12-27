@@ -48,6 +48,13 @@ enum class Justify : uint8_t {
 	SpaceBetween,
 };
 
+struct Layout {
+	SizeMode  size_mode_{SizeMode::Fixed};
+	Direction direction_{Direction::Row};
+	Alignment alignment_{Alignment::Start};
+	Justify   justify_{Justify::Start};
+};
+
 struct Handle {
 	uint16_t id_{k_none};
 	uint16_t gen_{0};
@@ -69,8 +76,9 @@ struct Node {
 	uint16_t prev_{k_none};
 	uint16_t next_{k_none};
 
-	Kind     kind_{Kind::Rect};
-	bool     dirty_{true};
+	Kind   kind_{Kind::Rect};
+	Layout layout_;
+	bool   dirty_{true};
 
 	void reset() {
 		frame_ = {};

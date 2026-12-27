@@ -11,11 +11,13 @@ namespace {
 // ------ global variables -----
 
 vector<Node>     nodes{};
-vector<uint16_t> free_handles{}; // order doesn't matter
+vector<uint16_t> free_handles{};
+vector<uint16_t> roots{};
 
 // ------ functions ------
 
 // handle
+
 
 bool is_valid_handle(Handle h) {
 	if(h.id_ >= nodes.size()) {
@@ -59,8 +61,25 @@ void delete_handle(Handle h) {
 	nodes[h.id_].reset();
 }
 
+Node* get_node(Handle h) {
+	if(is_valid_handle(h)) {
+		return &nodes[h.id_];
+	}
+
+	return nullptr;
+}
+
 //
 
+}
+
+Handle Object::create_root(RootDesc desc) {
+	Handle h  = create_handle();
+	Node*  n  = get_node(h);
+	n->frame_ = desc.frame_;
+
+	roots.push_back(h.id_);
+	return h;
 }
 
 Handle Object::create_rect(RectDesc desc) {

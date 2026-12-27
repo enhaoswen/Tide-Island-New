@@ -8,6 +8,11 @@
 
 namespace Object {
 
+/// @brief Description of a root to create
+struct RootDesc {
+	Frame frame_{};
+};
+
 /// @brief Description of a rectangle to create.
 struct RectDesc {
 	Frame     frame_{}; // leave it empty if u don't need it
@@ -47,6 +52,7 @@ struct RingDesc {
 	float                thickness_{4.f};
 };
 
+Handle create_root(RootDesc desc);
 Handle create_rect(RectDesc desc);
 
 }
