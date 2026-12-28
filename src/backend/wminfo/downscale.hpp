@@ -51,6 +51,9 @@ struct ScaledFrame {
 	PageVector<uint8_t> rgba{}; // empty if the mapping had no other owner left
 };
 
+/// @brief Returns the image extent for a buffer extent.
+[[nodiscard]] uint32_t scale_extent(uint32_t extent, double factor);
+
 /// @brief Averages source, which lies in mapping, down by factor (at most 1) on the worker, then calls on_done on
 /// the main thread. The mapping lives until then, even if the window goes.
 void post_downscale(MappingPtr mapping,

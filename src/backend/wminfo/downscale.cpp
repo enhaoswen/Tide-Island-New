@@ -93,22 +93,23 @@ Mapping::~Mapping() {
 	munmap(const_cast<uint8_t*>(data), size);
 }
 
+uint32_t scale_extent(uint32_t extent, double factor) {
+	return clamp<uint32_t>(static_cast<uint32_t>(lround(extent * factor)), 1, extent);
+}
+
 void post_downscale(MappingPtr mapping,
 	const PixelBuffer&         source,
 	double                     factor,
 	uint64_t                   watch_id,
 	void (*on_done)(ScaledFrame&& frame)) {
-	const auto scaled{[factor](uint32_t extent) {
-		return clamp<uint32_t>(static_cast<uint32_t>(lround(extent * factor)), 1, extent);
-	}};
 	auto job{make_unique<ScaleJob>()};
 	job->mapping = std::move(mapping);
 	job->source  = source;
 	job->frame   = {
 		.watch_id = watch_id,
 		.factor   = factor,
-		.width    = scaled(source.width),
-		.height   = scaled(source.height),
+		.width    = scale_extent(source.width, factor),
+		.height   = scale_extent(source.height, factor),
 	};
 	job->on_done = on_done;
 	Worker::post(std::move(job));

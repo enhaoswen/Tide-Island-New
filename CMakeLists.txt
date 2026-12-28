@@ -45,6 +45,7 @@ if(SOKOL_SHDC)
 endif()
 
 pkg_check_modules(WAYLAND_EGL REQUIRED wayland-egl)
+pkg_check_modules(GBM REQUIRED IMPORTED_TARGET gbm>=21.3)
 find_package(OpenGL REQUIRED COMPONENTS EGL GLES3)
 
 if(TIDE_BUILD_VULKAN)

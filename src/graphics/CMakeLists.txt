@@ -1,4 +1,5 @@
 add_library(tide_gfx STATIC
+        cover_cache.cpp
         image.cpp
         renderer.cpp
         text.cpp

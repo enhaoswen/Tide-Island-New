@@ -16,6 +16,7 @@
 #include "backend/wayland.hpp"
 #include "backend/worker.hpp"
 #include "backend/wminfo/wminfo.hpp"
+#include "graphics/cover_cache.hpp"
 #include "graphics/image.hpp"
 #include "scene/animation.hpp"
 
@@ -164,6 +165,13 @@ void build_cells() {
 	}
 }
 
+void show_wallpaper(const Image::Pixels& pixels) {
+	Texture wallpaper{};
+	wallpaper.upload(pixels.width_, pixels.height_, pixels.format_, pixels.data_);
+	for(const Handle h : n.wallpapers)
+		context->image(h).set_texture(wallpaper.share());
+}
+
 struct WallpaperJob final : Worker::Job {
 	string                  path;
 	int                     width{};
@@ -171,20 +179,17 @@ struct WallpaperJob final : Worker::Job {
 	uint32_t                visit{};
 	optional<Image::Pixels> pixels;
 
-	void run() override { pixels = Image::load_cover(path.c_str(), width, height); }
+	void run() override { pixels = CoverCache::load(path, width, height); }
 
 	void finish() override {
 		if(!pixels || !n.grid || visit != current_visit)
 			return;
-		Texture wallpaper{};
-		wallpaper.upload(pixels->width_, pixels->height_, pixels->format_, pixels->data_);
-		for(const Handle h : n.wallpapers)
-			context->image(h).set_texture(wallpaper.share());
+		show_wallpaper(*pixels);
 		OverviewWindow::request_redraw();
 	}
 };
 
-// The nodes are made at once, to lie below the windows; their texture follows from the worker.
+// The nodes are made at once, to lie below the windows. Their texture follows from the worker unless it is cached.
 void build_wallpapers() {
 	for(const Handle cell : n.cells) {
 		n.wallpapers.push_back(context->create_image(cell,
@@ -196,12 +201,20 @@ void build_wallpapers() {
 	if(path.empty())
 		return;
 
+	++current_visit;
 	const float scale{surface->get_scale()};
-	auto        job{make_unique<WallpaperJob>()};
+	const int   width{static_cast<int>(lround(workspace_width * scale))};
+	const int   height{static_cast<int>(lround(workspace_height * scale))};
+	if(const auto pixels{CoverCache::find(path, width, height)}) {
+		show_wallpaper(*pixels);
+		return;
+	}
+
+	auto job{make_unique<WallpaperJob>()};
 	job->path   = path;
-	job->width  = static_cast<int>(lround(workspace_width * scale));
-	job->height = static_cast<int>(lround(workspace_height * scale));
-	job->visit  = ++current_visit;
+	job->width  = width;
+	job->height = height;
+	job->visit  = current_visit;
 	Worker::post(std::move(job));
 }
 

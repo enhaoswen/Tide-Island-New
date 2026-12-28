@@ -22,6 +22,7 @@ target_link_libraries(tide_gpu_common PUBLIC tide_utils)
 target_compile_options(tide_gpu_common PRIVATE -Wall -Wextra -Wpedantic -Werror)
 
 add_library(tide_gpu_gles OBJECT
+        dmabuf_egl.cpp
         egl_vendor.cpp
         gpu_surface_egl.cpp
         ${PROJECT_SOURCE_DIR}/src/graphics/sokol_impl.cpp
@@ -35,11 +36,13 @@ target_link_libraries(tide_gpu_gles PUBLIC
         ${WAYLAND_EGL_LIBRARIES}
         OpenGL::GLES3
         OpenGL::EGL
+        PkgConfig::GBM
 )
 target_compile_options(tide_gpu_gles PRIVATE -Wall -Wextra -Wpedantic -Werror)
 
 if(TIDE_BUILD_VULKAN)
     add_library(tide_gpu_vulkan OBJECT
+            dmabuf_vulkan.cpp
             gpu_surface_vulkan.cpp
             ${PROJECT_SOURCE_DIR}/src/graphics/sokol_impl.cpp
     )

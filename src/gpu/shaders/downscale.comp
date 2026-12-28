@@ -1,0 +1,40 @@
+#version 450
+#extension GL_EXT_samplerless_texture_functions : require
+
+// Averages a premultiplied image down to straight RGBA for gpu/dmabuf_vulkan.cpp, with the same integer arithmetic
+// as average() in backend/wminfo/downscale.cpp. After a change, regenerate the header next to this file:
+//   glslc -O --target-env=vulkan1.3 -mfmt=num downscale.comp -o downscale.comp.h
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(binding = 0) uniform texture2D source;
+
+layout(binding = 1, std430) writeonly buffer Result {
+	uint pixels[];
+};
+
+layout(push_constant) uniform Size {
+	ivec2 size;
+};
+
+void main() {
+	ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+	if(any(greaterThanEqual(pixel, size)))
+		return;
+	ivec2 extent = textureSize(source, 0);
+	ivec2 from   = pixel * extent / size;
+	ivec2 to     = (pixel + 1) * extent / size;
+	uvec4 sum    = uvec4(0);
+	for(int y = from.y; y < to.y; ++y)
+		for(int x = from.x; x < to.x; ++x)
+			sum += uvec4(texelFetch(source, ivec2(x, y), 0) * 255.0 + 0.5);
+
+	uint result = 0u;
+	if(sum.a != 0u) {
+		uint  count = uint((to.x - from.x) * (to.y - from.y));
+		uvec3 rgb   = min(uvec3(255), (sum.rgb * 255u + sum.a / 2u) / sum.a);
+		uint  alpha = (sum.a + count / 2u) / count;
+		result      = rgb.r | rgb.g << 8 | rgb.b << 16 | alpha << 24;
+	}
+	pixels[pixel.y * size.x + pixel.x] = result;
+}

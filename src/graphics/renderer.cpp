@@ -18,6 +18,7 @@
 #include <sokol_gfx.h>
 
 #include "backend/wayland.hpp"
+#include "gpu/dmabuf.hpp"
 #include "gpu/gpu_surface.hpp"
 #include "graphics/text.hpp"
 #include "graphics/texture.hpp"
@@ -386,6 +387,8 @@ void init() {
 		Log::fatal("Failed to create shared samplers");
 	}
 
+	Dmabuf::init();
+
 	// release mem
 
 	GpuSurface::finish();
@@ -395,8 +398,10 @@ void init() {
 }
 
 void shutdown() {
-	if(sg_isvalid())
-		sg_shutdown();
+	if(!sg_isvalid())
+		return;
+	Dmabuf::shutdown();
+	sg_shutdown();
 }
 
 void set_target(const Wayland::Surface* surface) {

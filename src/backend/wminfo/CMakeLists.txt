@@ -33,6 +33,7 @@ add_library(tide_wminfo STATIC
         ${PROJECT_SOURCE_DIR}/third_party/wayland/ext-image-capture-source-v1-protocol.c
         ${PROJECT_SOURCE_DIR}/third_party/wayland/ext-image-copy-capture-v1-protocol.c
         ${PROJECT_SOURCE_DIR}/third_party/wayland/ext-workspace-v1-protocol.c
+        ${PROJECT_SOURCE_DIR}/third_party/wayland/linux-dmabuf-v1-protocol.c
         ${PROJECT_SOURCE_DIR}/third_party/wayland/xdg-output-unstable-v1-protocol.c
 )
 

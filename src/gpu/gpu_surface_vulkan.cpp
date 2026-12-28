@@ -264,18 +264,27 @@ void create_device() {
 	features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
 	features.pNext = &vulkan12;
 
-	constexpr array<const char*, 2> k_extensions{
-		VK_KHR_SWAPCHAIN_EXTENSION_NAME,
-		VK_EXT_DESCRIPTOR_BUFFER_EXTENSION_NAME,
+	vector<const char*> extensions{VK_KHR_SWAPCHAIN_EXTENSION_NAME, VK_EXT_DESCRIPTOR_BUFFER_EXTENSION_NAME};
+	// Optional: lets Dmabuf share buffers with the compositor. physical_device_drm has no functions, but Dmabuf
+	// needs its properties.
+	constexpr array k_sharing_extensions{
+		VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME,
+		VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME,
+		VK_EXT_IMAGE_DRM_FORMAT_MODIFIER_EXTENSION_NAME,
+		VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME,
+		VK_EXT_PHYSICAL_DEVICE_DRM_EXTENSION_NAME,
 	};
+	const auto available{device_extensions(physical_device)};
+	if(ranges::all_of(k_sharing_extensions, [&](const char* name) { return has_extension(available, name); }))
+		extensions.insert(extensions.end(), k_sharing_extensions.begin(), k_sharing_extensions.end());
 
 	VkDeviceCreateInfo info{};
 	info.sType                   = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
 	info.pNext                   = &features;
 	info.queueCreateInfoCount    = 1;
 	info.pQueueCreateInfos       = &queue_info;
-	info.enabledExtensionCount   = static_cast<uint32_t>(k_extensions.size());
-	info.ppEnabledExtensionNames = k_extensions.data();
+	info.enabledExtensionCount   = static_cast<uint32_t>(extensions.size());
+	info.ppEnabledExtensionNames = extensions.data();
 	check(vkCreateDevice(physical_device, &info, nullptr, &device), "vkCreateDevice");
 	vkGetDeviceQueue(device, queue_family, 0, &queue);
 }
