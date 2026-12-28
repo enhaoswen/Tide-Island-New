@@ -18,7 +18,6 @@ vector<uint16_t> roots{};
 
 // handle
 
-
 bool is_valid_handle(Handle h) {
 	if(h.id_ >= nodes.size()) {
 		return false;
@@ -69,7 +68,71 @@ Node* get_node(Handle h) {
 	return nullptr;
 }
 
-//
+bool is_dirty(Handle h) {
+	auto const& node = nodes[h.id_];
+
+	if(node.dirty_)
+		return true;
+
+	for(uint16_t id = node.first_; id != k_none; id = nodes[id].next_) {
+		if(is_dirty({.id_ = id, .gen_ = nodes[id].gen_}))
+			return true;
+	}
+
+	return false;
+}
+
+
+void set_dirty(Handle h, bool is_dirty) {
+	Node* n = get_node(h);
+
+	if(n->dirty_ == is_dirty) {
+		return;
+	}
+
+	n->dirty_ = is_dirty;
+
+	if(is_dirty) {
+		for(uint16_t id = n->parent_; id != k_none; id = nodes[id].parent_) {
+			nodes[id].dirty_ = true;
+		}
+		return;
+	}
+
+	// this node's children
+
+	for(uint16_t id = n->first_; id != k_none; id =)
+
+
+		for(uint16_t id = h.id_; id != k_none; id = nodes[id].parent_) {
+			for(uint16_t id_ = nodes[id].first_; id_ != k_none; id_ = nodes[id_].next_) {
+
+				if(nodes[id_].dirty_) {
+					break;
+				}
+
+
+
+			}
+
+
+			nodes[id].dirty_ = true;
+		}
+
+}
+
+// layout
+
+std::pair<float, float> measure(Handle h) {
+	Node* n = get_node(h);
+
+	if(n->layout_.size_mode_ == SizeMode::Fixed) {
+		return {n->frame_.width_, n->frame_.height_};
+	}
+	if(n->layout_.size_mode_ == SizeMode::Fit) {
+
+	}
+}
 
 }
 

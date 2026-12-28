@@ -53,6 +53,7 @@ struct RingDesc {
 };
 
 Handle create_root(RootDesc desc);
+
 Handle create_rect(RectDesc desc);
 
 }
