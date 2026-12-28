@@ -1,4 +1,4 @@
-#include "app/views/custom_view.hpp"
+#include "app/island/views/custom_view.hpp"
 
 #include <algorithm>
 #include <array>
@@ -13,9 +13,9 @@
 #include <vector>
 
 #include "app/API.hpp"
-#include "app/island.hpp"
+#include "app/island/island.hpp"
+#include "app/island/views/widgets.hpp"
 #include "app/settings.hpp"
-#include "app/views/widgets.hpp"
 #include "backend/app_info.hpp"
 #include "backend/sysinfo/sysinfo.hpp"
 #include "backend/sysinfo/usage.hpp"

@@ -231,7 +231,7 @@ Use `#pragma once`. Do not use `#ifndef` guards.
 clang-format groups and sorts includes automatically, alphabetically within each group, with a blank line between groups.
 
 ```cpp
-#include "app/island.hpp"         // 1. The header this file implements
+#include "app/island/island.hpp"  // 1. The header this file implements
 
 #include <algorithm>              // 2. Standard library
 #include <cstdint>

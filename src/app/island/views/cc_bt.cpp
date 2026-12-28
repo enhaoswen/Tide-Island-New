@@ -10,7 +10,7 @@
 #include <string_view>
 
 #include "widgets.hpp"
-#include "app/island.hpp"
+#include "app/island/island.hpp"
 #include "backend/bluetooth/bluetooth.hpp"
 #include "graphics/image.hpp"
 #include "graphics/renderer.hpp"

@@ -4,7 +4,7 @@
 
 // The workspace overview: a window of its own that floats above all others, independent of the island.
 
-namespace OverviewWindow {
+namespace Overview {
 
 /// @brief Opens the overview on the focused monitor, or closes it if it is open.
 void toggle();

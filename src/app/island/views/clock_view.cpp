@@ -1,10 +1,10 @@
-#include "app/views/clock_view.hpp"
+#include "app/island/views/clock_view.hpp"
 
 #include <chrono>
 #include <string>
 
 #include "app/API.hpp"
-#include "app/views/widgets.hpp"
+#include "app/island/views/widgets.hpp"
 #include "backend/timer.hpp"
 #include "utils/log.hpp"
 

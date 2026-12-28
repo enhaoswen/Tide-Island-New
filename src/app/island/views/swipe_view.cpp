@@ -1,4 +1,4 @@
-#include "app/views/swipe_view.hpp"
+#include "app/island/views/swipe_view.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -7,11 +7,11 @@
 #include <utility>
 
 #include "app/API.hpp"
-#include "app/island.hpp"
-#include "app/views/clock_view.hpp"
-#include "app/views/custom_view.hpp"
-#include "app/views/lyrics_view.hpp"
-#include "app/views/widgets.hpp"
+#include "app/island/island.hpp"
+#include "app/island/views/clock_view.hpp"
+#include "app/island/views/custom_view.hpp"
+#include "app/island/views/lyrics_view.hpp"
+#include "app/island/views/widgets.hpp"
 #include "backend/timer.hpp"
 #include "music/media.hpp"
 #include "utils/log.hpp"

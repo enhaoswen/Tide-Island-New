@@ -84,31 +84,29 @@ endif()
 set(SRC
         src/app/API.cpp
         src/app/main_loop.cpp
-        src/app/island.cpp
-        src/app/overview_window.cpp
-        src/app/overview_window.hpp
+        src/app/island/island.cpp
+        src/app/overview/overview.cpp
+        src/app/overview/overview.hpp
         src/app/settings.cpp
-        src/app/views/clock_view.cpp
-        src/app/views/swipe_view.cpp
-        src/app/views/lyrics_view.cpp
-        src/app/views/widgets.cpp
-        src/app/views/text_field.cpp
-        src/app/views/text_field.hpp
+        src/app/island/views/clock_view.cpp
+        src/app/island/views/swipe_view.cpp
+        src/app/island/views/lyrics_view.cpp
+        src/app/island/views/widgets.cpp
+        src/app/island/views/text_field.cpp
+        src/app/island/views/text_field.hpp
         src/music/spotify_bridge.cpp
         src/command/command.cpp
         src/app/state_manager.cpp
-        src/app/views/music_player.cpp
-        src/app/views/sysinfo.cpp
+        src/app/island/views/music_player.cpp
+        src/app/island/views/sysinfo.cpp
         src/music/media.cpp
-        src/app/views/custom_view.cpp
-        src/app/views/control_center.cpp
-        src/app/views/control_center.hpp
-        src/app/views/cc_wifi.cpp
-        src/app/views/cc_wifi.hpp
-        src/app/views/cc_bt.cpp
-        src/app/views/cc_bt.hpp
-        src/app/views/workspace_overview.cpp
-        src/app/views/workspace_overview.hpp
+        src/app/island/views/custom_view.cpp
+        src/app/island/views/control_center.cpp
+        src/app/island/views/control_center.hpp
+        src/app/island/views/cc_wifi.cpp
+        src/app/island/views/cc_wifi.hpp
+        src/app/island/views/cc_bt.cpp
+        src/app/island/views/cc_bt.hpp
 )
 
 add_library(tide_app STATIC ${SRC})

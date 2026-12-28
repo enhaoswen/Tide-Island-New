@@ -6,13 +6,13 @@
 #include <string_view>
 #include <utility>
 
-#include "app/island.hpp"
+#include "app/island/island.hpp"
+#include "app/island/views/clock_view.hpp"
+#include "app/island/views/sysinfo.hpp"
 #include "app/main_loop.hpp"
-#include "app/overview_window.hpp"
+#include "app/overview/overview.hpp"
 #include "app/settings.hpp"
 #include "app/state_manager.hpp"
-#include "app/views/clock_view.hpp"
-#include "app/views/sysinfo.hpp"
 #include "backend/timer.hpp"
 #include "backend/wayland.hpp"
 #include "backend/worker.hpp"
@@ -233,16 +233,16 @@ void run() {
 			}
 		}
 
-		OverviewWindow::draw_if_ready(frame_interval);
+		Overview::draw_if_ready(frame_interval);
 
 		const bool is_island_waiting{ctx.is_animating() || island->should_redraw_};
-		const bool is_overview_waiting{OverviewWindow::is_frame_wanted()};
+		const bool is_overview_waiting{Overview::is_frame_wanted()};
 		const bool has_timer_run{
 			MainLoop::wait(is_island_waiting || is_overview_waiting,
 				min(is_island_waiting ? to_wait(frame_interval - (steady_clock::now() - last)) : nanoseconds::max(),
-					is_overview_waiting ? to_wait(OverviewWindow::get_frame_delay(frame_interval)) : nanoseconds::max())),
+					is_overview_waiting ? to_wait(Overview::get_frame_delay(frame_interval)) : nanoseconds::max())),
 		};
-		OverviewWindow::dispatch_events();
+		Overview::dispatch_events();
 		// Pointer input gathered during the wait; callbacks usually change something visible.
 		const bool is_handled{ctx.dispatch_events()};
 		const bool is_surface_dirty{surface.take_redraw()};
@@ -252,7 +252,7 @@ void run() {
 }
 
 void shutdown() {
-	OverviewWindow::shutdown();
+	Overview::shutdown();
 	SysInfoView::shutdown();
 	ClockView::shutdown();
 	StateManager::stop();

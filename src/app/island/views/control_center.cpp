@@ -12,7 +12,7 @@
 
 #include "widgets.hpp"
 #include "app/API.hpp"
-#include "app/island.hpp"
+#include "app/island/island.hpp"
 #include "backend/timer.hpp"
 #include "backend/bluetooth/bluetooth.hpp"
 #include "backend/sysinfo/sysinfo.hpp"

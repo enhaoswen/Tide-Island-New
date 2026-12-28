@@ -1,8 +1,9 @@
-#include "workspace_overview.hpp"
+#include "app/overview/overview.hpp"
 
 #include <algorithm>
-#include <array>
+#include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <iterator>
 #include <memory>
 #include <optional>
@@ -11,19 +12,32 @@
 #include <utility>
 #include <vector>
 
-#include "app/overview_window.hpp"
+#include <xkbcommon/xkbcommon-keysyms.h>
+
+#include "app/island/island.hpp"
 #include "app/settings.hpp"
+#include "backend/effects/compositor_effects.hpp"
 #include "backend/wayland.hpp"
-#include "backend/worker.hpp"
+#include "backend/wminfo/detect.hpp"
 #include "backend/wminfo/wminfo.hpp"
+#include "backend/worker.hpp"
+#include "config/config.hpp"
 #include "graphics/cover_cache.hpp"
 #include "graphics/image.hpp"
+#include "graphics/renderer.hpp"
 #include "scene/animation.hpp"
+#include "scene/context.hpp"
+#include "scene/render.hpp"
 
 using namespace std;
+using namespace std::chrono;
 using Object::Handle;
 
 namespace {
+
+constexpr float k_card_radius{16.f};
+constexpr float k_hidden_scale{.94f};
+constexpr float k_drag_threshold{6.f};
 
 constexpr int   k_max_columns      = 5;
 constexpr float k_workspace_radius = 16.f;
@@ -77,12 +91,18 @@ struct Node {
 	bool               is_dragging{}; // the pointer still holds the lifted box
 };
 
-Object::Context* context{};
-Handle           page{};
+struct Instance {
+	optional<Wayland::Surface> surface{}; // first, so that it is destroyed last
+	Object::Context            ctx{};
+	Object::Handle             root{}; // null before the first frame
+	Object::Handle             card{};
+	steady_clock::time_point   last_frame{};
+	bool                       should_redraw{true};
+	bool                       is_closing{};
+	bool                       is_finished{}; // to be destroyed as soon as no callback runs
+};
 
-const Wayland::Surface* surface{};
-
-void (*on_focus)(){};
+unique_ptr<Instance> overview{}; // null while closed
 
 Node n{};
 
@@ -92,8 +112,8 @@ float workspace_width{};
 float workspace_height{};
 
 void set_fixed(const Handle h) {
-	context->set_size_mode(h, Object::Axis::Horizontal, Object::SizeMode::Fixed);
-	context->set_size_mode(h, Object::Axis::Vertical, Object::SizeMode::Fixed);
+	overview->ctx.set_size_mode(h, Object::Axis::Horizontal, Object::SizeMode::Fixed);
+	overview->ctx.set_size_mode(h, Object::Axis::Vertical, Object::SizeMode::Fixed);
 }
 
 // Five a row, as many as the compositor can have.
@@ -141,12 +161,12 @@ void on_cell_click(const Object::Event& e) {
 	const auto workspace{static_cast<int32_t>(cell - n.cells.begin()) + 1};
 	// Hyprland may take a switch to the active workspace as one back to the previous.
 	if(workspace == WmInfo::get_active_workspace() || WmInfo::Windows::focus_workspace(workspace))
-		on_focus();
+		Overview::close();
 }
 
 void build_cells() {
 	for(int i{}; i < WmInfo::get_workspace_limit(); ++i) {
-		const Handle h{context->create_rect(n.grid,
+		const Handle h{overview->ctx.create_rect(n.grid,
 		{
 			.frame_ =
 			{
@@ -159,8 +179,8 @@ void build_cells() {
 			.radius_ = k_workspace_radius,
 		}),};
 		set_fixed(h);
-		context->set_clip(h, true);
-		context->on_click(h, on_cell_click);
+		overview->ctx.set_clip(h, true);
+		overview->ctx.on_click(h, on_cell_click);
 		n.cells.push_back(h);
 	}
 }
@@ -169,7 +189,7 @@ void show_wallpaper(const Image::Pixels& pixels) {
 	Texture wallpaper{};
 	wallpaper.upload(pixels.width_, pixels.height_, pixels.format_, pixels.data_);
 	for(const Handle h : n.wallpapers)
-		context->image(h).set_texture(wallpaper.share());
+		overview->ctx.image(h).set_texture(wallpaper.share());
 }
 
 struct WallpaperJob final : Worker::Job {
@@ -185,14 +205,14 @@ struct WallpaperJob final : Worker::Job {
 		if(!pixels || !n.grid || visit != current_visit)
 			return;
 		show_wallpaper(*pixels);
-		OverviewWindow::request_redraw();
+		Overview::request_redraw();
 	}
 };
 
 // The nodes are made at once, to lie below the windows. Their texture follows from the worker unless it is cached.
 void build_wallpapers() {
 	for(const Handle cell : n.cells) {
-		n.wallpapers.push_back(context->create_image(cell,
+		n.wallpapers.push_back(overview->ctx.create_image(cell,
 			{.frame_ = {.width_ = workspace_width, .height_ = workspace_height}}));
 		set_fixed(n.wallpapers.back());
 	}
@@ -202,7 +222,7 @@ void build_wallpapers() {
 		return;
 
 	++current_visit;
-	const float scale{surface->get_scale()};
+	const float scale{overview->surface->get_scale()};
 	const int   width{static_cast<int>(lround(workspace_width * scale))};
 	const int   height{static_cast<int>(lround(workspace_height * scale))};
 	if(const auto pixels{CoverCache::find(path, width, height)}) {
@@ -263,14 +283,14 @@ void on_window_click(const Object::Event& e);
 void on_window_drag(const Object::Event& e);
 
 WindowNode make_window(const Placement& p) {
-	const Handle box{context->create_rect(n.cells[static_cast<size_t>(p.workspace - 1)],
+	const Handle box{overview->ctx.create_rect(n.cells[static_cast<size_t>(p.workspace - 1)],
 		{.frame_ = p.frame, .color_ = k_window_color, .radius_ = k_window_radius})};
-	const Handle image{context->create_image(box,
+	const Handle image{overview->ctx.create_image(box,
 		{.frame_ = {.width_ = p.frame.width_, .height_ = p.frame.height_}, .radius_ = k_window_radius})};
 	set_fixed(box);
 	set_fixed(image);
-	context->on_click(box, on_window_click);
-	context->on(box,
+	overview->ctx.on_click(box, on_window_click);
+	overview->ctx.on(box,
 		Object::EventType::DragStart | Object::EventType::Drag | Object::EventType::DragEnd,
 		on_window_drag);
 	return {.placement = p, .box = box, .image = image};
@@ -281,11 +301,11 @@ void sync_images() {
 		const auto* const image{WmInfo::Windows::get_image(w.placement.address)};
 		if(!image || image->serial == w.serial)
 			continue;
-		context->image(w.image)
+		overview->ctx.image(w.image)
 			.set_pixels(image->width, image->height, Texture::Format::RGBA8, image->rgba);
 		// The placeholder would show through translucent windows.
 		if(w.serial == 0)
-			context->rect(w.box).set_color(k_transparent);
+			overview->ctx.rect(w.box).set_color(k_transparent);
 		w.serial = image->serial;
 	}
 }
@@ -294,40 +314,41 @@ void sync_images() {
 void restack() {
 	for(const WindowNode& w : n.windows)
 		if(w.box != n.lifted)
-			context->attach(w.box, cell_of(w));
+			overview->ctx.attach(w.box, cell_of(w));
 }
 
 void land() {
 	const auto w{ranges::find(n.windows, exchange(n.lifted, {}), &WindowNode::box)};
 	if(w == n.windows.end())
 		return;
-	context->cancel_animation(w->box, Prop::X);
-	context->cancel_animation(w->box, Prop::Y);
-	context->set_pos(w->box, w->placement.frame.x_, w->placement.frame.y_);
+	overview->ctx.cancel_animation(w->box, Prop::X);
+	overview->ctx.cancel_animation(w->box, Prop::Y);
+	overview->ctx.set_pos(w->box, w->placement.frame.x_, w->placement.frame.y_);
 	restack();
 }
 
 // Takes the box out of its cell, which would clip it, and above all others.
 void lift(const WindowNode& w) {
-	context->cancel_animation(w.box, Prop::X);
-	context->cancel_animation(w.box, Prop::Y);
+	overview->ctx.cancel_animation(w.box, Prop::X);
+	overview->ctx.cancel_animation(w.box, Prop::Y);
 	if(w.box == n.lifted)
 		return;
 	land();
-	const Frame cell{context->get_frame(cell_of(w))};
-	const Frame box{context->get_frame(w.box)};
-	context->attach(w.box, n.grid);
-	context->set_pos(w.box, cell.x_ + box.x_, cell.y_ + box.y_);
+	const Frame cell{overview->ctx.get_frame(cell_of(w))};
+	const Frame box{overview->ctx.get_frame(w.box)};
+	overview->ctx.attach(w.box, n.grid);
+	overview->ctx.set_pos(w.box, cell.x_ + box.x_, cell.y_ + box.y_);
 	n.lifted = w.box;
 }
 
 // Moves the box to its placement. A lifted one stays above the cells on its way and lands at the end.
 void glide(const WindowNode& w) {
 	const bool   is_lifted{w.box == n.lifted};
-	const Frame  origin{is_lifted ? context->get_frame(cell_of(w)) : Frame{}};
+	const Frame  origin{is_lifted ? overview->ctx.get_frame(cell_of(w)) : Frame{}};
 	const Frame& f{w.placement.frame};
 	const auto   animate{[](Handle h, Prop p, float to, void (*on_done)() = nullptr) {
-		context->animate(Object::TAnimDesc{.h_ = h, .to_ = to, .t_ = Timings::k_quick, .p_ = p, .on_done_ = on_done});
+		overview->ctx.animate(
+			Object::TAnimDesc{.h_ = h, .to_ = to, .t_ = Timings::k_quick, .p_ = p, .on_done_ = on_done});
 	}};
 	animate(w.box, Prop::X, origin.x_ + f.x_, is_lifted ? land : nullptr);
 	animate(w.box, Prop::Y, origin.y_ + f.y_);
@@ -374,7 +395,7 @@ void match_nodes(const vector<Placement>& placements) {
 			continue;
 		if(w.box == n.lifted)
 			n.lifted = {};
-		context->destroy(w.box);
+		overview->ctx.destroy(w.box);
 		WmInfo::Windows::unwatch(w.placement.address);
 	}
 	n.windows = std::move(windows);
@@ -405,11 +426,11 @@ void sync_windows() {
 }
 
 optional<int32_t> workspace_at(const Object::Event& e) {
-	const Frame grid{context->get_absolute_frame(n.grid)};
+	const Frame grid{overview->ctx.get_absolute_frame(n.grid)};
 	const float x{e.x_ - grid.x_};
 	const float y{e.y_ - grid.y_};
 	const auto  is_hit{[x, y](Handle h) {
-		const Frame f{context->get_frame(h)};
+		const Frame f{overview->ctx.get_frame(h)};
 		return x >= f.x_ && x < f.x_ + f.width_ && y >= f.y_ && y < f.y_ + f.height_;
 	}};
 	const auto cell{ranges::find_if(n.cells, is_hit)};
@@ -421,11 +442,11 @@ optional<int32_t> workspace_at(const Object::Event& e) {
 void show_drop_hint(const Object::Event& e, const WindowNode& w) {
 	const auto workspace{workspace_at(e)};
 	const bool is_moving{workspace && *workspace != w.placement.workspace};
-	context->set_visible(n.drop_hint, is_moving);
+	overview->ctx.set_visible(n.drop_hint, is_moving);
 	if(!is_moving)
 		return;
-	const Frame cell{context->get_frame(n.cells[static_cast<size_t>(*workspace - 1)])};
-	context->set_pos(n.drop_hint, cell.x_, cell.y_);
+	const Frame cell{overview->ctx.get_frame(n.cells[static_cast<size_t>(*workspace - 1)])};
+	overview->ctx.set_pos(n.drop_hint, cell.x_, cell.y_);
 }
 
 // Puts a floating window where its box is in the cell, kept inside the usable area.
@@ -455,8 +476,8 @@ void move_window(const uint64_t address, const int32_t workspace) {
 	}
 	if(!window || !window->is_floating)
 		return;
-	const Frame cell{context->get_frame(n.cells[static_cast<size_t>(workspace - 1)])};
-	const Frame box{context->get_frame(n.lifted)};
+	const Frame cell{overview->ctx.get_frame(n.cells[static_cast<size_t>(workspace - 1)])};
+	const Frame box{overview->ctx.get_frame(n.lifted)};
 	move_floating(*window, box.x_ - cell.x_, box.y_ - cell.y_);
 }
 
@@ -468,7 +489,7 @@ void on_window_click(const Object::Event& e) {
 	if(e.button_ == Object::Button::Right)
 		WmInfo::Windows::close(address);
 	else if(e.button_ == Object::Button::Left && WmInfo::Windows::focus(address))
-		on_focus();
+		Overview::close();
 }
 
 void on_window_drag(const Object::Event& e) {
@@ -481,13 +502,13 @@ void on_window_drag(const Object::Event& e) {
 		n.is_dragging = true;
 	}
 	if(e.type_ != Object::EventType::DragEnd) {
-		const Frame box{context->get_frame(n.lifted)};
-		context->set_pos(n.lifted, box.x_ + e.dx_, box.y_ + e.dy_);
+		const Frame box{overview->ctx.get_frame(n.lifted)};
+		overview->ctx.set_pos(n.lifted, box.x_ + e.dx_, box.y_ + e.dy_);
 		show_drop_hint(e, *w);
 		return;
 	}
 
-	context->set_visible(n.drop_hint, false);
+	overview->ctx.set_visible(n.drop_hint, false);
 	// Updates wait until the drag is over, so the box goes straight to the final geometry.
 	if(const auto workspace{workspace_at(e)})
 		move_window(w->placement.address, *workspace);
@@ -506,57 +527,277 @@ void on_wm_update(const WmInfo::Update changed) {
 		sync_windows();
 	if(has_images)
 		sync_images();
-	OverviewWindow::request_redraw();
+	Overview::request_redraw();
 }
 
-}
-
-void WorkspaceOverview::start(Object::Context& arg_context,
-	Object::Handle                             arg_page,
-	const Wayland::Surface&                    arg_surface,
-	void (*                                    arg_on_focus)()) {
-	context          = &arg_context;
-	page             = arg_page;
-	surface          = &arg_surface;
-	on_focus         = arg_on_focus;
-
+void build_grid() {
 	const Cell cell{get_cell()};
 	workspace_width  = cell.width;
 	workspace_height = cell.height;
 
-	context->set_clip(page, true);
-	context->set_layout(page, {.padding_ = {.top_ = k_page_padding}, .justify_ = Object::Justify::Center});
+	overview->ctx.set_clip(overview->card, true);
+	overview->ctx.set_layout(overview->card,
+		{.padding_ = {.top_ = k_page_padding}, .justify_ = Object::Justify::Center});
 
 	const auto [columns, rows]{get_grid()};
 	const float grid_width{get_span(workspace_width, columns)};
 	const float grid_height{get_span(workspace_height, rows)};
-	context->set_size(page, grid_width + k_page_padding * 2.f, grid_height + k_page_padding * 2.f);
-	n.grid = context->create_group(page, {.width_ = grid_width, .height_ = grid_height});
+	overview->ctx.set_size(overview->card, grid_width + k_page_padding * 2.f, grid_height + k_page_padding * 2.f);
+	n.grid = overview->ctx.create_group(overview->card, {.width_ = grid_width, .height_ = grid_height});
 	set_fixed(n.grid);
 
 	build_cells();
 	build_wallpapers();
-	n.drop_hint = context->create_rect(n.grid,
+	n.drop_hint = overview->ctx.create_rect(n.grid,
 	{
 		.frame_  = {.width_ = workspace_width, .height_ = workspace_height},
 		.color_  = k_hint_color,
 		.radius_ = k_workspace_radius,
 	});
 	set_fixed(n.drop_hint);
-	context->set_visible(n.drop_hint, false);
+	overview->ctx.set_visible(n.drop_hint, false);
 
 	WmInfo::set_listener(WmInfo::Client::Overview, on_wm_update);
-	WmInfo::Windows::start({.image_scale = cell.image_scale, .surface = surface});
+	WmInfo::Windows::start({.image_scale = cell.image_scale, .surface = &*overview->surface});
 	sync_windows();
 }
 
-void WorkspaceOverview::stop() {
+void destroy_grid() {
 	if(!n.grid)
 		return;
 	WmInfo::set_listener(WmInfo::Client::Overview, nullptr);
 	WmInfo::Windows::stop();
-	context->destroy(n.grid);
-	context->clear_layout(page);
-	context->set_clip(page, false);
+	overview->ctx.destroy(n.grid);
 	n = {};
+}
+
+void destroy() {
+	if(!overview)
+		return;
+	destroy_grid();
+	WmInfo::stop(WmInfo::Client::Overview);
+	overview.reset();
+}
+
+void fade(bool is_shown) {
+	const Timing& timing{is_shown ? Timings::k_smooth : Timings::k_quick};
+	overview->ctx.animate(Object::TAnimDesc{
+		.h_  = overview->card,
+		.to_ = is_shown ? 1.f : k_hidden_scale,
+		.t_  = timing,
+		.p_  = Prop::Scale,
+	});
+	overview->ctx.animate(Object::TAnimDesc{
+		.h_       = overview->card,
+		.to_      = is_shown ? 1.f : 0.f,
+		.t_       = timing,
+		.p_       = Prop::Opacity,
+		.on_done_ = [] { overview->is_finished = overview->is_closing; },
+	});
+	Overview::request_redraw();
+}
+
+void on_pointer_motion(void*, float x, float y, float center_x) {
+	if(overview && !overview->is_closing)
+		overview->ctx.pointer_move(x, y, center_x);
+}
+
+void on_pointer_button(void*, Wayland::PointerButton button, bool is_pressed) {
+	if(!overview || overview->is_closing)
+		return;
+	switch(button) {
+		case Wayland::PointerButton::Left:
+			overview->ctx.pointer_button(Object::Button::Left, is_pressed);
+			break;
+		case Wayland::PointerButton::Right:
+			overview->ctx.pointer_button(Object::Button::Right, is_pressed);
+			break;
+		case Wayland::PointerButton::Middle:
+			overview->ctx.pointer_button(Object::Button::Middle, is_pressed);
+			break;
+		case Wayland::PointerButton::Other:
+			break;
+	}
+}
+
+void on_pointer_leave(void*) {
+	if(overview)
+		overview->ctx.pointer_cancel();
+}
+
+void on_key(void*, const Wayland::KeyEvent& event) {
+	if(event.keysym == XKB_KEY_Escape && !event.is_repeat)
+		Overview::close();
+}
+
+void on_surface_closed(void*) {
+	if(overview)
+		overview->is_finished = true;
+}
+
+// 0, which leaves the choice to the compositor, if the focused monitor is unknown.
+uint32_t find_focused_output() {
+	const auto monitors{WmInfo::get_monitors()};
+	const auto focused{ranges::find_if(monitors, &WmInfo::Monitor::is_focused)};
+	if(focused == monitors.end() || focused->name.empty())
+		return 0;
+	const auto outputs{Wayland::get_outputs()};
+	const auto output{ranges::find(outputs, focused->name, &Wayland::Output::name)};
+	return output != outputs.end() ? output->id : 0;
+}
+
+void open() {
+	WmInfo::start(WmInfo::Client::Overview);
+
+	auto next{make_unique<Instance>()};
+	// Sway takes the focus back from a layer that stops holding it; Hyprland focuses no window while one does.
+	const bool should_hold_keyboard{WmInfo::detect_compositor().compositor == WmInfo::Compositor::Sway};
+	// The island's namespace, so that the compositor's rules for its look apply here as well.
+	next->surface = Wayland::Surface::create({
+		.layer                = Wayland::Layer::Overlay,
+		.anchor               = Wayland::Anchor::All,
+		.output               = find_focused_output(),
+		.exclusive_zone       = -1,
+		.scale                = Settings::get_settings().scale_,
+		.should_hold_keyboard = should_hold_keyboard,
+		.pointer              = {
+			.motion_ = on_pointer_motion,
+			.button_ = on_pointer_button,
+			.leave_  = on_pointer_leave,
+		},
+		.keyboard             = {.key = on_key},
+		.closed               = on_surface_closed,
+	});
+	if(!next->surface) {
+		WmInfo::stop(WmInfo::Client::Overview);
+		return;
+	}
+	next->surface->set_keyboard_focusable(true);
+	overview = std::move(next);
+}
+
+void build_scene(float width, float height) {
+	auto& ctx{overview->ctx};
+	ctx.set_drag_threshold(k_drag_threshold);
+	overview->root = ctx.create_root(width, height);
+	ctx.set_layout(overview->root, {.align_ = Object::Alignment::Center, .justify_ = Object::Justify::Center});
+	ctx.on_click(overview->root, [](const Object::Event&) { Overview::close(); });
+
+	overview->card = ctx.create_rect(overview->root, {.color_ = Config::get_config().color, .radius_ = k_card_radius});
+	set_fixed(overview->card);
+	ctx.set_pivot(overview->card, .5f, .5f);
+	// Keeps clicks between the cells from reaching the root.
+	ctx.on_click(overview->card, [](const Object::Event&) {});
+	build_grid();
+
+	ctx.set_scale(overview->card, k_hidden_scale);
+	ctx.set_opacity(overview->card, 0.f);
+	fade(true);
+}
+
+void sync_blur() {
+	auto&      surface{*overview->surface};
+	const bool is_blur{Settings::get_settings().is_blur_};
+	surface.set_blur(is_blur);
+	if(!is_blur)
+		return;
+	surface.set_blur_shaped(CompositorEffects::is_blur_shaped());
+	const auto& ctx{overview->ctx};
+	const Frame f{ctx.get_absolute_frame(overview->card)};
+	surface.set_blur_shape(f.x_,
+		f.y_,
+		f.width_,
+		f.height_,
+		k_card_radius * ctx.get_absolute_scale(overview->card));
+}
+
+}
+
+namespace Overview {
+
+void toggle() {
+	if(!overview) {
+		open();
+	} else if(!overview->is_closing) {
+		close();
+	} else if(!overview->is_finished) {
+		overview->is_closing = false;
+		overview->surface->set_keyboard_focusable(true);
+		fade(true);
+	}
+}
+
+void close() {
+	if(!overview || overview->is_closing)
+		return;
+	overview->is_closing = true;
+	if(!overview->root) {
+		overview->is_finished = true;
+		return;
+	}
+	overview->ctx.pointer_cancel();
+	overview->surface->set_keyboard_focusable(false);
+	fade(false);
+}
+
+void shutdown() {
+	destroy();
+}
+
+void request_redraw() {
+	if(overview)
+		overview->should_redraw = true;
+}
+
+bool is_frame_wanted() {
+	return overview && (overview->should_redraw || overview->ctx.is_animating());
+}
+
+nanoseconds get_frame_delay(nanoseconds frame_interval) {
+	return overview ? frame_interval - (steady_clock::now() - overview->last_frame) : 0ns;
+}
+
+void draw_if_ready(nanoseconds frame_interval) {
+	if(!is_frame_wanted() || !overview->surface->is_frame_ready() || get_frame_delay(frame_interval) > 0ns)
+		return;
+	auto& surface{*overview->surface};
+	auto& ctx{overview->ctx};
+	overview->should_redraw = false;
+
+	const float max_dt_ms{max(33.f, 2.f * duration<float, milli>{frame_interval}.count())};
+	const auto  now{steady_clock::now()};
+	const float dt_ms{min(duration<float, milli>{now - overview->last_frame}.count(), max_dt_ms)};
+	overview->last_frame = now;
+
+	surface.sync();
+	const auto [width, height]{surface.get_size()};
+	if(!overview->root)
+		build_scene(width, height);
+	else
+		ctx.update(dt_ms * Island::get_island().animation_scale_);
+	ctx.dispatch_events();
+	ctx.set_size(overview->root, width, height);
+	ctx.set_pointer_center(width * .5f);
+	ctx.layout();
+	sync_blur();
+
+	Renderer::begin_frame(surface);
+	Object::draw(ctx);
+	Renderer::end_frame();
+
+	if(overview->is_finished)
+		destroy();
+}
+
+void dispatch_events() {
+	if(!overview)
+		return;
+	if(overview->ctx.dispatch_events())
+		overview->should_redraw = true;
+	if(overview->surface->take_redraw())
+		overview->should_redraw = true;
+	if(overview->is_finished)
+		destroy();
+}
+
 }

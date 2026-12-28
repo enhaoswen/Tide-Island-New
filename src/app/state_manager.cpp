@@ -8,15 +8,15 @@
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 #include "app/API.hpp"
-#include "app/island.hpp"
-#include "app/overview_window.hpp"
+#include "app/island/island.hpp"
+#include "app/island/views/cc_bt.hpp"
+#include "app/island/views/cc_wifi.hpp"
+#include "app/island/views/control_center.hpp"
+#include "app/island/views/music_player.hpp"
+#include "app/island/views/swipe_view.hpp"
+#include "app/island/views/sysinfo.hpp"
+#include "app/overview/overview.hpp"
 #include "app/settings.hpp"
-#include "app/views/cc_bt.hpp"
-#include "app/views/cc_wifi.hpp"
-#include "app/views/control_center.hpp"
-#include "app/views/music_player.hpp"
-#include "app/views/swipe_view.hpp"
-#include "app/views/sysinfo.hpp"
 #include "backend/timer.hpp"
 #include "backend/wayland.hpp"
 #include "backend/shortcuts/shortcuts.hpp"
@@ -232,7 +232,7 @@ void toggle_overview() {
 	// Both take the keyboard while open.
 	if(is_expended(Island::get_state()))
 		StateManager::collapse();
-	OverviewWindow::toggle();
+	Overview::toggle();
 }
 
 void on_reveal_timer() {

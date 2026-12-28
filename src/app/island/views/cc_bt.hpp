@@ -1,6 +1,6 @@
 #pragma once
 
-#include "app/views/control_center.hpp"
+#include "app/island/views/control_center.hpp"
 #include "scene/context.hpp"
 
 namespace CcBT {

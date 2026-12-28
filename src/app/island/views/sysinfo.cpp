@@ -1,4 +1,4 @@
-#include "app/views/sysinfo.hpp"
+#include "app/island/views/sysinfo.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -10,8 +10,8 @@
 
 #include "backend/sysinfo/sysinfo.hpp"
 #include "app/API.hpp"
-#include "app/island.hpp"
-#include "app/views/widgets.hpp"
+#include "app/island/island.hpp"
+#include "app/island/views/widgets.hpp"
 #include "graphics/image.hpp"
 #include "graphics/renderer.hpp"
 #include "scene/animation.hpp"

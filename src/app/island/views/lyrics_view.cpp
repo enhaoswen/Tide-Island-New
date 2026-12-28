@@ -1,4 +1,4 @@
-#include "app/views/lyrics_view.hpp"
+#include "app/island/views/lyrics_view.hpp"
 
 #include <algorithm>
 #include <array>
@@ -7,7 +7,7 @@
 #include <string_view>
 #include <utility>
 
-#include "app/views/widgets.hpp"
+#include "app/island/views/widgets.hpp"
 #include "graphics/text.hpp"
 #include "music/media.hpp"
 

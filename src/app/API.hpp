@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <string_view>
 
-#include "app/island.hpp"
+#include "app/island/island.hpp"
 #include "backend/timer.hpp"
 #include "graphics/text.hpp"
 #include "utils/struct.hpp"

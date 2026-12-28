@@ -1,4 +1,4 @@
-#include "app/views/music_player.hpp"
+#include "app/island/views/music_player.hpp"
 
 #include <algorithm>
 #include <array>
@@ -11,8 +11,8 @@
 #include <string>
 
 #include "app/API.hpp"
-#include "app/island.hpp"
-#include "app/views/widgets.hpp"
+#include "app/island/island.hpp"
+#include "app/island/views/widgets.hpp"
 #include "backend/timer.hpp"
 #include "backend/sysinfo/spectrum.hpp"
 #include "graphics/renderer.hpp"
