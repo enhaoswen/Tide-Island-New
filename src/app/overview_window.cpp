@@ -27,7 +27,7 @@ using namespace std::chrono;
 
 namespace {
 
-constexpr float k_card_radius{44.f};
+constexpr float k_card_radius{16.f};
 constexpr float k_hidden_scale{.94f};
 constexpr float k_drag_threshold{6.f};
 
