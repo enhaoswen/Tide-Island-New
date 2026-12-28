@@ -175,9 +175,9 @@ void sync_blur() {
 	surface.set_blur(is_blur);
 	if(!is_blur)
 		return;
+	surface.set_blur_shaped(CompositorEffects::is_blur_shaped());
 	const auto& ctx{overview->ctx};
 	const Frame f{ctx.get_absolute_frame(overview->card)};
-	surface.set_blur_shaped(CompositorEffects::is_blur_shaped());
 	surface.set_blur_shape(f.x_,
 		f.y_,
 		f.width_,
