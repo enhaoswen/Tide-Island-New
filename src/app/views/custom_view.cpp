@@ -498,7 +498,7 @@ void start(Object::Context& ctx, Handle page, FontHandle arg_font, void (*arg_on
 	ctx.set_layout(row, Widgets::row(static_cast<float>(Settings::get_settings().custom_gap_)));
 	ctx.set_size_mode(row, Object::Axis::Horizontal, Object::SizeMode::Fit);
 
-	WmInfo::set_listener([](const WmInfo::Update changed) {
+	WmInfo::set_listener(WmInfo::Client::Island, [](const WmInfo::Update changed) {
 		if(WmInfo::has_flag(changed, WmInfo::Update::Workspaces)
 			|| WmInfo::has_flag(changed, WmInfo::Update::Active))
 			redraw_workspace_bar();
@@ -520,7 +520,7 @@ void start(Object::Context& ctx, Handle page, FontHandle arg_font, void (*arg_on
 
 			case Settings::CustomItem::Workspaces: {
 				// Without a backend for this compositor the item is left out, gap included.
-				WmInfo::start();
+				WmInfo::start(WmInfo::Client::Island);
 				if(!WmInfo::is_active())
 					break;
 
@@ -535,7 +535,7 @@ void start(Object::Context& ctx, Handle page, FontHandle arg_font, void (*arg_on
 
 			case Settings::CustomItem::Window:
 				// Left out like the workspaces when the backend cannot tell which window has focus.
-				WmInfo::start();
+				WmInfo::start(WmInfo::Client::Island);
 				if(!WmInfo::has_focused_window())
 					break;
 				window = {.item_ = make_item("custom-icons/window.png")};
@@ -563,8 +563,8 @@ void stop() {
 	ticker    = {};
 	on_resize = {};
 	SysInfo::Usage::stop();
-	WmInfo::set_listener(nullptr);
-	WmInfo::stop();
+	WmInfo::set_listener(WmInfo::Client::Island, nullptr);
+	WmInfo::stop(WmInfo::Client::Island);
 	context->destroy(row);
 	row        = {};
 	cpu        = {};

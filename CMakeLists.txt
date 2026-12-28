@@ -84,6 +84,8 @@ set(SRC
         src/app/API.cpp
         src/app/main_loop.cpp
         src/app/island.cpp
+        src/app/overview_window.cpp
+        src/app/overview_window.hpp
         src/app/settings.cpp
         src/app/views/clock_view.cpp
         src/app/views/swipe_view.cpp

@@ -585,9 +585,10 @@ bool start() {
 }
 
 void stop() {
-	Windows::stop();
-	if(bus && is_script_loaded)
+	// Before Windows::stop(), which would replace a loaded script.
+	if(bus && exchange(is_script_loaded, false))
 		unload_script(k_script_name);
+	Windows::stop();
 	desktops_slot    = sd_bus_slot_unref(desktops_slot);
 	owner_slot       = sd_bus_slot_unref(owner_slot);
 	object_slot      = sd_bus_slot_unref(object_slot);
@@ -595,7 +596,6 @@ void stop() {
 	kwin_owner       = {};
 	desktop_ids      = {};
 	has_counts       = false;
-	is_script_loaded = false;
 	release(monitors);
 	focus.release();
 	focused_id = {};
@@ -699,7 +699,6 @@ bool start(const Options& options) {
 	return true;
 }
 
-// The script goes on with the windows until KWin::stop(), which the overview calls next.
 void stop() {
 	if(!is_windows_active)
 		return;
@@ -709,6 +708,8 @@ void stop() {
 	Capture::stop();
 	release(windows);
 	release(window_ids);
+	if(is_script_loaded)
+		load_script(); // back to the one that leaves the windows out
 	trim_heap();
 }
 

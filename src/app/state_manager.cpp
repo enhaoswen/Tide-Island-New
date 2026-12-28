@@ -9,6 +9,7 @@
 
 #include "app/API.hpp"
 #include "app/island.hpp"
+#include "app/overview_window.hpp"
 #include "app/settings.hpp"
 #include "app/views/cc_bt.hpp"
 #include "app/views/cc_wifi.hpp"
@@ -19,12 +20,10 @@
 #include "backend/timer.hpp"
 #include "backend/wayland.hpp"
 #include "backend/shortcuts/shortcuts.hpp"
-#include "backend/wminfo/wminfo.hpp"
 #include "config/config.hpp"
 #include "scene/animation.hpp"
 #include "utils/log.hpp"
 #include "utils/memory.hpp"
-#include "views/workspace_overview.hpp"
 
 using namespace std;
 using namespace std::chrono;
@@ -47,14 +46,6 @@ using namespace std::chrono;
 
 namespace {
 
-constexpr float k_workspace_min_width  = 180.f;
-constexpr float k_workspace_min_height = 120.f;
-
-constexpr float k_overview_gap           = 6.f;
-constexpr float k_overview_padding       = 14.f;
-constexpr float k_overview_corner_radius = 30.f; // outer corners of the workspace grid
-constexpr float k_overview_max_share     = .95f; // of the monitor's usable area, per axis
-
 struct StateSize {
 	uint32_t width_{};
 	uint32_t height_{};
@@ -63,52 +54,6 @@ struct StateSize {
 
 constexpr uint32_t to_px(float size) {
 	return static_cast<uint32_t>(size);
-}
-
-float get_overview_span(float cell, int cells) {
-	const auto count{static_cast<float>(cells)};
-	return cell * count + k_overview_gap * (count - 1.f) + k_overview_padding * 2.f;
-}
-
-WorkspaceOverview::Cell get_workspace_cell() {
-	const auto monitors{WmInfo::get_monitors()};
-	if(monitors.empty())
-		return {.width = k_workspace_min_width, .height = k_workspace_min_height};
-
-	const auto  focused{ranges::find_if(monitors, &WmInfo::Monitor::is_focused)};
-	const auto& monitor{focused != monitors.end() ? *focused : monitors.front()};
-	const auto  [left, top, right, bottom]{monitor.reserved};
-	const float usable_width{static_cast<float>(monitor.width - left - right)};
-	const float usable_height{static_cast<float>(monitor.height - top - bottom)};
-	const float width{max(k_workspace_min_width, usable_width * WorkspaceOverview::k_workspace_scale)};
-	const float height{max(k_workspace_min_height, usable_height * WorkspaceOverview::k_workspace_scale)};
-
-	// The cells follow the monitor's size, so a scaled-up grid could outgrow it: shrink them until it fits.
-	const auto  [columns, rows]{WorkspaceOverview::get_grid()};
-	const float island_scale{Settings::get_settings().scale_};
-	const auto  fit_of{[island_scale](float usable, float cell, int cells) {
-		const float cells_span{cell * static_cast<float>(cells)};
-		const float chrome{get_overview_span(cell, cells) - cells_span};
-		return (usable * k_overview_max_share / island_scale - chrome) / cells_span;
-	}};
-	const float fit{min({1.f, fit_of(usable_width, width, columns), fit_of(usable_height, height, rows)})};
-	if(fit <= 0.f)
-		return {.width = width, .height = height};
-	return {
-		.width       = width * fit,
-		.height      = height * fit,
-		.image_scale = WorkspaceOverview::k_workspace_scale * fit,
-	};
-}
-
-StateSize get_overview_size() {
-	const WorkspaceOverview::Cell cell{get_workspace_cell()};
-	const auto                    [columns, rows]{WorkspaceOverview::get_grid()};
-	return {
-		.width_  = to_px(round(get_overview_span(cell.width, columns))),
-		.height_ = to_px(round(get_overview_span(cell.height, rows))),
-		.radius_ = k_overview_corner_radius + k_overview_padding,
-	};
 }
 
 StateSize size_of(StateType t) {
@@ -129,8 +74,6 @@ StateSize size_of(StateType t) {
 			return {.width_ = 440, .height_ = 452, .radius_ = 20};
 		case StateType::Bluetooth:
 			return {.width_ = 440, .height_ = 392, .radius_ = 20};
-		case StateType::WorkspaceOverview:
-			return get_overview_size();
 		case StateType::None:
 			return {.width_ = Island::k_rest_width, .height_ = 0, .radius_ = Island::k_rest_radius};
 	}
@@ -167,7 +110,6 @@ bool is_expended(StateType type) {
 		case StateType::ControlCenter:
 		case StateType::Wifi:
 		case StateType::Bluetooth:
-		case StateType::WorkspaceOverview:
 			return true;
 	}
 
@@ -287,10 +229,10 @@ void on_hovered([[maybe_unused]] const Object::Event& event) {
 }
 
 void toggle_overview() {
-	if(Island::get_state() == StateType::WorkspaceOverview)
+	// Both take the keyboard while open.
+	if(is_expended(Island::get_state()))
 		StateManager::collapse();
-	else
-		StateManager::switch_state(StateType::WorkspaceOverview);
+	OverviewWindow::toggle();
 }
 
 void on_reveal_timer() {
@@ -317,8 +259,6 @@ void on_wifi_clicked();
 void on_bt_clicked();
 
 void on_control_center_back();
-
-void on_overview_focus();
 
 void on_swipe_page(const StateType page) {
 	resting_state = page;
@@ -482,11 +422,6 @@ void switch_state(const StateType state) {
 				on_control_center_back);
 			break;
 
-		case StateType::WorkspaceOverview:
-			WmInfo::start();
-			WorkspaceOverview::start(ctx, bg, get_workspace_cell(), on_overview_focus);
-			break;
-
 		case StateType::None:
 			break;
 	}
@@ -550,11 +485,6 @@ void stop() {
 		case StateType::Bluetooth:
 			CcBT::stop();
 			break;
-		case StateType::WorkspaceOverview:
-			WorkspaceOverview::stop();
-			WmInfo::stop();
-			break;
-
 		default:
 			break;
 	}
@@ -574,10 +504,6 @@ void on_bt_clicked() {
 
 void on_control_center_back() {
 	StateManager::switch_state(StateType::ControlCenter);
-}
-
-void on_overview_focus() {
-	StateManager::collapse();
 }
 
 }

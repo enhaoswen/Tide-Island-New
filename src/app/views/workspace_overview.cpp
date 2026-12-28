@@ -11,12 +11,12 @@
 #include <utility>
 #include <vector>
 
-#include "app/island.hpp"
+#include "app/overview_window.hpp"
 #include "app/settings.hpp"
+#include "backend/wayland.hpp"
 #include "backend/worker.hpp"
 #include "backend/wminfo/wminfo.hpp"
 #include "graphics/image.hpp"
-#include "graphics/renderer.hpp"
 #include "scene/animation.hpp"
 
 using namespace std;
@@ -30,10 +30,26 @@ constexpr float k_window_radius    = 16.f;
 constexpr float k_workspace_gap    = 6.f;
 constexpr float k_page_padding     = 14.f;
 
+constexpr float k_workspace_scale      = .18f; // of the monitor's usable area
+constexpr float k_workspace_min_width  = 180.f;
+constexpr float k_workspace_min_height = 120.f;
+constexpr float k_page_max_share       = .95f; // of the monitor's usable area, per axis
+
 constexpr Color k_cell_color{"#202226"};
 constexpr Color k_window_color{1.f, 1.f, 1.f, .12f}; // until the first frame arrives
 constexpr Color k_hint_color{1.f, 1.f, 1.f, .16f};
 constexpr Color k_transparent{0.f, 0.f, 0.f, 0.f};
+
+struct Cell {
+	float width{};
+	float height{};
+	float image_scale{k_workspace_scale};
+};
+
+struct Grid {
+	int columns{};
+	int rows{};
+};
 
 struct Placement {
 	uint64_t address{};
@@ -63,6 +79,8 @@ struct Node {
 Object::Context* context{};
 Handle           page{};
 
+const Wayland::Surface* surface{};
+
 void (*on_focus)(){};
 
 Node n{};
@@ -75,6 +93,43 @@ float workspace_height{};
 void set_fixed(const Handle h) {
 	context->set_size_mode(h, Object::Axis::Horizontal, Object::SizeMode::Fixed);
 	context->set_size_mode(h, Object::Axis::Vertical, Object::SizeMode::Fixed);
+}
+
+// Five a row, as many as the compositor can have.
+Grid get_grid() {
+	const int count{WmInfo::get_workspace_limit()};
+	return {.columns = min(count, k_max_columns), .rows = (count + k_max_columns - 1) / k_max_columns};
+}
+
+float get_span(float cell, int count) {
+	return cell * static_cast<float>(count) + k_workspace_gap * static_cast<float>(count - 1);
+}
+
+Cell get_cell() {
+	const auto monitors{WmInfo::get_monitors()};
+	if(monitors.empty())
+		return {.width = k_workspace_min_width, .height = k_workspace_min_height};
+
+	const auto  focused{ranges::find_if(monitors, &WmInfo::Monitor::is_focused)};
+	const auto& monitor{focused != monitors.end() ? *focused : monitors.front()};
+	const auto  [left, top, right, bottom]{monitor.reserved};
+	const float usable_width{static_cast<float>(monitor.width - left - right)};
+	const float usable_height{static_cast<float>(monitor.height - top - bottom)};
+	const float width{max(k_workspace_min_width, usable_width * k_workspace_scale)};
+	const float height{max(k_workspace_min_height, usable_height * k_workspace_scale)};
+
+	// The cells follow the monitor's size, so a scaled-up grid could outgrow it: shrink them until it fits.
+	const auto  [columns, rows]{get_grid()};
+	const float scale{Settings::get_settings().scale_};
+	const auto  fit_of{[scale](float usable, float cell, int cells) {
+		const float cells_span{cell * static_cast<float>(cells)};
+		const float chrome{get_span(cell, cells) + k_page_padding * 2.f - cells_span};
+		return (usable * k_page_max_share / scale - chrome) / cells_span;
+	}};
+	const float fit{min({1.f, fit_of(usable_width, width, columns), fit_of(usable_height, height, rows)})};
+	if(fit <= 0.f)
+		return {.width = width, .height = height};
+	return {.width = width * fit, .height = height * fit, .image_scale = k_workspace_scale * fit};
 }
 
 // Reached only where no window covers the cell.
@@ -125,7 +180,7 @@ struct WallpaperJob final : Worker::Job {
 		wallpaper.upload(pixels->width_, pixels->height_, pixels->format_, pixels->data_);
 		for(const Handle h : n.wallpapers)
 			context->image(h).set_texture(wallpaper.share());
-		Island::request_redraw(true);
+		OverviewWindow::request_redraw();
 	}
 };
 
@@ -141,7 +196,7 @@ void build_wallpapers() {
 	if(path.empty())
 		return;
 
-	const float scale{Renderer::get_text_scale()};
+	const float scale{surface->get_scale()};
 	auto        job{make_unique<WallpaperJob>()};
 	job->path   = path;
 	job->width  = static_cast<int>(lround(workspace_width * scale));
@@ -336,10 +391,9 @@ void sync_windows() {
 	}
 }
 
-// The grid is centered on the surface. A drag resizes the surface, so only the distance to that center is reliable.
 optional<int32_t> workspace_at(const Object::Event& e) {
 	const Frame grid{context->get_absolute_frame(n.grid)};
-	const float x{e.x_ - e.center_x_ + grid.width_ * .5f};
+	const float x{e.x_ - grid.x_};
 	const float y{e.y_ - grid.y_};
 	const auto  is_hit{[x, y](Handle h) {
 		const Frame f{context->get_frame(h)};
@@ -439,23 +493,21 @@ void on_wm_update(const WmInfo::Update changed) {
 		sync_windows();
 	if(has_images)
 		sync_images();
-	Island::request_redraw(true);
+	OverviewWindow::request_redraw();
 }
 
-}
-
-WorkspaceOverview::Grid WorkspaceOverview::get_grid() {
-	const int count{WmInfo::get_workspace_limit()};
-	return {.columns = min(count, k_max_columns), .rows = (count + k_max_columns - 1) / k_max_columns};
 }
 
 void WorkspaceOverview::start(Object::Context& arg_context,
 	Object::Handle                             arg_page,
-	const Cell&                                cell,
+	const Wayland::Surface&                    arg_surface,
 	void (*                                    arg_on_focus)()) {
 	context          = &arg_context;
 	page             = arg_page;
+	surface          = &arg_surface;
 	on_focus         = arg_on_focus;
+
+	const Cell cell{get_cell()};
 	workspace_width  = cell.width;
 	workspace_height = cell.height;
 
@@ -463,13 +515,11 @@ void WorkspaceOverview::start(Object::Context& arg_context,
 	context->set_layout(page, {.padding_ = {.top_ = k_page_padding}, .justify_ = Object::Justify::Center});
 
 	const auto [columns, rows]{get_grid()};
-	const auto span_of{[](float cell, int count) {
-		return cell * static_cast<float>(count) + k_workspace_gap * static_cast<float>(count - 1);
-	}};
-	n.grid = context->create_group(page,
-		{.width_ = span_of(workspace_width, columns), .height_ = span_of(workspace_height, rows)});
-	context->set_size_mode(n.grid, Object::Axis::Horizontal, Object::SizeMode::Fixed);
-	context->set_size_mode(n.grid, Object::Axis::Vertical, Object::SizeMode::Fixed);
+	const float grid_width{get_span(workspace_width, columns)};
+	const float grid_height{get_span(workspace_height, rows)};
+	context->set_size(page, grid_width + k_page_padding * 2.f, grid_height + k_page_padding * 2.f);
+	n.grid = context->create_group(page, {.width_ = grid_width, .height_ = grid_height});
+	set_fixed(n.grid);
 
 	build_cells();
 	build_wallpapers();
@@ -482,15 +532,15 @@ void WorkspaceOverview::start(Object::Context& arg_context,
 	set_fixed(n.drop_hint);
 	context->set_visible(n.drop_hint, false);
 
-	WmInfo::set_listener(on_wm_update);
-	WmInfo::Windows::start({.image_scale = cell.image_scale, .surface = &Island::get_surface()});
+	WmInfo::set_listener(WmInfo::Client::Overview, on_wm_update);
+	WmInfo::Windows::start({.image_scale = cell.image_scale, .surface = surface});
 	sync_windows();
 }
 
 void WorkspaceOverview::stop() {
 	if(!n.grid)
 		return;
-	WmInfo::set_listener(nullptr);
+	WmInfo::set_listener(WmInfo::Client::Overview, nullptr);
 	WmInfo::Windows::stop();
 	context->destroy(n.grid);
 	context->clear_layout(page);

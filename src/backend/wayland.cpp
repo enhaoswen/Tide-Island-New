@@ -138,6 +138,7 @@ struct SurfaceState : PageAllocated {
 	// ON_DEMAND only gets focus on hover or click, so focus is taken with EXCLUSIVE and
 	// handed back to ON_DEMAND once it arrives; other windows can take it again from there.
 	bool is_grabbing_keyboard{};
+	bool should_hold_keyboard{}; // stays EXCLUSIVE instead
 
 	bool      is_blur_enabled{};
 	bool      is_blur_shaped{};
@@ -536,7 +537,7 @@ void keyboard_keymap(void*, wl_keyboard*, uint32_t format, int32_t fd, uint32_t 
 void keyboard_enter(void*, wl_keyboard*, uint32_t, wl_surface* entered_surface, wl_array*) {
 	release_keyboard_focus();
 	keyboard_focus = find_surface(entered_surface);
-	if(keyboard_focus && exchange(keyboard_focus->is_grabbing_keyboard, false)) {
+	if(keyboard_focus && !keyboard_focus->should_hold_keyboard && exchange(keyboard_focus->is_grabbing_keyboard, false)) {
 		keyboard_focus->has_interactivity_pending = true;
 		keyboard_focus->has_pending_redraw        = true;
 	}
@@ -1083,16 +1084,17 @@ optional<Surface> Surface::create(const SurfaceDesc& desc) {
 
 	auto  owner{unique_ptr<SurfaceState, Destroy>{new SurfaceState{}}};
 	auto& s{*owner};
-	s.next               = first_surface;
-	first_surface        = &s;
-	s.pointer_callbacks  = desc.pointer;
-	s.keyboard_callbacks = desc.keyboard;
-	s.closed             = desc.closed;
-	s.user_data          = desc.user_data;
-	s.scale              = desc.scale;
-	s.should_draw_hidden = desc.should_draw_hidden;
-	s.fills_width        = desc.width == 0;
-	s.fills_height       = desc.height == 0;
+	s.next                 = first_surface;
+	first_surface          = &s;
+	s.pointer_callbacks    = desc.pointer;
+	s.keyboard_callbacks   = desc.keyboard;
+	s.closed               = desc.closed;
+	s.user_data            = desc.user_data;
+	s.scale                = desc.scale;
+	s.should_draw_hidden   = desc.should_draw_hidden;
+	s.should_hold_keyboard = desc.should_hold_keyboard;
+	s.fills_width          = desc.width == 0;
+	s.fills_height         = desc.height == 0;
 
 	// Hyprland Error
 	// see more info in Hyprland Discussion #12878

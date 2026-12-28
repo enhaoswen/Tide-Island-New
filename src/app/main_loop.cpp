@@ -158,9 +158,7 @@ bool wait(bool is_animating, nanoseconds frame_delay) {
 	}
 #endif
 
-	// A timeout only means "next animation frame" or a media deadline; the
-	// latter does not need a frame by itself.
-	return is_animating;
+	return false;
 }
 
 }

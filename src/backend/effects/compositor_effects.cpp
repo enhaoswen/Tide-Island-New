@@ -16,6 +16,7 @@ namespace {
 const Backend*    backend{};
 Wayland::Surface* surface{};
 float             threshold{};
+bool              is_applied{};
 
 const Backend* find_backend() {
 	switch(WmInfo::detect_compositor().compositor) {
@@ -27,6 +28,7 @@ const Backend* find_backend() {
 
 bool apply() {
 	const bool is_shaped{backend->apply_(threshold)};
+	is_applied = is_shaped;
 	surface->set_blur_shaped(is_shaped);
 	Log::logger(Log::LogLevel::Debug, "Compositor effects: alpha-shaped blur {}", is_shaped ? "on" : "off");
 	return is_shaped;
@@ -55,8 +57,13 @@ void stop() {
 	if(!backend)
 		return;
 	backend->stop_();
-	backend = nullptr;
+	backend    = nullptr;
+	is_applied = false;
 	surface->set_blur_shaped(false);
+}
+
+bool is_blur_shaped() {
+	return is_applied;
 }
 
 int get_fd() {

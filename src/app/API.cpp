@@ -8,6 +8,7 @@
 
 #include "app/island.hpp"
 #include "app/main_loop.hpp"
+#include "app/overview_window.hpp"
 #include "app/settings.hpp"
 #include "app/state_manager.hpp"
 #include "app/views/clock_view.hpp"
@@ -48,6 +49,11 @@ int32_t get_exclusive_zone(int32_t zone, float scale) {
 	if(zone <= 0)
 		return zone;
 	return max(0, zone + static_cast<int32_t>(lround(static_cast<float>(Island::k_rest_height) * (scale - 1.f))));
+}
+
+// A frame that is due waits for the compositor, whose event ends the wait earlier.
+nanoseconds to_wait(nanoseconds frame_delay) {
+	return frame_delay > 0ns ? frame_delay : 16ms;
 }
 
 void sync_drag_padding() {
@@ -227,24 +233,33 @@ void run() {
 			}
 		}
 
-		const bool should_redraw{
-			MainLoop::wait(ctx.is_animating() || island->should_redraw_, frame_interval - (steady_clock::now() - last)),
+		OverviewWindow::draw_if_ready(frame_interval);
+
+		const bool is_island_waiting{ctx.is_animating() || island->should_redraw_};
+		const bool is_overview_waiting{OverviewWindow::is_frame_wanted()};
+		const bool has_timer_run{
+			MainLoop::wait(is_island_waiting || is_overview_waiting,
+				min(is_island_waiting ? to_wait(frame_interval - (steady_clock::now() - last)) : nanoseconds::max(),
+					is_overview_waiting ? to_wait(OverviewWindow::get_frame_delay(frame_interval)) : nanoseconds::max())),
 		};
+		OverviewWindow::dispatch_events();
 		// Pointer input gathered during the wait; callbacks usually change something visible.
 		const bool is_handled{ctx.dispatch_events()};
 		const bool is_surface_dirty{surface.take_redraw()};
-		Island::request_redraw(should_redraw || is_surface_dirty || is_handled || island->should_redraw_);
+		Island::request_redraw(is_island_waiting || has_timer_run || is_surface_dirty || is_handled ||
+			island->should_redraw_);
 	}
 }
 
 void shutdown() {
+	OverviewWindow::shutdown();
 	SysInfoView::shutdown();
 	ClockView::shutdown();
 	StateManager::stop();
 	SpotifyBridge::shutdown();
 	Media::shutdown();
 	SysInfo::shutdown();
-	WmInfo::stop();
+	WmInfo::shutdown();
 	Worker::stop();
 	Shortcuts::stop();
 	CompositorEffects::stop();

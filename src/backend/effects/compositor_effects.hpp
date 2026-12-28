@@ -17,6 +17,9 @@ void start(Wayland::Surface& surface, float tint_alpha);
 /// @brief Closes the connection and frees its memory; rules already sent stay until the compositor reloads.
 void stop();
 
+/// @brief Returns true while the compositor clips blur to the alpha of every surface in the island's namespace.
+[[nodiscard]] bool is_blur_shaped();
+
 /// @brief Returns the fd to poll for compositor events, or -1.
 [[nodiscard]] int get_fd();
 

@@ -1,8 +1,10 @@
 #include "backend/wminfo/wminfo.hpp"
 
+#include <algorithm>
 #include <array>
 #include <span>
 #include <string_view>
+#include <utility>
 
 #include "backend/wminfo/detail.hpp"
 #include "backend/wminfo/detect.hpp"
@@ -194,8 +196,28 @@ constexpr Backend k_ext_workspace{
 
 constexpr auto k_absent_workspaces{Detail::absent_workspaces()};
 
-const Backend* backend{};
-void (*listener)(Update){};
+struct ClientState {
+	bool is_started{};
+	void (*listener)(Update){};
+};
+
+const Backend*        backend{};
+array<ClientState, 2> clients{}; // index is the Client
+
+ClientState& state_of(Client client) {
+	return clients[to_underlying(client)];
+}
+
+void notify_clients(Update changed) {
+	for(const ClientState& c : clients)
+		Detail::notify(c.listener, changed);
+}
+
+void stop_backend() {
+	if(backend)
+		backend->stop();
+	backend = nullptr;
+}
 
 // Backends to try in order. The compositor's own IPC comes first since it knows window counts; the generic
 // protocol is the fallback for everything else.
@@ -242,9 +264,10 @@ const Detection& get_detection() {
 
 }
 
-void start() {
+void start(Client client) {
 	if(backend) {
-		backend->start();
+		if(backend->start())
+			state_of(client).is_started = true;
 		return;
 	}
 
@@ -252,7 +275,8 @@ void start() {
 	for(const Backend* b : get_candidates(compositor)) {
 		if(b->start()) {
 			backend = b;
-			backend->set_listener(listener);
+			backend->set_listener(notify_clients);
+			state_of(client).is_started = true;
 			Log::logger(Log::LogLevel::Debug, "WmInfo: using the {} backend", b->name);
 			return;
 		}
@@ -260,10 +284,15 @@ void start() {
 	Log::logger(Log::LogLevel::Error, "WmInfo: no supported interface found for compositor {}", get_name(compositor));
 }
 
-void stop() {
-	if(backend)
-		backend->stop();
-	backend = nullptr;
+void stop(Client client) {
+	state_of(client).is_started = false;
+	if(ranges::none_of(clients, &ClientState::is_started))
+		stop_backend();
+}
+
+void shutdown() {
+	clients = {};
+	stop_backend();
 }
 
 bool is_active() {
@@ -279,10 +308,8 @@ void process() {
 		backend->process();
 }
 
-void set_listener(void (*l)(Update)) {
-	listener = l;
-	if(backend)
-		backend->set_listener(listener);
+void set_listener(Client client, void (*listener)(Update)) {
+	state_of(client).listener = listener;
 }
 
 span<const Monitor> get_monitors() {

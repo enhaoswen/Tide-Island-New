@@ -127,6 +127,7 @@ struct SurfaceDesc {
 	float             scale{1.f};
 	bool              accepts_input{true};      // false lets the pointer through to what is below
 	bool              is_opaque{};              // promises to draw every pixel with full alpha
+	bool              should_hold_keyboard{};   // while focusable, keep others from taking keyboard focus
 	bool              should_draw_hidden{true}; // keep animating, slowly, while the compositor shows no frames
 	PointerCallbacks  pointer{};
 	KeyboardCallbacks keyboard{};

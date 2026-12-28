@@ -98,13 +98,24 @@ struct Image {
 	PageVector<uint8_t> rgba;
 };
 
-/// @brief Detects the running window manager and connects to it. Logs and stays inactive when none is available,
-/// since the rest of the island still works without window info. Does nothing if already started.
-/// Needs Timer::init.
-void start();
+/// @brief The parts of the app that use window info at the same time, each with its own start, stop and listener.
+enum class Client : uint8_t {
+	Island,
+	Overview,
+};
 
-/// @brief Stops the active backend and closes its connection; later backends are unaffected.
-void stop();
+/// @brief Connects to the running window manager for `client`; clients share one connection. Logs and stays
+/// inactive when none is available, since the rest of the island still works without window info. Starting twice
+/// is the same as once.
+/// Needs Timer::init.
+void start(Client client);
+
+/// @brief Ends the use by `client`; the connection closes, and Windows stops, once no client is left. While
+/// another one is, whoever started Windows has to stop it.
+void stop(Client client);
+
+/// @brief Drops every client and listener and closes the connection.
+void shutdown();
 
 /// @brief Returns true between a successful start and stop.
 [[nodiscard]] bool is_active();
@@ -112,11 +123,12 @@ void stop();
 /// @brief Returns the event descriptor to poll with POLLIN, or -1 while stopped.
 [[nodiscard]] int get_fd();
 
-/// @brief Reads pending events and notifies the listener of changes.
+/// @brief Reads pending events and notifies the listeners of changes.
 void process();
 
-/// @brief Registers the listener invoked with what changed.
-void set_listener(void (*listener)(Update));
+/// @brief Sets the listener of `client`, invoked with what changed, or removes it with nullptr. Independent of
+/// start and stop; every client hears of every change.
+void set_listener(Client client, void (*listener)(Update));
 
 /// @brief Returns the enabled monitors; empty while stopped.
 [[nodiscard]] std::span<const Monitor> get_monitors();
@@ -182,8 +194,8 @@ void unwatch_all();
 [[nodiscard]] const Image* get_image(uint64_t address);
 
 // The actions below return false, after logging, if the compositor refused. A window that is already gone is
-// left to the next update. The moves are done on return: get_windows() has the new geometry and the listener
-// has been told.
+// left to the next update. The moves are done on return: get_windows() has the new geometry and the listeners
+// have been told.
 
 /// @brief Focuses a window and shows its workspace.
 bool focus(uint64_t address);
