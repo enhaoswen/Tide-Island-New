@@ -297,13 +297,15 @@ vector<string> tokens(string_view value) {
 	return result;
 }
 
-double similarity(string_view left, string_view right, bool is_title) {
-	const auto a{normalize(left, is_title)}, b{normalize(right, is_title)};
-	if(a.empty() || b.empty())
+Comparable::Comparable(string_view value, bool is_title) :
+	text_{normalize(value, is_title)}, tokens_{tokens(text_)} {}
+
+double similarity(const Comparable& left, const Comparable& right) {
+	if(left.text_.empty() || right.text_.empty())
 		return 0;
-	if(a == b)
+	if(left.text_ == right.text_)
 		return 1;
-	const auto aa{tokens(a)}, bb{tokens(b)};
+	const auto &aa{left.tokens_}, &bb{right.tokens_};
 	if(aa.empty() || bb.empty())
 		return 0;
 	size_t common{};
@@ -312,8 +314,8 @@ double similarity(string_view left, string_view right, bool is_title) {
 	return 2.0 * static_cast<double>(common) / static_cast<double>(aa.size() + bb.size());
 }
 
-bool has_tokens(string_view needle, string_view haystack) {
-	const auto a{tokens(normalize(needle))}, b{tokens(normalize(haystack))};
+bool has_tokens(const Comparable& needle, const Comparable& haystack) {
+	const auto &a{needle.tokens_}, &b{haystack.tokens_};
 	return !a.empty() && includes(b.begin(), b.end(), a.begin(), a.end());
 }
 

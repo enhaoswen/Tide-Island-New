@@ -159,7 +159,6 @@ void Http::pump() {
 		set(CURLOPT_USERAGENT, "TideIsland-lyricsmpris/3.0");
 		set(CURLOPT_WRITEFUNCTION, &Http::write_callback);
 		set(CURLOPT_WRITEDATA, transfer.get());
-		set(CURLOPT_PRIVATE, transfer.get());
 		set(CURLOPT_TIMEOUT_MS, timeout_ms_);
 		set(CURLOPT_CONNECTTIMEOUT_MS, min(timeout_ms_, 3000L));
 		set(CURLOPT_NOSIGNAL, 1L);

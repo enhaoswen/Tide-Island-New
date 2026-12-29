@@ -273,16 +273,20 @@ string_view provider_name(Provider provider) {
 	return {};
 }
 
-Evaluation evaluate(const TrackQuery& query, const Candidate& candidate) {
+PreparedQuery::PreparedQuery(TrackQuery track) :
+	track_{std::move(track)}, title_{track_.title_, true}, artist_{track_.artist_}, album_{track_.album_, true},
+	version_flags_{version_flags(track_.title_ + ' ' + track_.album_)} {}
+
+Evaluation evaluate(const PreparedQuery& query, const Candidate& candidate) {
 	Evaluation result{};
-	if(normalize(query.title_, true).empty())
+	if(query.title_.text_.empty())
 		return result;
-	const auto query_flags{version_flags(query.title_ + ' ' + query.album_)};
+	const auto& track{query.track_};
 	// A provider's instrumental flag means this recording has no vocals;
 	// its title need not explicitly contain "instrumental". Explicit alternate
 	// versions in the title/album still participate in mismatch rejection.
 	const auto candidate_flags{version_flags(candidate.title_ + ' ' + candidate.album_)};
-	if((candidate_flags & ~query_flags) != 0)
+	if((candidate_flags & ~query.version_flags_) != 0)
 		return result;
 	auto evidence{metadata(candidate.synced_)};
 	if(evidence.title_.empty() && evidence.artist_.empty())
@@ -293,7 +297,7 @@ Evaluation evaluate(const TrackQuery& query, const Candidate& candidate) {
 		{candidate.is_trusted_ ? string_view(candidate.title_) : string_view{}, string_view(evidence.title_)}) {
 		if(trim(value).empty())
 			continue;
-		const auto score{similarity(query.title_, value, true)};
+		const auto score{similarity(query.title_, Comparable{value, true})};
 		if(score < 0.72)
 			return result;
 		title     = max(title, score);
@@ -301,38 +305,39 @@ Evaluation evaluate(const TrackQuery& query, const Candidate& candidate) {
 	}
 	if(!has_title)
 		return result;
-	if(!trim(query.artist_).empty()) {
+	if(!trim(track.artist_).empty()) {
 		for(const auto value :
 			{candidate.is_trusted_ ? string_view(candidate.artist_) : string_view{}, string_view(evidence.artist_)}) {
 			if(trim(value).empty())
 				continue;
-			auto       score{similarity(query.artist_, value, false)};
-			const bool is_listed{has_tokens(query.artist_, value)};
-			if(score < 0.60 && !is_listed && has_comparable_script(query.artist_, value))
+			const Comparable prepared{value};
+			auto             score{similarity(query.artist_, prepared)};
+			const bool       is_listed{has_tokens(query.artist_, prepared)};
+			if(score < 0.60 && !is_listed && has_comparable_script(track.artist_, value))
 				return result;
 			if(is_listed)
 				score = max(score, 0.92);
 			artist = max(artist, score);
 		}
 	}
-	if(!query.album_.empty()) {
+	if(!track.album_.empty()) {
 		if(candidate.is_trusted_)
-			album = similarity(query.album_, candidate.album_, true);
-		album = max(album, similarity(query.album_, evidence.album_, true));
+			album = similarity(query.album_, Comparable{candidate.album_, true});
+		album = max(album, similarity(query.album_, Comparable{evidence.album_, true}));
 	}
 	result.score_ = static_cast<int>(lround(title * 60 + artist * 25));
 	if(album >= 0.6)
 		result.score_ += static_cast<int>(lround(album * 8));
-	if(query.duration_) {
+	if(track.duration_) {
 		if(candidate.duration_) {
-			const auto delta{abs((*query.duration_ - *candidate.duration_).count())};
-			const bool is_versioned{(query_flags | candidate_flags) != 0};
+			const auto delta{abs((*track.duration_ - *candidate.duration_).count())};
+			const bool is_versioned{(query.version_flags_ | candidate_flags) != 0};
 			const auto tolerance = max<int64_t>(is_versioned ? 30000 : 15000,
-				static_cast<int64_t>(static_cast<double>(query.duration_->count()) * (is_versioned ? 0.15 : 0.08)));
+				static_cast<int64_t>(static_cast<double>(track.duration_->count()) * (is_versioned ? 0.15 : 0.08)));
 			if(delta > tolerance)
 				return {};
 			result.score_ += delta <= 2000 ? 20 : delta <= 5000 ? 15 : delta <= 10000 ? 10 : 5;
-		} else if(*query.duration_ < Milliseconds{90000})
+		} else if(*track.duration_ < Milliseconds{90000})
 			return {};
 	}
 	if(!candidate.synced_.empty() || !candidate.resource_id_.empty())
@@ -344,7 +349,7 @@ Evaluation evaluate(const TrackQuery& query, const Candidate& candidate) {
 	result.is_accepted_ = result.score_ >=
 		((!candidate.synced_.empty() || candidate.is_instrumental_ || !candidate.resource_id_.empty()) ? 72 : 68);
 	result.is_high_confidence_ = result.is_accepted_ && result.score_ >= 92 && title >= 0.92 &&
-		(trim(query.artist_).empty() || artist >= 0.9) && (!query.duration_ || candidate.duration_);
+		(trim(track.artist_).empty() || artist >= 0.9) && (!track.duration_ || candidate.duration_);
 	return result;
 }
 

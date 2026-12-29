@@ -155,7 +155,7 @@ void Resolver::start(TrackQuery query, string_view inline_lyrics, string_view me
 		best_synced_score_ = -1;
 		retry_at_.reset();
 	}
-	query_ = std::move(query);
+	query_ = PreparedQuery{std::move(query)};
 	++attempts_;
 	state_                   = SearchState::Searching;
 	has_successful_response_ = false;
@@ -168,7 +168,7 @@ void Resolver::start(TrackQuery query, string_view inline_lyrics, string_view me
 		local(media_url);
 	if(state_ == SearchState::Finished)
 		return;
-	if(trim(query_.title_).empty() || !ensure_http())
+	if(trim(query_.track_.title_).empty() || !ensure_http())
 		complete();
 	else
 		next_provider();
@@ -179,7 +179,7 @@ void Resolver::schedule(Stage stage, Candidate candidate) {
 	if(!http_)
 		return;
 	const auto id{++next_id_};
-	auto       request{provider_request(id, stage, query_, candidate, options_.musixmatch_api_key_)};
+	auto       request{provider_request(id, stage, query_.track_, candidate, options_.musixmatch_api_key_)};
 	if(http_->enqueue(std::move(request)))
 		jobs_.emplace(id, Job{stage, std::move(candidate)});
 	else {
@@ -215,10 +215,10 @@ void Resolver::next_provider() {
 			case Provider::Musixmatch:
 				if(options_.musixmatch_api_key_.empty())
 					continue;
-				metadata.title_    = query_.title_;
-				metadata.artist_   = query_.artist_;
-				metadata.album_    = query_.album_;
-				metadata.duration_ = query_.duration_;
+				metadata.title_    = query_.track_.title_;
+				metadata.artist_   = query_.track_.artist_;
+				metadata.album_    = query_.track_.album_;
+				metadata.duration_ = query_.track_.duration_;
 				followup_          = Stage::MusixmatchPlain;
 				schedule(Stage::MusixmatchSubtitle, std::move(metadata));
 				break;
@@ -371,10 +371,10 @@ expected<void, Error> Resolver::process(span<const pollfd> ready, Clock::time_po
 			Candidate candidate{};
 			candidate.provider_ = options_.providers_[provider_index_ - 1];
 			if(candidate.provider_ == Provider::Musixmatch) {
-				candidate.title_    = query_.title_;
-				candidate.artist_   = query_.artist_;
-				candidate.album_    = query_.album_;
-				candidate.duration_ = query_.duration_;
+				candidate.title_    = query_.track_.title_;
+				candidate.artist_   = query_.track_.artist_;
+				candidate.album_    = query_.track_.album_;
+				candidate.duration_ = query_.track_.duration_;
 			}
 			schedule(stage, std::move(candidate));
 		} else

@@ -220,10 +220,12 @@ void run() {
 			Renderer::end_frame();
 
 			// Opt-in test hook: reclaim NVIDIA compiler pages once the first frame is out.
-			static bool has_reclaimed{false};
-			if(const char* value{getenv("TIDE_NVIDIA_RECLAIM_COMPILER")};
-				!has_reclaimed && value && string_view(value) == "1") {
-				has_reclaimed = true;
+			static bool should_reclaim{[] {
+				const char* value{getenv("TIDE_NVIDIA_RECLAIM_COMPILER")};
+				return value && string_view(value) == "1";
+			}()};
+			if(should_reclaim) {
+				should_reclaim = false;
 				DriverMemory::release_idle_compiler_pages();
 			}
 		}

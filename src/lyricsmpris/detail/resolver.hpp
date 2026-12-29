@@ -77,7 +77,7 @@ private:
 
 	const Options&                    options_;
 	std::unique_ptr<Http>             http_{};
-	TrackQuery                        query_{};
+	PreparedQuery                     query_{};
 	Lyrics                            document_, best_synced_;
 	int                               best_synced_score_{-1};
 	int                               best_plain_score_{-1};

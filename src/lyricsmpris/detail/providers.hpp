@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "http.hpp"
+#include "normalize.hpp"
 
 namespace LyricsMpris::Detail {
 
@@ -34,6 +35,17 @@ struct TrackQuery {
 	std::optional<Milliseconds> duration_{};
 };
 
+/// @brief A track query with everything candidates are compared against worked out once.
+struct PreparedQuery {
+	TrackQuery track_{};
+	Comparable title_{}, artist_{}, album_{};
+	unsigned   version_flags_{};
+
+	PreparedQuery() = default;
+	/// @brief Prepares a query for comparing candidates.
+	explicit PreparedQuery(TrackQuery track);
+};
+
 /// @brief A lyrics candidate returned by a provider.
 struct Candidate {
 	Provider                    provider_{Provider::Lrclib};
@@ -55,7 +67,7 @@ struct Evaluation {
 /// @brief Returns the stable name of a provider.
 std::string_view provider_name(Provider provider);
 /// @brief Scores a candidate against the track query.
-Evaluation evaluate(const TrackQuery& query, const Candidate& candidate);
+Evaluation evaluate(const PreparedQuery& query, const Candidate& candidate);
 /// @brief Parses provider payloads into candidates.
 std::expected<std::vector<Candidate>, std::string>
 parse_candidates(std::string_view payload, Provider provider, Stage stage);

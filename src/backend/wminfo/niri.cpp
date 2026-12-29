@@ -10,6 +10,7 @@
 #include <map>
 #include <memory_resource>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -286,56 +287,63 @@ void activate(uint64_t id, bool is_focused) {
 		target->is_focused = true;
 }
 
-bool handle_event(string_view line) {
+// What events left out of date.
+struct Stale {
+	bool has_workspaces_{}; // also when a window opens, closes or moves: workspaces count their windows
+	bool has_focus_{};
+};
+
+void handle_event(string_view line, Stale& stale) {
 	Niri::Raw::Event event;
 	if(const auto error{glz::read<k_read_opts>(event, line)}) {
 		Log::logger(Log::LogLevel::Warning, "Niri: bad event: {}", glz::format_error(error, line));
-		return false;
+		return;
 	}
 
-	bool is_changed{};
 	if(event.workspaces_changed) {
-		raw_workspaces.assign(event.workspaces_changed->workspaces.begin(), event.workspaces_changed->workspaces.end());
+		raw_workspaces.assign_range(event.workspaces_changed->workspaces | views::as_rvalue);
 		refresh_outputs();
-		has_workspaces = true;
-		is_changed     = true;
+		has_workspaces        = true;
+		stale.has_workspaces_ = true;
 	}
 	if(event.workspace_activated) {
 		activate(event.workspace_activated->id, event.workspace_activated->focused);
-		is_changed = true;
+		stale.has_workspaces_ = true;
 	}
 	if(event.windows_changed) {
-		raw_windows.assign(event.windows_changed->windows.begin(), event.windows_changed->windows.end());
+		raw_windows.assign_range(event.windows_changed->windows | views::as_rvalue);
 		has_windows = true;
-		is_changed  = true;
+		stale       = {.has_workspaces_ = true, .has_focus_ = true};
 	}
 	if(event.window_opened_or_changed) {
-		const auto& win{event.window_opened_or_changed->window};
+		auto& win{event.window_opened_or_changed->window};
 		if(win.is_focused)
 			focus_window(win.id);
-		if(const auto it{ranges::find(raw_windows, win.id, &Niri::Raw::Window::id)}; it != raw_windows.end())
-			*it = win;
+		const auto it{ranges::find(raw_windows, win.id, &Niri::Raw::Window::id)};
+		if(it == raw_windows.end() || it->workspace_id != win.workspace_id)
+			stale.has_workspaces_ = true;
+		stale.has_focus_ = true;
+		if(it != raw_windows.end())
+			*it = std::move(win);
 		else
-			raw_windows.push_back(win);
-		is_changed = true;
+			raw_windows.push_back(std::move(win));
 	}
 	if(event.window_closed) {
 		erase_if(raw_windows, [id{event.window_closed->id}](const auto& w) { return w.id == id; });
-		is_changed = true;
+		stale = {.has_workspaces_ = true, .has_focus_ = true};
 	}
 	if(event.window_focus_changed) {
 		focus_window(event.window_focus_changed->id);
-		is_changed = true;
+		stale.has_focus_ = true;
 	}
-	return is_changed;
 }
 
-bool read_events(bool& is_changed) {
+bool read_events(Stale& stale) {
 	const bool is_open{read_available(event_fd, line_buffer, "Niri")};
 
 	size_t start{};
 	for(size_t end; (end = line_buffer.find('\n', start)) != string::npos; start = end + 1)
-		is_changed = handle_event(string_view{line_buffer}.substr(start, end - start)) || is_changed;
+		handle_event(string_view{line_buffer}.substr(start, end - start), stale);
 	line_buffer.erase(0, start);
 	if(line_buffer.size() > k_max_line) {
 		Log::logger(Log::LogLevel::Warning, "Niri: dropping an event line over {} bytes", k_max_line);
@@ -371,7 +379,7 @@ bool start() {
 	}
 
 	const auto deadline{steady_clock::now() + k_snapshot_timeout};
-	bool       is_changed{};
+	Stale      stale{};
 	while(!has_workspaces || !has_windows) {
 		const auto left{duration_cast<milliseconds>(deadline - steady_clock::now())};
 		if(left <= milliseconds{})
@@ -382,7 +390,7 @@ bool start() {
 			continue;
 		if(ready <= 0)
 			break;
-		if(!read_events(is_changed)) {
+		if(!read_events(stale)) {
 			stop();
 			return false;
 		}
@@ -428,14 +436,18 @@ void process() {
 	if(event_fd == -1)
 		return;
 
-	bool is_changed{};
-	if(!read_events(is_changed)) {
+	Stale stale{};
+	if(!read_events(stale)) {
 		stop();
 		notify(listener, Update::Active | Update::Workspaces | Update::Focus);
 		return;
 	}
-	if(is_changed)
-		notify(listener, rebuild() | refresh_focus());
+	Update update{Update::None};
+	if(stale.has_workspaces_)
+		update = update | rebuild();
+	if(stale.has_focus_)
+		update = update | refresh_focus();
+	notify(listener, update);
 }
 
 void set_listener(void (*l)(Update)) {
