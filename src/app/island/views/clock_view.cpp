@@ -1,22 +1,25 @@
 #include "app/island/views/clock_view.hpp"
 
 #include <chrono>
+#include <optional>
 #include <string>
 
 #include "app/API.hpp"
 #include "app/island/views/widgets.hpp"
 #include "backend/timer.hpp"
+#include "graphics/text.hpp"
 #include "utils/log.hpp"
 
 using namespace std;
 
 namespace {
 
-Object::Context*   context{};
-Object::Handle     time_text{};
-Timer::EventHandle next_tick{};
-bool               is_running{};
-string             last{};
+Object::Context*     context{};
+optional<Text::Font> font{};
+Object::Handle       time_text{};
+Timer::EventHandle   next_tick{};
+bool                 is_running{};
+string               last{};
 
 void update() {
 	string const time{Widgets::format_time()};
@@ -49,12 +52,7 @@ void schedule_next_tick() {
 }
 
 namespace ClockView {
-void start(Object::Context& ctx, Object::Handle bg, FontHandle font, std::source_location location) {
-	if(!font.id_) {
-		Log::logger(Log::LogLevel::Error, "{}:{}: Invalid font id", location.file_name(), location.line());
-		return;
-	}
-
+void start(Object::Context& ctx, Object::Handle bg, std::source_location location) {
 	if(!bg) {
 		Log::logger(Log::LogLevel::Error, "{}:{}: Invalid root", location.file_name(), location.line());
 		return;
@@ -63,9 +61,10 @@ void start(Object::Context& ctx, Object::Handle bg, FontHandle font, std::source
 	stop();
 
 	context = &ctx;
+	font.emplace(Widgets::k_font_family, 18, Text::Weight::Bold);
 
 	time_text = ctx.create_text(bg, {});
-	ctx.text(time_text).set_font(font).set_color(Color::k_white);
+	ctx.text(time_text).set_font(*font).set_color(Color::k_white);
 
 	Object::LayoutData layout{};
 	layout.align_   = Object::Alignment::Center;
@@ -86,6 +85,7 @@ void stop() {
 		context->destroy(time_text);
 		time_text = {};
 	}
+	font.reset();
 }
 
 bool is_alive() {

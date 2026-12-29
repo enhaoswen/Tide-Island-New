@@ -9,7 +9,7 @@ namespace CustomView {
 /// @brief Builds the page inside `page`, a zero-width group whose x is the page center, and starts refreshing.
 /// Readings refresh together, every `custom_interval` seconds from the settings; workspaces and the focused
 /// window follow the window manager. `on_resize` runs whenever a refresh changes the width.
-void start(Object::Context& ctx, Object::Handle page, FontHandle font, void (*on_resize)());
+void start(Object::Context& ctx, Object::Handle page, void (*on_resize)());
 
 /// @brief Stops refreshing and destroys the page's nodes.
 void stop();

@@ -1,7 +1,6 @@
 #include "app/API.hpp"
 #include "app/state_manager.hpp"
 #include "utils/log.hpp"
-#include "utils/struct.hpp"
 
 using namespace std;
 
@@ -35,15 +34,7 @@ int main([[maybe_unused]] int argc, char** argv) {
 
 	Api::init();
 
-	const StateManager::Resources resources{
-		.main_font_ = Api::load_font("Sans Serif", 18, Text::Weight::Bold),
-		.title_     = Api::load_font("Sans Serif", 16, Text::Weight::Bold),
-		.artist_    = Api::load_font("Sans Serif", 14, Text::Weight::Medium),
-		.time_      = Api::load_font("Sans Serif", 12, Text::Weight::Medium),
-		.label_     = Api::load_font("Sans Serif", 15, Text::Weight::Bold),
-	};
-
-	StateManager::init(resources);
+	StateManager::init();
 	StateManager::collapse();
 
 	Api::run();

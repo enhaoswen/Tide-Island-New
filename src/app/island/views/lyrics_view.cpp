@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -43,12 +44,12 @@ struct Nodes {
 	array<Handle, k_bar_count> bars_{};
 };
 
-Object::Context* context{};
-FontHandle       font{};
-Nodes            n{};
-string           shown{};
-float            line_top{}; // every line is centered on the page by its font's line, whatever its letters
-float            width{Widgets::k_page_min_width};
+Object::Context*     context{};
+optional<Text::Font> font{};
+Nodes                n{};
+string               shown{};
+float                line_top{}; // every line is centered on the page by its font's line, whatever its letters
+float                width{Widgets::k_page_min_width};
 
 [[nodiscard]] string get_lyric_text() {
 	const auto* s{Media::get_state()};
@@ -70,7 +71,7 @@ void update_line(bool should_slide) {
 	if(is_sliding)
 		swap(n.line_, n.previous_);
 
-	const string fitted{Widgets::elide(shown, font, Widgets::k_page_max_width - k_chrome)};
+	const string fitted{Widgets::elide(shown, *font, Widgets::k_page_max_width - k_chrome)};
 	context->text(n.line_.h_).set_text(fitted);
 	n.line_.width_ = context->text(n.line_.h_).get_texture_width();
 	width          = clamp(ceil(n.line_.width_) + k_chrome, Widgets::k_page_min_width, Widgets::k_page_max_width);
@@ -112,13 +113,13 @@ void arrange(bool should_animate) {
 
 namespace LyricsView {
 
-void start(Object::Context& ctx, Handle page, FontHandle arg_font) {
+void start(Object::Context& ctx, Handle page) {
 	context = &ctx;
-	font    = arg_font;
 	n       = {};
 	shown   = {};
+	font.emplace(Widgets::k_font_family, 16, Text::Weight::Bold);
 
-	const Text::Metrics m{Text::get_metrics(font)};
+	const Text::Metrics m{Text::get_metrics(*font)};
 	line_top = (Widgets::k_page_height - m.ascender_ - m.descender_) * .5f;
 
 	constexpr Frame cover{0.f, (Widgets::k_page_height - k_cover) * .5f, k_cover, k_cover};
@@ -128,8 +129,8 @@ void start(Object::Context& ctx, Handle page, FontHandle arg_font) {
 	n.viewport_ = ctx.create_group(page,
 		Frame{.x_ = 0.f, .y_ = 0.f, .width_ = Widgets::k_page_min_width - k_chrome, .height_ = Widgets::k_page_height});
 	ctx.set_clip(n.viewport_, true);
-	n.line_.h_     = Widgets::make_text(ctx, n.viewport_, font, Color::k_white);
-	n.previous_.h_ = Widgets::make_text(ctx, n.viewport_, font, Color::k_white);
+	n.line_.h_     = Widgets::make_text(ctx, n.viewport_, *font, Color::k_white);
+	n.previous_.h_ = Widgets::make_text(ctx, n.viewport_, *font, Color::k_white);
 
 	n.cava_ = Widgets::make_bars(ctx,
 		page,
@@ -145,6 +146,7 @@ void stop() {
 	for(const Handle h : {n.cover_, n.viewport_, n.cava_})
 		if(h)
 			context->destroy(h);
+	font.reset();
 	n = {};
 	shown.clear();
 }

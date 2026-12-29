@@ -46,7 +46,6 @@ struct Pose {
 };
 
 Object::Context* context{};
-SwipeView::Fonts fonts{};
 
 void (*on_page)(StateType){};
 
@@ -164,7 +163,7 @@ void update_bars() {
 // Only the pages that can be seen are alive, like the other views: a hidden page is stopped, not just made transparent.
 void show_clock() {
 	if(!ClockView::is_alive())
-		ClockView::start(*context, s->n_.clock_, fonts.clock_);
+		ClockView::start(*context, s->n_.clock_);
 }
 
 void on_custom_resize() {
@@ -178,13 +177,13 @@ void on_custom_resize() {
 
 void show_custom() {
 	if(!CustomView::is_alive())
-		CustomView::start(*context, s->n_.custom_, fonts.clock_, on_custom_resize);
+		CustomView::start(*context, s->n_.custom_, on_custom_resize);
 }
 
 void show_lyrics() {
 	if(LyricsView::is_alive())
 		return;
-	LyricsView::start(*context, s->n_.lyrics_, fonts.text_);
+	LyricsView::start(*context, s->n_.lyrics_);
 	LyricsView::refresh_artwork();
 	LyricsView::refresh(false, false);
 	update_bars();
@@ -371,9 +370,8 @@ void build() {
 
 namespace SwipeView {
 
-void init(Object::Context& ctx, const Fonts& arg_fonts, void (*arg_on_page)(StateType)) {
+void init(Object::Context& ctx, void (*arg_on_page)(StateType)) {
 	context = &ctx;
-	fonts   = arg_fonts;
 	on_page = arg_on_page;
 }
 

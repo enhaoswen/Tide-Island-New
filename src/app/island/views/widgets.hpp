@@ -12,6 +12,8 @@
 // Building blocks shared by the collapsed pages.
 namespace Widgets {
 
+inline constexpr std::string_view k_font_family{"Sans Serif"};
+
 inline constexpr float k_page_height{38.f};
 inline constexpr float k_page_min_width{220.f};
 inline constexpr float k_page_max_width{640.f};

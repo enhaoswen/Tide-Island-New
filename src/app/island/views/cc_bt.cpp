@@ -63,14 +63,14 @@ struct Nodes {
 	array<Row, k_rows>           rows_{};
 };
 
-ControlCenter::Fonts fonts{};
-Object::Context*     context{};
-Handle               root{};
-Nodes                n{};
-optional<bool>       shown_on{};
-bool                 has_scanned{};
-size_t               used_rows{};
-float                scroll_y{};
+optional<ControlCenter::Fonts> fonts{}; // loaded while the page is open
+Object::Context*               context{};
+Handle                         root{};
+Nodes                          n{};
+optional<bool>                 shown_on{};
+bool                           has_scanned{};
+size_t                         used_rows{};
+float                          scroll_y{};
 
 void (*on_back)(){};
 
@@ -105,7 +105,7 @@ Handle make_box(Handle parent, const Object::LayoutData& layout) {
 }
 
 Handle make_label(Handle parent, string_view text) {
-	const Handle h{Widgets::make_text(*context, parent, fonts.caption_font, k_dim)};
+	const Handle h{Widgets::make_text(*context, parent, fonts->caption_font, k_dim)};
 	context->text(h).set_text(text);
 	return h;
 }
@@ -198,7 +198,7 @@ void show_device(Row& r, const Bluetooth::Device& d, string_view note, float nam
 	r.address = d.address;
 	if(r.shown_name != d.name) {
 		r.shown_name = d.name;
-		context->text(r.name).set_text(Widgets::elide(d.name, fonts.label_font, name_max));
+		context->text(r.name).set_text(Widgets::elide(d.name, fonts->label_font, name_max));
 	}
 	if(r.shown_note != note) {
 		r.shown_note = note;
@@ -313,7 +313,7 @@ void build_header() {
 	context->on_click(back, on_back_click);
 	const Handle chevron{make_icon(back, "chevron", 14.f, Color::k_white)};
 	context->image(chevron).set_uv({.u0_ = 1.f, .v0_ = 0.f, .u1_ = 0.f, .v1_ = 1.f});
-	context->text(Widgets::make_text(*context, left, fonts.major_font, Color::k_white)).set_text("Bluetooth");
+	context->text(Widgets::make_text(*context, left, fonts->major_font, Color::k_white)).set_text("Bluetooth");
 
 	n.track_ = context->create_rect(header,
 		Object::RectDesc{.frame_  = {.width_ = k_track_w, .height_ = k_track_h}, .color_ = k_track_off,
@@ -340,8 +340,8 @@ void build_connected() {
 
 		const Handle text{make_box(r.box, {.spacing_ = 2.f, .dir_ = Object::Direction::Column})};
 		context->set_size_mode(text, Object::Axis::Horizontal, Object::SizeMode::Grow);
-		r.name = Widgets::make_text(*context, text, fonts.label_font, Color::k_white);
-		r.note = Widgets::make_text(*context, text, fonts.caption_font, k_dim);
+		r.name = Widgets::make_text(*context, text, fonts->label_font, Color::k_white);
+		r.note = Widgets::make_text(*context, text, fonts->caption_font, k_dim);
 
 		r.button = context->create_rect(r.box,
 			Object::RectDesc{
@@ -352,7 +352,7 @@ void build_connected() {
 		context->set_layout(r.button, {.align_ = Object::Alignment::Center, .justify_ = Object::Justify::Center});
 		context->set_tag(r.button, static_cast<uint32_t>(k_rows + i));
 		context->on_click(r.button, on_row_click);
-		context->text(Widgets::make_text(*context, r.button, fonts.caption_font, Color::k_white)).set_text("Disconnect");
+		context->text(Widgets::make_text(*context, r.button, fonts->caption_font, Color::k_white)).set_text("Disconnect");
 	}
 }
 
@@ -399,18 +399,18 @@ void build_others() {
 
 		const Handle name_box{make_box(r.box, {})};
 		context->set_size_mode(name_box, Object::Axis::Horizontal, Object::SizeMode::Grow);
-		r.name = Widgets::make_text(*context, name_box, fonts.label_font, Color::k_white);
-		r.note = Widgets::make_text(*context, r.box, fonts.caption_font, k_dim);
+		r.name = Widgets::make_text(*context, name_box, fonts->label_font, Color::k_white);
+		r.note = Widgets::make_text(*context, r.box, fonts->caption_font, k_dim);
 	}
 }
 
 }
 
-void CcBT::start(Object::Context& ctx, Handle page, ControlCenter::Fonts arg_fonts, void (*arg_on_back)()) {
+void CcBT::start(Object::Context& ctx, Handle page, void (*arg_on_back)()) {
 	context = &ctx;
 	root    = page;
-	fonts   = arg_fonts;
 	on_back = arg_on_back;
+	fonts.emplace();
 
 	Bluetooth::start();
 	Bluetooth::set_listener(on_bt);
@@ -440,6 +440,7 @@ void CcBT::stop() {
 	Bluetooth::stop();
 	context->destroy(n.content_);
 	context->clear_layout(root);
+	fonts.reset();
 	n = {};
 	shown_on.reset();
 	has_scanned = false;

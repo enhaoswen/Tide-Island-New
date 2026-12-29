@@ -62,17 +62,18 @@ struct Nodes {
 	array<Row, k_rows> rows_{};
 };
 
-ControlCenter::Fonts fonts{};
-Object::Context*     context{};
-Handle               root{};
-Nodes                n{};
-optional<bool>       shown_on{};
-TextField            password{};
-string               prompt_ssid{}; // network the password prompt is for; empty while it is closed
-string               joining{};     // network last asked to join
-bool                 has_scanned{};
-size_t               used_rows{};
-float                scroll_y{};
+optional<ControlCenter::Fonts> fonts{}; // loaded while the page is open
+Object::Context*               context{};
+Handle                         root{};
+Nodes                          n{};
+optional<bool>                 shown_on{};
+TextField                      password{};
+string                         prompt_ssid{}; // network the password prompt is for; empty while it is closed
+string                         joining{};     // network last asked to join
+bool                           has_scanned{};
+size_t                         used_rows{};
+float                          scroll_y{};
+
 void (*on_back)(){};
 
 using Utils::release;
@@ -106,7 +107,7 @@ Handle make_box(Handle parent, const Object::LayoutData& layout) {
 }
 
 Handle make_label(Handle parent, string_view text) {
-	const Handle h{Widgets::make_text(*context, parent, fonts.caption_font, k_dim)};
+	const Handle h{Widgets::make_text(*context, parent, fonts->caption_font, k_dim)};
 	context->text(h).set_text(text);
 	return h;
 }
@@ -150,7 +151,7 @@ void update_current(const Wifi::State& st) {
 	context->set_visible(n.current_row_, has_current);
 	if(!has_current)
 		return;
-	context->text(n.current_name_).set_text(Widgets::elide(st.ssid, fonts.label_font, k_text_max));
+	context->text(n.current_name_).set_text(Widgets::elide(st.ssid, fonts->label_font, k_text_max));
 	context->text(n.current_status_)
 		.set_text(st.status == Wifi::Status::Connected ? "Connected" : "Connecting…");
 }
@@ -203,7 +204,7 @@ void update_rows(bool is_on) {
 			Row& r{n.rows_[used++]};
 			if(r.ssid != net.ssid) {
 				r.ssid = net.ssid;
-				context->text(r.name).set_text(Widgets::elide(r.ssid, fonts.label_font, k_text_max));
+				context->text(r.name).set_text(Widgets::elide(r.ssid, fonts->label_font, k_text_max));
 			}
 			const int level{level_of(net.strength)};
 			if(r.level != level) {
@@ -257,12 +258,12 @@ void on_password(string_view pass) {
 void open_prompt(string_view ssid) {
 	prompt_ssid = ssid;
 	context->text(n.prompt_label_)
-		.set_text(Widgets::elide(format("Password for {}", ssid), fonts.caption_font, k_width - 2.f * k_padding));
+		.set_text(Widgets::elide(format("Password for {}", ssid), fonts->caption_font, k_width - 2.f * k_padding));
 	context->set_visible(n.prompt_, true);
 	password.start(*context,
 		n.prompt_,
 		{
-			.font_        = fonts.label_font,
+			.font_        = fonts->label_font,
 			.placeholder_ = "Password",
 			.width_       = k_width - 2.f * k_padding,
 			.is_password_ = true,
@@ -355,7 +356,7 @@ void build_header() {
 	context->on_click(back, on_back_click);
 	const Handle chevron{make_icon(back, "chevron", 14.f, Color::k_white)};
 	context->image(chevron).set_uv({.u0_ = 1.f, .v0_ = 0.f, .u1_ = 0.f, .v1_ = 1.f});
-	context->text(Widgets::make_text(*context, left, fonts.major_font, Color::k_white)).set_text("Wi-Fi");
+	context->text(Widgets::make_text(*context, left, fonts->major_font, Color::k_white)).set_text("Wi-Fi");
 
 	n.track_ = context->create_rect(header,
 		Object::RectDesc{.frame_ = {.width_ = k_track_w, .height_ = k_track_h}, .color_ = k_track_off, .radius_ = k_track_h / 2.f});
@@ -376,8 +377,8 @@ void build_current() {
 
 	const Handle text{make_box(n.current_row_, {.spacing_ = 2.f, .dir_ = Object::Direction::Column})};
 	context->set_size_mode(text, Object::Axis::Horizontal, Object::SizeMode::Grow);
-	n.current_name_   = Widgets::make_text(*context, text, fonts.label_font, Color::k_white);
-	n.current_status_ = Widgets::make_text(*context, text, fonts.caption_font, k_dim);
+	n.current_name_   = Widgets::make_text(*context, text, fonts->label_font, Color::k_white);
+	n.current_status_ = Widgets::make_text(*context, text, fonts->caption_font, k_dim);
 
 	make_icon(n.current_row_, "check", k_mark, k_accent);
 }
@@ -432,18 +433,18 @@ void build_others() {
 
 		const Handle name_box{make_box(r.box, {})};
 		context->set_size_mode(name_box, Object::Axis::Horizontal, Object::SizeMode::Grow);
-		r.name = Widgets::make_text(*context, name_box, fonts.label_font, Color::k_white);
+		r.name = Widgets::make_text(*context, name_box, fonts->label_font, Color::k_white);
 		r.lock = make_icon(r.box, "lock", k_mark, k_faint);
 	}
 }
 
 }
 
-void CcWifi::start(Object::Context& ctx, Handle page, ControlCenter::Fonts arg_fonts, void (*arg_on_back)()) {
+void CcWifi::start(Object::Context& ctx, Handle page, void (*arg_on_back)()) {
 	context = &ctx;
 	root    = page;
-	fonts   = arg_fonts;
 	on_back = arg_on_back;
+	fonts.emplace();
 
 	Wifi::start();
 	Wifi::set_listener(on_wifi);
@@ -475,6 +476,7 @@ void CcWifi::stop() {
 	scroll_y    = 0.f;
 	context->destroy(n.content_);
 	context->clear_layout(root);
+	fonts.reset();
 	for(Row& r : n.rows_)
 		release(r.ssid);
 	n = {};

@@ -8,15 +8,9 @@
 // Collapsed island: the clock, with lyrics (drag right) and the custom page (drag left).
 namespace SwipeView {
 
-/// @brief Font handles used by the collapsed pages.
-struct Fonts {
-	FontHandle clock_{};
-	FontHandle text_{};
-};
-
-/// @brief Registers the context, fonts and page callback.
+/// @brief Registers the context and page callback.
 /// `on_page` runs when a swipe settles or the shown page changes width.
-void init(Object::Context& ctx, const Fonts& fonts, void (*on_page)(StateType));
+void init(Object::Context& ctx, void (*on_page)(StateType));
 
 /// @brief Builds the pages on the background, showing `page` (Clock, Lyrics or Custom).
 void start(Object::Handle bg, StateType page);

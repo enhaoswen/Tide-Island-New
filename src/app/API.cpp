@@ -6,13 +6,14 @@
 #include <string_view>
 #include <utility>
 
+#include "app/main_loop.hpp"
+#include "app/settings.hpp"
+#include "app/state_manager.hpp"
 #include "app/island/island.hpp"
 #include "app/island/views/clock_view.hpp"
 #include "app/island/views/sysinfo.hpp"
-#include "app/main_loop.hpp"
 #include "app/overview/overview.hpp"
-#include "app/settings.hpp"
-#include "app/state_manager.hpp"
+#include "app_luancher/luancher.hpp"
 #include "backend/timer.hpp"
 #include "backend/wayland.hpp"
 #include "backend/worker.hpp"
@@ -171,10 +172,6 @@ void unload_font(FontHandle font) {
 	Text::unload_font(font);
 }
 
-void release_font_fallbacks() {
-	Text::release_fallbacks();
-}
-
 const Island::IslandState& get_island() {
 	return *island;
 }
@@ -194,7 +191,6 @@ void run() {
 	const auto& settings{Settings::get_settings()};
 
 	while(island->is_running_) {
-
 		const nanoseconds frame_interval{settings.fps_ == 0 ? 0ns : nanoseconds{1s} / settings.fps_};
 		const nanoseconds frame_delay{frame_interval - (steady_clock::now() - last)};
 
@@ -231,6 +227,7 @@ void run() {
 		}
 
 		Overview::draw_if_ready(frame_interval);
+		Luancher::draw_if_ready();
 
 		const bool is_island_waiting{ctx.is_animating() || island->should_redraw_};
 		const bool is_overview_waiting{Overview::is_frame_wanted()};

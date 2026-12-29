@@ -10,15 +10,9 @@
 // the whole session and switches the island into StateType::Osd on its own.
 namespace SysInfoView {
 
-/// @brief Font handles used by the OSD.
-struct Fonts {
-	FontHandle value_{};
-	FontHandle label_{};
-};
-
-/// @brief Registers the OSD context, fonts and state-switch callback.
+/// @brief Registers the OSD context and state-switch callback.
 /// `switch_state` is how the OSD opens itself and later returns to the previous state.
-void init(Object::Context& ctx, const Fonts& fonts, void (*switch_state)(StateType));
+void init(Object::Context& ctx, void (*switch_state)(StateType));
 
 /// @brief Removes the SysInfo listener and stops the OSD.
 void shutdown();

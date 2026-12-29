@@ -7,7 +7,7 @@
 namespace LyricsView {
 
 /// @brief Builds the page into `page`, a zero-width group at the island's center that the caller owns.
-void start(Object::Context& ctx, Object::Handle page, FontHandle font);
+void start(Object::Context& ctx, Object::Handle page);
 
 /// @brief Destroys the page content. Safe to call when not started.
 void stop();

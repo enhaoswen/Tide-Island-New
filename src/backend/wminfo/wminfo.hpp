@@ -133,6 +133,10 @@ void set_listener(Client client, void (*listener)(Update));
 /// @brief Returns the enabled monitors; empty while stopped.
 [[nodiscard]] std::span<const Monitor> get_monitors();
 
+/// @brief Returns the Wayland::Output::id of the focused monitor, or 0 when unknown, which as SurfaceDesc::output
+/// leaves the choice to the compositor.
+[[nodiscard]] uint32_t get_focused_output();
+
 /// @brief Returns workspaces 1 to k_workspace_count, index id - 1; all absent while stopped.
 [[nodiscard]] const std::array<Workspace, k_workspace_count>& get_workspaces();
 

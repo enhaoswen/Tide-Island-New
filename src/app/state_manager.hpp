@@ -6,17 +6,8 @@
 
 namespace StateManager {
 
-/// @brief Font handles used by the island views.
-struct Resources {
-	FontHandle main_font_{};
-	FontHandle title_{};
-	FontHandle artist_{};
-	FontHandle time_{};
-	FontHandle label_{};
-};
-
 /// @brief Initializes the scene, background and views.
-void init(const Resources& resources);
+void init();
 
 /// @brief Applies a staged surface resize and resizes the root to match.
 /// Call every frame after animations/events and right before drawing.

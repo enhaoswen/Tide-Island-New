@@ -57,6 +57,28 @@ void init();
 [[nodiscard]] FontHandle load_font(std::string_view family, unsigned pixel_size, Weight weight = Weight::Regular);
 /// @brief Unloads a previously loaded font.
 void unload_font(FontHandle font);
+
+/// @brief A font loaded for as long as this object lives.
+class Font {
+public:
+	Font(std::string_view family, unsigned pixel_size, Weight weight = Weight::Regular) :
+		handle_{load_font(family, pixel_size, weight)} {}
+
+	~Font() {
+		if(handle_.id_)
+			unload_font(handle_);
+	}
+
+	Font(const Font&)            = delete;
+	Font& operator=(const Font&) = delete;
+
+	operator FontHandle() const& { return handle_; }
+	operator FontHandle() const&& = delete; // the handle would outlive the font
+
+private:
+	FontHandle handle_{};
+};
+
 /// @brief Renders `text` in `font` at `scale` with subpixel offsets `sub_x`/`sub_y`.
 [[nodiscard]] Bitmap
 draw(std::string_view text, FontHandle font, float scale = 1.f, float sub_x = 0.f, float sub_y = 0.f);
@@ -70,9 +92,6 @@ draw(std::string_view text, FontHandle font, float scale = 1.f, float sub_x = 0.
 [[nodiscard]] unsigned raster_size(FontHandle font, float scale);
 /// @brief Returns the line metrics of `font`'s primary face; zero if the font is invalid.
 [[nodiscard]] Metrics get_metrics(FontHandle font);
-/// @brief Releases the fallback faces every font loaded for characters its own face lacks, with their glyphs;
-/// the next draw that needs one looks it up again.
-void release_fallbacks();
 /// @brief Releases all loaded fonts and the FreeType library.
 void shutdown();
 

@@ -94,9 +94,16 @@ Timer::EventHandle ticker{};
 bool               is_scrubbing{};
 float              scrub_fraction{};
 
-string     shown_title{}, shown_artist{}, shown_time_l{}, shown_time_r{};
-string     shown_time_shape; // e.g. "0:00" / "00:00" / "0:00:00", sizes the time boxes
-FontHandle time_font{};
+string shown_title{}, shown_artist{}, shown_time_l{}, shown_time_r{};
+string shown_time_shape; // e.g. "0:00" / "00:00" / "0:00:00", sizes the time boxes
+
+struct Fonts {
+	Text::Font title_{Widgets::k_font_family, 16, Text::Weight::Bold};
+	Text::Font artist_{Widgets::k_font_family, 14, Text::Weight::Medium};
+	Text::Font time_{Widgets::k_font_family, 12, Text::Weight::Medium};
+};
+
+optional<Fonts> fonts{}; // loaded while the player is open
 
 // Natural (unscaled) size of each glyph node, for press / pop scaling.
 struct IconBase {
@@ -169,7 +176,7 @@ void fit_time_boxes(const string& longest) {
 		for(char& ch : sample)
 			if(ch == '0')
 				ch = d;
-		const Text::Bitmap b{Text::draw(sample, time_font, 1.f)};
+		const Text::Bitmap b{Text::draw(sample, fonts->time_, 1.f)};
 		w = max({w, static_cast<float>(b.width_), b.advance_x_});
 	}
 	w = ceil(w) + 1.f;
@@ -849,7 +856,7 @@ Handle make_icon(Handle parent, Glyph glyph) {
 	return t;
 }
 
-void build(const MusicPlayerView::Fonts& f) {
+void build() {
 	icon_count     = 0;
 	is_shown_pause = false;
 
@@ -898,8 +905,8 @@ void build(const MusicPlayerView::Fonts& f) {
 	}
 	n.title_  = context->create_text(info, {});
 	n.artist_ = context->create_text(info, {});
-	context->text(n.title_).set_font(f.title_).set_color(Color::k_white);
-	context->text(n.artist_).set_font(f.artist_).set_color(k_secondary);
+	context->text(n.title_).set_font(fonts->title_).set_color(Color::k_white);
+	context->text(n.artist_).set_font(fonts->artist_).set_color(k_secondary);
 
 	const Handle viz{
 		context->create_group(header, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 32.f, .height_ = k_bar_max_h})};
@@ -929,10 +936,9 @@ void build(const MusicPlayerView::Fonts& f) {
 	context->set_layout(n.time_r_box_, row(0.f, Object::Alignment::Center, Object::Justify::End));
 	n.time_l_ = context->create_text(n.time_l_box_, {});
 	n.time_r_ = context->create_text(n.time_r_box_, {});
-	time_font = f.time_;
 	context->set_size_mode(n.track_, Object::Axis::Horizontal, Object::SizeMode::Grow);
-	context->text(n.time_l_).set_font(f.time_).set_color(k_secondary);
-	context->text(n.time_r_).set_font(f.time_).set_color(k_secondary);
+	context->text(n.time_l_).set_font(fonts->time_).set_color(k_secondary);
+	context->text(n.time_r_).set_font(fonts->time_).set_color(k_secondary);
 	context->set_layout(n.track_, row(0.f));
 	n.fill_      = context->create_rect(n.track_,
 		Object::RectDesc{.frame_ = {0, 0, 0, 6.f}, .color_ = Color::k_white, .radius_ = 3.f});
@@ -976,7 +982,7 @@ void build(const MusicPlayerView::Fonts& f) {
 }
 
 namespace MusicPlayerView {
-void start(Object::Context& arg_ctx, Handle arg_bg, const Fonts& fonts) {
+void start(Object::Context& arg_ctx, Handle arg_bg) {
 	if(!arg_bg) {
 		Log::logger(Log::LogLevel::Error, "MusicPlayerView: invalid background");
 		return;
@@ -986,7 +992,8 @@ void start(Object::Context& arg_ctx, Handle arg_bg, const Fonts& fonts) {
 	context = &arg_ctx;
 	bg      = arg_bg;
 	SpotifyBridge::reload(); // one stat; picks up a setup run after launch
-	build(fonts);
+	fonts.emplace();
+	build();
 
 	is_running = true;
 	is_playing = false;
@@ -1031,6 +1038,7 @@ void stop() {
 		context->destroy(h);
 	context->clear_layout(bg);
 	context->set_clip(bg, false);
+	fonts.reset();
 
 	n       = {};
 	content = {};

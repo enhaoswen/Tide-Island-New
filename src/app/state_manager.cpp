@@ -8,6 +8,7 @@
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 #include "app/API.hpp"
+#include "app/settings.hpp"
 #include "app/island/island.hpp"
 #include "app/island/views/cc_bt.hpp"
 #include "app/island/views/cc_wifi.hpp"
@@ -16,7 +17,7 @@
 #include "app/island/views/swipe_view.hpp"
 #include "app/island/views/sysinfo.hpp"
 #include "app/overview/overview.hpp"
-#include "app/settings.hpp"
+#include "app_luancher/luancher.hpp"
 #include "backend/timer.hpp"
 #include "backend/wayland.hpp"
 #include "backend/shortcuts/shortcuts.hpp"
@@ -80,9 +81,8 @@ StateSize size_of(StateType t) {
 	return {.width_ = Island::k_rest_width, .height_ = Island::k_rest_height, .radius_ = Island::k_rest_radius};
 }
 
-StateManager::Resources resources{};
-Object::Context         ctx{};
-Object::Handle          bg{};
+Object::Context ctx{};
+Object::Handle  bg{};
 
 constexpr float k_hover_scale{1.03f};
 constexpr float k_drag_threshold{6.f};
@@ -272,9 +272,7 @@ void on_swipe_page(const StateType page) {
 }
 
 namespace StateManager {
-void init(const Resources& arg_resources) {
-	resources = arg_resources;
-
+void init() {
 	const Config::TideConfig& config{Config::get_config()};
 	const bool                is_auto_hide{Settings::get_settings().is_auto_hide_};
 	if(is_auto_hide)
@@ -312,11 +310,13 @@ void init(const Resources& arg_resources) {
 	ctx.set_scale_inherited(bg, false);
 	ctx.on(bg, Object::EventType::HoverEnter | Object::EventType::HoverLeave, on_hovered);
 
-	SysInfoView::init(ctx, {.value_ = resources.main_font_, .label_ = resources.title_}, StateManager::switch_state);
-	SwipeView::init(ctx, {.clock_ = resources.main_font_, .text_ = resources.title_}, on_swipe_page);
+	SysInfoView::init(ctx, StateManager::switch_state);
+	SwipeView::init(ctx, on_swipe_page);
 
 	if(!config.overview_shortcut.empty())
 		static_cast<void>(Shortcuts::bind(config.overview_shortcut, toggle_overview));
+
+	static_cast<void>(Shortcuts::bind("ALT + Slash", Luancher::start));
 }
 
 Object::Context& get_context() {
@@ -349,8 +349,6 @@ void sync_surface() {
 
 void switch_state(const StateType state) {
 	stop();
-	// The next state looks up again whatever fallback it needs, e.g. for a CJK title.
-	Api::release_font_fallbacks();
 	Utils::trim_heap();
 
 	Island::set_state(state);
@@ -366,24 +364,12 @@ void switch_state(const StateType state) {
 			break;
 
 		case StateType::MusicPlayer:
-			MusicPlayerView::start(ctx,
-				bg,
-				{
-					.title_  = resources.title_,
-					.artist_ = resources.artist_,
-					.time_   = resources.time_,
-				});
+			MusicPlayerView::start(ctx, bg);
 			break;
 
 		case StateType::ControlCenter:
 			ControlCenter::start(ctx,
 				bg,
-				{
-					.major_font   = resources.main_font_,
-					.minor_font   = resources.artist_,
-					.label_font   = resources.label_,
-					.caption_font = resources.time_,
-				},
 				{
 					.on_wifi_clicked = on_wifi_clicked,
 					.on_bt_clicked   = on_bt_clicked,
@@ -396,27 +382,11 @@ void switch_state(const StateType state) {
 			break;
 
 		case StateType::Wifi:
-			CcWifi::start(ctx,
-				bg,
-				{
-					.major_font   = resources.main_font_,
-					.minor_font   = resources.artist_,
-					.label_font   = resources.label_,
-					.caption_font = resources.time_,
-				},
-				on_control_center_back);
+			CcWifi::start(ctx, bg, on_control_center_back);
 			break;
 
 		case StateType::Bluetooth:
-			CcBT::start(ctx,
-				bg,
-				{
-					.major_font   = resources.main_font_,
-					.minor_font   = resources.artist_,
-					.label_font   = resources.label_,
-					.caption_font = resources.time_,
-				},
-				on_control_center_back);
+			CcBT::start(ctx, bg, on_control_center_back);
 			break;
 
 		case StateType::None:

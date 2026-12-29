@@ -14,7 +14,9 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
+#include <map>
 #include <memory>
 #include <optional>
 #include <ranges>
@@ -172,6 +174,8 @@ struct ShapedText {
 FT_Library                                      ft_library{};
 unordered_map<uint64_t, unique_ptr<LoadedFont>> loaded_fonts{};
 uint64_t                                        next_font_id{1};
+// Set once exit() has begun: the tables above may be destroyed before a Font in a global.
+bool is_exiting{};
 
 bool is_cacheable_codepoint(uint32_t cp) {
 	if(cp >= 0x20 && cp <= 0x7e)
@@ -295,6 +299,14 @@ shared_ptr<FT_FaceRec_> open_face(const string& path, int index) {
 	return face;
 }
 
+struct FaceSource {
+	string path_{};
+	int    face_index_{};
+};
+
+// Fontconfig's answers: it rereads its whole configuration for every query, far slower than opening the file.
+map<pair<string, Text::Weight>, FaceSource> primary_faces{};
+
 // Bitmap-only faces (color emoji) reject arbitrary sizes. Select the closest strike, preferring a
 // larger one, and record how much its glyphs and metrics must be scaled.
 bool set_face_size(FaceState& state, unsigned raster_size) {
@@ -364,6 +376,36 @@ FaceState* get_face(LoadedFont& font, unsigned index) {
 		}
 	}
 	return &state;
+}
+
+// Opens the font's own face as face 0.
+bool open_primary_face(LoadedFont& font) {
+	const pair key{font.family_, font.weight_};
+	if(const auto it{primary_faces.find(key)}; it != primary_faces.end()) {
+		font.faces_.push_back({it->second.path_, it->second.face_index_});
+		if(get_face(font, 0))
+			return true;
+		// The file is gone, e.g. after a font update.
+		font.faces_.clear();
+		primary_faces.erase(it);
+	}
+
+	const FontQuery query(font.family_, font.pixel_size_, font.weight_);
+	if(!query.has_matches())
+		return false;
+	for(int i{}; i < query.matches_->nfont; ++i) {
+		auto source{font_source(query.matches_->fonts[i])};
+		if(!source)
+			continue;
+		font.faces_.push_back(std::move(*source));
+		if(const FaceState* const face{get_face(font, 0)}) {
+			primary_faces.emplace(key, FaceSource{face->path_, face->face_index_});
+			return true;
+		}
+		font.faces_.clear();
+	}
+	Log::logger(Log::LogLevel::Error, "Failed to open a font for {}", font.family_);
+	return false;
 }
 
 // Selects the font's current size on all of its faces.
@@ -770,6 +812,7 @@ void init() {
 	if(FT_Init_FreeType(&library))
 		Log::fatal("Failed to initialize FreeType");
 	ft_library = library;
+	atexit([] { is_exiting = true; });
 }
 
 FontHandle load_font(string_view family, unsigned pixel_size, Text::Weight weight) {
@@ -787,24 +830,8 @@ FontHandle load_font(string_view family, unsigned pixel_size, Text::Weight weigh
 	font->weight_      = weight;
 	font->pixel_size_  = pixel_size;
 	font->raster_size_ = pixel_size * 64;
-	{
-		const FontQuery query(font->family_, pixel_size, weight);
-		if(!query.has_matches())
-			return {};
-		for(int i{}; i < query.matches_->nfont; ++i) {
-			auto source{font_source(query.matches_->fonts[i])};
-			if(!source)
-				continue;
-			font->faces_.push_back(std::move(*source));
-			if(get_face(*font, 0))
-				break;
-			font->faces_.clear();
-		}
-	}
-	if(font->faces_.empty()) {
-		Log::logger(Log::LogLevel::Error, "Failed to open a font for {}", family);
+	if(!open_primary_face(*font))
 		return {};
-	}
 
 	if(!next_font_id) {
 		Log::logger(Log::LogLevel::Error, "Text font handle limit reached");
@@ -816,8 +843,11 @@ FontHandle load_font(string_view family, unsigned pixel_size, Text::Weight weigh
 }
 
 void unload_font(FontHandle font) {
+	if(is_exiting)
+		return;
 	if(loaded_fonts.erase(font.id_) != 1)
 		Log::logger(Log::LogLevel::Warning, "Invalid text font handle {}", font.id_);
+	erase_if(shared_faces, [](const auto& entry) { return entry.second.expired(); });
 }
 
 unsigned raster_size(FontHandle handle, float scale) {
@@ -970,22 +1000,10 @@ size_t fit(string_view text, FontHandle handle, float max_width, string_view suf
 	return 0;
 }
 
-void release_fallbacks() {
-	for(auto& font : loaded_fonts | views::values) {
-		// Face 0 is the font's own; fallbacks are appended after it.
-		if(font->faces_.size() > 1) {
-			for(auto& state : font->faces_ | views::drop(1))
-				LoadedFont::release_face(state);
-			font->faces_.erase(font->faces_.begin() + 1, font->faces_.end());
-			erase_if(font->glyph_cache_, [](const auto& entry) { return entry.first >> 36 != 0; });
-		}
-		unordered_set<uint32_t>{}.swap(font->unsupported_codepoints_);
-	}
-	erase_if(shared_faces, [](const auto& entry) { return entry.second.expired(); });
-}
-
 void shutdown() {
 	loaded_fonts.clear();
+	shared_faces.clear();
+	primary_faces.clear();
 	if(ft_library) {
 		FT_Done_FreeType(ft_library);
 		ft_library = nullptr;

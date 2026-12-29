@@ -14,6 +14,7 @@
 #include "app/island/views/widgets.hpp"
 #include "graphics/image.hpp"
 #include "graphics/renderer.hpp"
+#include "graphics/text.hpp"
 #include "scene/animation.hpp"
 
 using namespace std;
@@ -93,10 +94,10 @@ struct Osd {
 	Timer::EventHandle hide_timer_{}, frame_timer_{};
 };
 
-Osd                osd{};
-SysInfoView::Fonts fonts{};
-Kind               kind{};
-StateType          previous{StateType::Clock};
+Osd                  osd{};
+optional<Text::Font> value_font{};
+Kind                 kind{};
+StateType            previous{StateType::Clock};
 
 optional<SysInfo::Volume> last_volume{};
 optional<float>           last_brightness{};
@@ -383,7 +384,7 @@ void build(Object::Handle bg) {
 	osd.icon_ = Clip{.node_ = make_icon(box, art)};
 	osd.sign_ = Clip{.node_ = make_icon(box, art, -k_sign_shift)};
 	context->set_visible(osd.sign_.node_, false);
-	osd.value_ = Widgets::make_text(*context, left, fonts.value_, Color::k_white);
+	osd.value_ = Widgets::make_text(*context, left, *value_font, Color::k_white);
 
 	osd.ring_ = context->create_ring(osd.content_,
 		Object::RingDesc{
@@ -524,10 +525,9 @@ void on_sysinfo(SysInfo::Update u) {
 
 namespace SysInfoView {
 
-void init(Object::Context& arg_ctx, const Fonts& f, void (*arg_switch_state)(StateType)) {
+void init(Object::Context& arg_ctx, void (*arg_switch_state)(StateType)) {
 	context         = &arg_ctx;
 	switch_state    = arg_switch_state;
-	fonts           = f;
 	last_volume     = SysInfo::get_volume();
 	last_brightness = SysInfo::get_brightness();
 	last_power      = SysInfo::get_power();
@@ -543,6 +543,7 @@ void start(Object::Handle arg_bg) {
 	stop();
 	if(!arg_bg)
 		return;
+	value_font.emplace(Widgets::k_font_family, 18, Text::Weight::Bold);
 	build(arg_bg);
 
 	if(kind == Kind::Power)
@@ -565,6 +566,7 @@ void stop() {
 		context->set_clip(context->parent(osd.content_), false);
 		context->destroy(osd.content_);
 	}
+	value_font.reset();
 	osd = {};
 }
 

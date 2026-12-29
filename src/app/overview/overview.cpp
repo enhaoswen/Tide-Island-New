@@ -14,13 +14,13 @@
 
 #include <xkbcommon/xkbcommon-keysyms.h>
 
-#include "app/island/island.hpp"
 #include "app/settings.hpp"
-#include "backend/effects/compositor_effects.hpp"
+#include "app/island/island.hpp"
 #include "backend/wayland.hpp"
+#include "backend/worker.hpp"
+#include "backend/effects/compositor_effects.hpp"
 #include "backend/wminfo/detect.hpp"
 #include "backend/wminfo/wminfo.hpp"
-#include "backend/worker.hpp"
 #include "config/config.hpp"
 #include "graphics/cover_cache.hpp"
 #include "graphics/image.hpp"
@@ -634,17 +634,6 @@ void on_surface_closed(void*) {
 		overview->is_finished = true;
 }
 
-// 0, which leaves the choice to the compositor, if the focused monitor is unknown.
-uint32_t find_focused_output() {
-	const auto monitors{WmInfo::get_monitors()};
-	const auto focused{ranges::find_if(monitors, &WmInfo::Monitor::is_focused)};
-	if(focused == monitors.end() || focused->name.empty())
-		return 0;
-	const auto outputs{Wayland::get_outputs()};
-	const auto output{ranges::find(outputs, focused->name, &Wayland::Output::name)};
-	return output != outputs.end() ? output->id : 0;
-}
-
 void open() {
 	WmInfo::start(WmInfo::Client::Overview);
 
@@ -655,7 +644,7 @@ void open() {
 	next->surface = Wayland::Surface::create({
 		.layer                = Wayland::Layer::Overlay,
 		.anchor               = Wayland::Anchor::All,
-		.output               = find_focused_output(),
+		.output               = WmInfo::get_focused_output(),
 		.exclusive_zone       = -1,
 		.scale                = Settings::get_settings().scale_,
 		.should_hold_keyboard = should_hold_keyboard,

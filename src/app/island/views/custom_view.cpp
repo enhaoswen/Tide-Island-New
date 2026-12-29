@@ -112,13 +112,13 @@ struct CachedApp {
 	string name_{};
 };
 
-Object::Context*  context{};
-FontHandle        font{};
-Handle            row{};
-Item              cpu{}, memory{}, battery{};
-Workspaces        workspaces{};
-WindowItem        window{};
-vector<CachedApp> app_cache{}; // the most recently looked up apps, oldest first
+Object::Context*     context{};
+optional<Text::Font> font{};
+Handle               row{};
+Item                 cpu{}, memory{}, battery{};
+Workspaces           workspaces{};
+WindowItem           window{};
+vector<CachedApp>    app_cache{}; // the most recently looked up apps, oldest first
 
 Timer::EventHandle ticker{};
 
@@ -192,7 +192,7 @@ Item make_item(string_view sprite, float size = k_icon) {
 		Object::ImageDesc{.frame_ = {.x_ = 0.f, .y_ = 0.f, .width_ = size, .height_ = size}});
 	context->set_size_mode(item.icon_, Object::Axis::Horizontal, Object::SizeMode::Fixed);
 	context->set_size_mode(item.icon_, Object::Axis::Vertical, Object::SizeMode::Fixed);
-	item.value_ = Widgets::make_text(*context, item.group_, font, Color::k_white);
+	item.value_ = Widgets::make_text(*context, item.group_, *font, Color::k_white);
 	load_icon(item);
 	return item;
 }
@@ -242,7 +242,7 @@ Handle make_dot(Object::Context& ctx, bool is_active, float alpha) {
 
 // Where the readings' baseline lies: each value's line is centered on the page, whatever its letters.
 float baseline_y() {
-	const Text::Metrics m{Text::get_metrics(font)};
+	const Text::Metrics m{Text::get_metrics(*font)};
 	return (Widgets::k_page_height + m.ascender_ - m.descender_) * .5f;
 }
 
@@ -446,7 +446,7 @@ void apply_window() {
 	const Item& item{window.item_};
 	context->image(item.icon_).set_tint(color);
 	context->text(item.value_).set_color(color);
-	string text{Widgets::elide(is_desktop ? string{"Desktop"} : get_app_name(app_id), font, k_app_name_max)};
+	string text{Widgets::elide(is_desktop ? string{"Desktop"} : get_app_name(app_id), *font, k_app_name_max)};
 	if(text == window.app_text_)
 		return;
 	window.app_text_ = std::move(text);
@@ -489,10 +489,10 @@ void on_tick() {
 
 namespace CustomView {
 
-void start(Object::Context& ctx, Handle page, FontHandle arg_font, void (*arg_on_resize)()) {
+void start(Object::Context& ctx, Handle page, void (*arg_on_resize)()) {
 	stop();
 	context = &ctx;
-	font    = arg_font;
+	font.emplace(Widgets::k_font_family, 18, Text::Weight::Bold);
 
 	row = ctx.create_group(page, Frame{.x_ = 0.f, .y_ = 0.f, .width_ = 0.f, .height_ = Widgets::k_page_height});
 	ctx.set_layout(row, Widgets::row(static_cast<float>(Settings::get_settings().custom_gap_)));
@@ -566,6 +566,7 @@ void stop() {
 	WmInfo::set_listener(WmInfo::Client::Island, nullptr);
 	WmInfo::stop(WmInfo::Client::Island);
 	context->destroy(row);
+	font.reset();
 	row        = {};
 	cpu        = {};
 	memory     = {};

@@ -10,7 +10,6 @@ namespace ClockView {
 /// @brief Creates and starts the clock text on the given background.
 void start(Object::Context& ctx,
 	Object::Handle          bg,
-	FontHandle              font,
 	std::source_location    location = std::source_location::current());
 
 /// @brief Stops the clock and destroys its text node.

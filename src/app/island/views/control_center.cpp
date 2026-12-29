@@ -118,15 +118,16 @@ struct Nodes {
 	array<Slider, k_slider_count> sliders_{};
 };
 
-ControlCenter::Fonts        fonts{};
-Object::Context*            context{};
-Handle                      root{};
-Nodes                       n{};
-string                      last_time{}, last_date{}, last_battery{}, last_ssid{}, last_bt{};
-optional<bool>              shown_plugged{};
-optional<Wifi::Status>      shown_wifi{};
-optional<Bluetooth::Status> shown_bt{};
-Timer::EventHandle          next_tick{}, frame_timer{}, settle_timer{};
+optional<ControlCenter::Fonts> fonts{}; // loaded while the page is open
+optional<Text::Font>           minor_font{};
+Object::Context*               context{};
+Handle                         root{};
+Nodes                          n{};
+string                         last_time{}, last_date{}, last_battery{}, last_ssid{}, last_bt{};
+optional<bool>                 shown_plugged{};
+optional<Wifi::Status>         shown_wifi{};
+optional<Bluetooth::Status>    shown_bt{};
+Timer::EventHandle             next_tick{}, frame_timer{}, settle_timer{};
 
 void (*on_wifi_clicked)(){};
 
@@ -282,7 +283,7 @@ void update_wifi(bool should_animate) {
 	}
 	if(text != last_ssid) {
 		last_ssid = text;
-		context->text(get(Id::Wifi).minor).set_text(Widgets::elide(text, fonts.caption_font, k_cell_text_max));
+		context->text(get(Id::Wifi).minor).set_text(Widgets::elide(text, fonts->caption_font, k_cell_text_max));
 	}
 }
 
@@ -315,7 +316,7 @@ void update_bt(bool should_animate) {
 	}
 	if(text != last_bt) {
 		last_bt = text;
-		context->text(get(Id::Bluetooth).minor).set_text(Widgets::elide(text, fonts.caption_font, k_cell_text_max));
+		context->text(get(Id::Bluetooth).minor).set_text(Widgets::elide(text, fonts->caption_font, k_cell_text_max));
 	}
 }
 
@@ -372,9 +373,9 @@ void make_switch(Handle parent, Id id, string_view glyph, string_view title, flo
 	s.icon = make_icon(s.bg, k_switch_icon);
 
 	const Handle text{make_box(row, {.spacing_ = 2.f, .dir_ = Object::Direction::Column})};
-	context->text(Widgets::make_text(*context, text, fonts.label_font, Color::k_white))
-		.set_text(Widgets::elide(title, fonts.label_font, text_max));
-	s.minor = Widgets::make_text(*context, text, fonts.caption_font, k_dim);
+	context->text(Widgets::make_text(*context, text, fonts->label_font, Color::k_white))
+		.set_text(Widgets::elide(title, fonts->label_font, text_max));
+	s.minor = Widgets::make_text(*context, text, fonts->caption_font, k_dim);
 }
 
 void make_cell(Handle card, Id id, string_view glyph, string_view title) {
@@ -551,8 +552,8 @@ void make_slider(Handle parent, SliderId id, string_view title) {
 	const Handle header{
 		make_box(card, {.align_ = Object::Alignment::Baseline, .justify_ = Object::Justify::SpaceBetween}),};
 	context->set_size_mode(header, Object::Axis::Horizontal, Object::SizeMode::Grow);
-	context->text(Widgets::make_text(*context, header, fonts.label_font, Color::k_white)).set_text(title);
-	s.value = Widgets::make_text(*context, header, fonts.minor_font, k_dim);
+	context->text(Widgets::make_text(*context, header, fonts->label_font, Color::k_white)).set_text(title);
+	s.value = Widgets::make_text(*context, header, *minor_font, k_dim);
 
 	constexpr float k_radius{k_slider_height * .5f};
 	const Frame     frame{.x_ = 0.f, .y_ = 0.f, .width_ = k_slider_width, .height_ = k_slider_height};
@@ -607,12 +608,12 @@ void build_header() {
 	context->set_size_mode(n.header_, Object::Axis::Horizontal, Object::SizeMode::Grow);
 
 	const Handle left{make_box(n.header_, {.spacing_ = 6.f, .align_ = Object::Alignment::Baseline})};
-	n.time_ = Widgets::make_text(*context, left, fonts.major_font, Color::k_white);
-	n.date_ = Widgets::make_text(*context, left, fonts.minor_font, k_dim);
+	n.time_ = Widgets::make_text(*context, left, fonts->major_font, Color::k_white);
+	n.date_ = Widgets::make_text(*context, left, *minor_font, k_dim);
 
 	const Handle right{
 		make_box(n.header_, {.spacing_ = 2.f, .align_ = Object::Alignment::Center, .justify_ = Object::Justify::End}),};
-	n.battery_num_  = Widgets::make_text(*context, right, fonts.major_font, Color::k_white);
+	n.battery_num_  = Widgets::make_text(*context, right, fonts->major_font, Color::k_white);
 	n.battery_icon_ = context->create_image(right,
 		Object::ImageDesc{.frame_ = {.x_ = 0.f, .y_ = 0.f, .width_ = k_icon, .height_ = k_icon}});
 	context->set_size_mode(n.battery_icon_, Object::Axis::Horizontal, Object::SizeMode::Fixed);
@@ -654,12 +655,13 @@ float ControlCenter::get_height() {
 	return SysInfo::get_brightness() ? k_full_height : k_full_height - k_slider_card_height - k_gap;
 }
 
-void ControlCenter::start(Object::Context& ctx, Handle page, Fonts arg_fonts, Callbacks callbacks) {
+void ControlCenter::start(Object::Context& ctx, Handle page, Callbacks callbacks) {
 	context         = &ctx;
 	root            = page;
-	fonts           = arg_fonts;
 	on_wifi_clicked = callbacks.on_wifi_clicked;
 	on_bt_clicked   = callbacks.on_bt_clicked;
+	fonts.emplace();
+	minor_font.emplace(Widgets::k_font_family, 14, Text::Weight::Medium);
 
 	Wifi::start();
 	Wifi::set_listener(on_wifi);
@@ -700,6 +702,8 @@ void ControlCenter::stop() {
 	context->destroy(n.content_);
 	context->clear_layout(root);
 	context->set_clip(root, false);
+	fonts.reset();
+	minor_font.reset();
 	n = {};
 	release(last_time);
 	release(last_date);

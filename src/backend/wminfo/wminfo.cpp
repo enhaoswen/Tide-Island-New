@@ -6,6 +6,7 @@
 #include <string_view>
 #include <utility>
 
+#include "backend/wayland.hpp"
 #include "backend/wminfo/detail.hpp"
 #include "backend/wminfo/detect.hpp"
 #include "backend/wminfo/ext_workspace.hpp"
@@ -314,6 +315,16 @@ void set_listener(Client client, void (*listener)(Update)) {
 
 span<const Monitor> get_monitors() {
 	return backend ? backend->get_monitors() : span<const Monitor>{};
+}
+
+uint32_t get_focused_output() {
+	const auto monitors{get_monitors()};
+	const auto focused{ranges::find_if(monitors, &Monitor::is_focused)};
+	if(focused == monitors.end() || focused->name.empty())
+		return 0;
+	const auto outputs{Wayland::get_outputs()};
+	const auto output{ranges::find(outputs, focused->name, &Wayland::Output::name)};
+	return output != outputs.end() ? output->id : 0;
 }
 
 const array<Workspace, k_workspace_count>& get_workspaces() {

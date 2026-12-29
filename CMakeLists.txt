@@ -107,6 +107,8 @@ set(SRC
         src/app/island/views/cc_wifi.hpp
         src/app/island/views/cc_bt.cpp
         src/app/island/views/cc_bt.hpp
+        src/app/app_luancher/luancher.cpp
+        src/app/app_luancher/luancher.hpp
 )
 
 add_library(tide_app STATIC ${SRC})
