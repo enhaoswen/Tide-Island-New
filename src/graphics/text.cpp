@@ -147,10 +147,6 @@ struct FontQuery {
 	}
 };
 
-struct Codepoint {
-	uint32_t value_{};
-};
-
 struct Run {
 	unsigned    begin_{};
 	unsigned    end_{};
@@ -162,8 +158,15 @@ struct PositionedGlyph {
 	unsigned face_index_{};
 	unsigned glyph_id_{};
 	bool     is_cacheable_{};
+	unsigned cluster_end_{}; // index of the first codepoint after the glyph's cluster
 	int64_t  x_26_6_{};
 	int64_t  y_26_6_{};
+	int64_t  pen_end_26_6_{}; // pen position after the glyph
+};
+
+struct ShapedText {
+	vector<PositionedGlyph> glyphs_{};
+	int64_t                 advance_26_6_{};
 };
 
 FT_Library                                      ft_library{};
@@ -200,50 +203,47 @@ bool is_cacheable_codepoint(uint32_t cp) {
 	}
 }
 
-vector<Codepoint> decode_utf8(string_view text) {
-	vector<Codepoint> result{};
-	result.reserve(text.size());
+struct DecodedCodepoint {
+	uint32_t value_{};
+	unsigned length_{}; // in bytes
+};
 
-	for(size_t i{}; i < text.size();) {
-		const auto first{static_cast<uint8_t>(text[i])};
-		if(first < 0x80) {
-			// This API produces one line. Treat line breaks and tabs as spaces.
-			result.push_back({first == '\n' || first == '\r' || first == '\t' ? static_cast<uint32_t>(' ') : first});
-			++i;
-			continue;
-		}
+// Decodes the first codepoint of a non-empty text; an invalid byte gives U+FFFD.
+DecodedCodepoint decode_one(string_view text) {
+	const auto first{static_cast<uint8_t>(text[0])};
+	// This API produces one line. Treat line breaks and tabs as spaces.
+	if(first < 0x80)
+		return {first == '\n' || first == '\r' || first == '\t' ? static_cast<uint32_t>(' ') : first, 1};
 
-		const unsigned length = first >= 0xf0 && first <= 0xf4 ? 4
-			: first >= 0xe0 && first <= 0xef                   ? 3
-			: first >= 0xc2 && first <= 0xdf                   ? 2
-															   : 0;
-		uint32_t       cp{first & (length == 4 ? 0x07u : length == 3 ? 0x0fu : 0x1fu)};
-		bool           is_valid{length != 0 && i + length <= text.size()};
-		if(is_valid) {
-			for(unsigned j{1}; j < length; ++j) {
-				const auto byte{static_cast<uint8_t>(text[i + j])};
-				if((byte & 0xc0) != 0x80) {
-					is_valid = false;
-					break;
-				}
-				cp = (cp << 6) | (byte & 0x3f);
-			}
-			is_valid = is_valid &&
-				cp >= (length == 2          ? 0x80u
-							  : length == 3 ? 0x800u
-											: 0x10000u) &&
-				cp <= 0x10ffff && (cp < 0xd800 || cp > 0xdfff);
-		}
+	const unsigned length = first >= 0xf0 && first <= 0xf4 ? 4
+		: first >= 0xe0 && first <= 0xef                   ? 3
+		: first >= 0xc2 && first <= 0xdf                   ? 2
+														   : 0;
+	constexpr DecodedCodepoint k_invalid{0xfffd, 1};
+	if(length == 0 || length > text.size())
+		return k_invalid;
 
-		if(is_valid) {
-			result.push_back({cp});
-			i += length;
-		} else {
-			result.push_back({0xfffd});
-			++i;
-		}
+	uint32_t cp{first & (length == 4 ? 0x07u : length == 3 ? 0x0fu : 0x1fu)};
+	for(unsigned j{1}; j < length; ++j) {
+		const auto byte{static_cast<uint8_t>(text[j])};
+		if((byte & 0xc0) != 0x80)
+			return k_invalid;
+		cp = (cp << 6) | (byte & 0x3f);
 	}
+	const uint32_t smallest{length == 2 ? 0x80u : length == 3 ? 0x800u : 0x10000u};
+	if(cp < smallest || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff))
+		return k_invalid;
+	return {cp, length};
+}
 
+vector<uint32_t> decode_utf8(string_view text) {
+	vector<uint32_t> result{};
+	result.reserve(text.size());
+	while(!text.empty()) {
+		const auto [value, length]{decode_one(text)};
+		result.push_back(value);
+		text.remove_prefix(length);
+	}
 	return result;
 }
 
@@ -256,11 +256,11 @@ bool is_ignorable_for_coverage(uint32_t cp) {
 	return cp == 0x200d || (cp >= 0xfe00 && cp <= 0xfe0f) || (cp >= 0xe0100 && cp <= 0xe01ef);
 }
 
-unsigned choose_face(const LoadedFont& font, const vector<Codepoint>& cps, unsigned begin, unsigned end) {
+unsigned choose_face(const LoadedFont& font, const vector<uint32_t>& cps, unsigned begin, unsigned end) {
 	const auto cluster{ranges::subrange(cps.begin() + begin, cps.begin() + end)};
 	for(unsigned i{}; i < font.faces_.size(); ++i) {
-		if(ranges::all_of(cluster, [&](const Codepoint& cp) {
-			   return is_ignorable_for_coverage(cp.value_) || FT_Get_Char_Index(font.faces_[i].face_, cp.value_) != 0;
+		if(ranges::all_of(cluster, [&](uint32_t cp) {
+			   return is_ignorable_for_coverage(cp) || FT_Get_Char_Index(font.faces_[i].face_, cp) != 0;
 		   }))
 			return i;
 	}
@@ -366,6 +366,15 @@ FaceState* get_face(LoadedFont& font, unsigned index) {
 	return &state;
 }
 
+// Selects the font's current size on all of its faces.
+bool activate_faces(LoadedFont& font) {
+	for(unsigned index{}; index < font.faces_.size(); ++index) {
+		if(!get_face(font, index))
+			return false;
+	}
+	return true;
+}
+
 bool prepare_raster_size(LoadedFont& font, float scale) {
 	if(!isfinite(scale) || scale <= 0.f) {
 		Log::logger(Log::LogLevel::Error, "Invalid text scale {}", scale);
@@ -382,24 +391,20 @@ bool prepare_raster_size(LoadedFont& font, float scale) {
 		font.glyph_cache_.clear();
 		font.raster_size_ = raster_size;
 	}
-	for(unsigned index{}; index < font.faces_.size(); ++index) {
-		if(!get_face(font, index))
-			return false;
-	}
-	return true;
+	return activate_faces(font);
 }
 
-bool pattern_covers(FcPattern* pattern, const vector<Codepoint>& cps, unsigned begin, unsigned end) {
+bool pattern_covers(FcPattern* pattern, const vector<uint32_t>& cps, unsigned begin, unsigned end) {
 	FcCharSet* charset{};
 	if(FcPatternGetCharSet(pattern, FC_CHARSET, 0, &charset) != FcResultMatch)
 		return false;
 	const auto cluster{ranges::subrange(cps.begin() + begin, cps.begin() + end)};
-	return ranges::all_of(cluster, [&](const Codepoint& cp) {
-		return is_ignorable_for_coverage(cp.value_) || FcCharSetHasChar(charset, cp.value_);
+	return ranges::all_of(cluster, [&](uint32_t cp) {
+		return is_ignorable_for_coverage(cp) || FcCharSetHasChar(charset, cp);
 	});
 }
 
-void resolve_missing_faces(LoadedFont& font, const vector<Codepoint>& cps) {
+void resolve_missing_faces(LoadedFont& font, const vector<uint32_t>& cps) {
 	struct MissingCluster {
 		unsigned begin_{};
 		unsigned end_{};
@@ -409,13 +414,13 @@ void resolve_missing_faces(LoadedFont& font, const vector<Codepoint>& cps) {
 
 	for(unsigned begin{}; begin < cps.size();) {
 		unsigned end{begin + 1};
-		while(end < cps.size() && extends_cluster(cps[end].value_, cps[end - 1].value_))
+		while(end < cps.size() && extends_cluster(cps[end], cps[end - 1]))
 			++end;
 
 		if(choose_face(font, cps, begin, end) == font.faces_.size()) {
 			const auto cluster{ranges::subrange(cps.begin() + begin, cps.begin() + end)};
 			const bool is_already_unsupported{ranges::any_of(cluster,
-				[&](const Codepoint& cp) { return font.unsupported_codepoints_.contains(cp.value_); })};
+				[&](uint32_t cp) { return font.unsupported_codepoints_.contains(cp); })};
 			if(!is_already_unsupported)
 				missing.push_back({begin, end});
 		}
@@ -466,17 +471,17 @@ void resolve_missing_faces(LoadedFont& font, const vector<Codepoint>& cps) {
 
 		if(!is_resolved && !has_failed_candidate) {
 			for(unsigned i{cluster.begin_}; i < cluster.end_; ++i)
-				if(!is_ignorable_for_coverage(cps[i].value_))
-					font.unsupported_codepoints_.insert(cps[i].value_);
+				if(!is_ignorable_for_coverage(cps[i]))
+					font.unsupported_codepoints_.insert(cps[i]);
 		}
 	}
 }
 
-vector<Run> make_runs(const LoadedFont& font, const vector<Codepoint>& cps) {
+vector<Run> make_runs(const LoadedFont& font, const vector<uint32_t>& cps) {
 	vector<Run> runs{};
 	for(unsigned begin{}; begin < cps.size();) {
 		unsigned end{begin + 1};
-		while(end < cps.size() && extends_cluster(cps[end].value_, cps[end - 1].value_))
+		while(end < cps.size() && extends_cluster(cps[end], cps[end - 1]))
 			++end;
 
 		unsigned face_index{choose_face(font, cps, begin, end)};
@@ -484,7 +489,7 @@ vector<Run> make_runs(const LoadedFont& font, const vector<Codepoint>& cps) {
 			face_index = 0; // .notdef glyph
 		hb_script_t script{HB_SCRIPT_COMMON};
 		for(unsigned j{begin}; j < end; ++j) {
-			const auto candidate{hb_unicode_script(hb_unicode_funcs_get_default(), cps[j].value_)};
+			const auto candidate{hb_unicode_script(hb_unicode_funcs_get_default(), cps[j])};
 			if(candidate != HB_SCRIPT_COMMON && candidate != HB_SCRIPT_INHERITED) {
 				script = candidate;
 				break;
@@ -669,6 +674,75 @@ const GlyphBitmap& get_glyph(LoadedFont&  font,
 	return it->second;
 }
 
+// Positions the glyphs of text at the size its faces are set to; nullopt, after logging why, on failure.
+optional<ShapedText> shape(LoadedFont& font, const vector<uint32_t>& cps) {
+	if(cps.size() > static_cast<size_t>(numeric_limits<int>::max())) {
+		Log::logger(Log::LogLevel::Error, "Text is too long to shape");
+		return nullopt;
+	}
+	resolve_missing_faces(font, cps);
+
+	ShapedText result{};
+	result.glyphs_.reserve(cps.size());
+	int64_t pen_x{};
+	int64_t pen_y{};
+	for(const auto& run : make_runs(font, cps)) {
+		hb_buffer_t* const buffer{hb_buffer_create()};
+		if(!buffer) {
+			Log::logger(Log::LogLevel::Error, "Failed to create HarfBuzz buffer");
+			return nullopt;
+		}
+		hb_buffer_add_codepoints(buffer,
+			cps.data(),
+			static_cast<int>(cps.size()),
+			run.begin_,
+			static_cast<int>(run.end_ - run.begin_));
+		hb_buffer_set_direction(buffer, HB_DIRECTION_LTR);
+		if(run.script_ != HB_SCRIPT_UNKNOWN && run.script_ != HB_SCRIPT_COMMON)
+			hb_buffer_set_script(buffer, run.script_);
+		hb_buffer_guess_segment_properties(buffer);
+		hb_shape(font.faces_[run.face_index_].hb_font_, buffer, nullptr, 0);
+
+		// HarfBuzz measures a strike face at the strike's size, not the requested one.
+		const double bitmap_scale{font.faces_[run.face_index_].bitmap_scale_};
+		const auto   scaled = [bitmap_scale](hb_position_t v) {
+			return bitmap_scale == 1. ? int64_t{v} : static_cast<int64_t>(llround(v * bitmap_scale));
+		};
+
+		unsigned    count{};
+		const auto* infos{hb_buffer_get_glyph_infos(buffer, &count)};
+		const auto* positions{hb_buffer_get_glyph_positions(buffer, &count)};
+		// In left-to-right text the cluster values never decrease, so a cluster ends where the next one begins.
+		for(unsigned i{}; i < count;) {
+			const unsigned cluster{infos[i].cluster};
+			unsigned       next{i + 1};
+			while(next < count && infos[next].cluster == cluster)
+				++next;
+			const unsigned cluster_end{next < count ? infos[next].cluster : run.end_};
+			const bool     is_cacheable{
+				ranges::all_of(cps.begin() + cluster, cps.begin() + cluster_end, is_cacheable_codepoint)};
+			for(; i < next; ++i) {
+				const int64_t x{pen_x + scaled(positions[i].x_offset)};
+				const int64_t y{pen_y + scaled(positions[i].y_offset)};
+				pen_x += scaled(positions[i].x_advance);
+				pen_y += scaled(positions[i].y_advance);
+				result.glyphs_.push_back({
+					.face_index_   = run.face_index_,
+					.glyph_id_     = infos[i].codepoint,
+					.is_cacheable_ = is_cacheable,
+					.cluster_end_  = cluster_end,
+					.x_26_6_       = x,
+					.y_26_6_       = y,
+					.pen_end_26_6_ = pen_x,
+				});
+			}
+		}
+		hb_buffer_destroy(buffer);
+	}
+	result.advance_26_6_ = pen_x;
+	return result;
+}
+
 LoadedFont* require_font(FontHandle handle) {
 	const auto it{loaded_fonts.find(handle.id_)};
 	if(it == loaded_fonts.end()) {
@@ -676,6 +750,12 @@ LoadedFont* require_font(FontHandle handle) {
 		return nullptr;
 	}
 	return it->second.get();
+}
+
+// Advances grow linearly with the size, so text is measured at whatever size the font is set to: changing it
+// would drop the cached glyphs.
+float to_logical(const LoadedFont& font, int64_t v_26_6) {
+	return static_cast<float>(v_26_6) * static_cast<float>(font.pixel_size_) / static_cast<float>(font.raster_size_);
 }
 
 }
@@ -772,74 +852,11 @@ Text::Bitmap draw(string_view text, FontHandle handle, float scale, float sub_x,
 	if(!prepare_raster_size(*font, scale))
 		return bitmap;
 
-	const auto cps{decode_utf8(text)};
-	if(cps.size() > static_cast<size_t>(numeric_limits<int>::max())) {
-		Log::logger(Log::LogLevel::Error, "Text is too long to shape");
-		return {};
-	}
-	resolve_missing_faces(*font, cps);
-	const auto       runs{make_runs(*font, cps)};
-	vector<uint32_t> values{};
-	values.reserve(cps.size());
-	for(const auto& cp : cps)
-		values.push_back(cp.value_);
+	const auto shaped{shape(*font, decode_utf8(text))};
+	if(!shaped)
+		return bitmap;
 
-	vector<PositionedGlyph> placements{};
-	int64_t                 pen_x{};
-	int64_t                 pen_y{};
-	for(const auto& run : runs) {
-		hb_buffer_t* const buffer{hb_buffer_create()};
-		if(!buffer) {
-			Log::logger(Log::LogLevel::Error, "Failed to create HarfBuzz buffer");
-			return {};
-		}
-		hb_buffer_add_codepoints(buffer,
-			values.data(),
-			static_cast<int>(values.size()),
-			run.begin_,
-			static_cast<int>(run.end_ - run.begin_));
-		hb_buffer_set_direction(buffer, HB_DIRECTION_LTR);
-		if(run.script_ != HB_SCRIPT_UNKNOWN && run.script_ != HB_SCRIPT_COMMON)
-			hb_buffer_set_script(buffer, run.script_);
-		hb_buffer_guess_segment_properties(buffer);
-		hb_shape(font->faces_[run.face_index_].hb_font_, buffer, nullptr, 0);
-
-		// HarfBuzz measures a strike face at the strike's size, not the requested one.
-		const double bitmap_scale{font->faces_[run.face_index_].bitmap_scale_};
-		const auto   scaled = [bitmap_scale](hb_position_t v) {
-			return bitmap_scale == 1. ? int64_t{v} : static_cast<int64_t>(llround(v * bitmap_scale));
-		};
-
-		unsigned         count{};
-		const auto*      infos{hb_buffer_get_glyph_infos(buffer, &count)};
-		const auto*      positions{hb_buffer_get_glyph_positions(buffer, &count)};
-		vector<unsigned> clusters{};
-		clusters.reserve(count);
-		for(unsigned i{}; i < count; ++i)
-			clusters.push_back(infos[i].cluster);
-		sort(clusters.begin(), clusters.end());
-		clusters.erase(unique(clusters.begin(), clusters.end()), clusters.end());
-
-		for(unsigned i{}; i < count; ++i) {
-			const unsigned cluster_begin{infos[i].cluster};
-			const auto     next{upper_bound(clusters.begin(), clusters.end(), cluster_begin)};
-			const unsigned cluster_end{next == clusters.end() ? run.end_ : *next};
-			bool           is_cacheable{cluster_begin < cluster_end && cluster_end <= values.size()};
-			for(unsigned j = cluster_begin; is_cacheable && j < cluster_end; ++j)
-				is_cacheable = is_cacheable_codepoint(values[j]);
-
-			placements.push_back({run.face_index_,
-				infos[i].codepoint,
-				is_cacheable,
-				pen_x + scaled(positions[i].x_offset),
-				pen_y + scaled(positions[i].y_offset)});
-			pen_x += scaled(positions[i].x_advance);
-			pen_y += scaled(positions[i].y_advance);
-		}
-		hb_buffer_destroy(buffer);
-	}
-
-	bitmap.advance_x_ = static_cast<float>(pen_x) / 64.f;
+	bitmap.advance_x_ = static_cast<float>(shaped->advance_26_6_) / 64.f;
 	unordered_map<uint64_t, GlyphBitmap> scratch{};
 	int64_t                              min_x{min<int64_t>(0, static_cast<int64_t>(floor(bitmap.advance_x_)))};
 	int64_t                              max_x{max<int64_t>(0, static_cast<int64_t>(ceil(bitmap.advance_x_)))};
@@ -853,13 +870,22 @@ Text::Bitmap draw(string_view text, FontHandle handle, float scale, float sub_x,
 		return pair{split_26_6(placement.x_26_6_ + sub_x_26_6), split_26_6(sub_y_26_6 - placement.y_26_6_)};
 	};
 
-	for(const auto& placement : placements) {
+	struct InkedGlyph {
+		const GlyphBitmap* bitmap_{}; // in one of the two maps, whose elements never move
+		int64_t            x_{};
+		int64_t            y_{};
+	};
+
+	vector<InkedGlyph> inked{};
+	inked.reserve(shaped->glyphs_.size());
+	for(const auto& placement : shaped->glyphs_) {
 		const auto [px, py] = pen(placement);
 		const auto& glyph{get_glyph(*font, placement, px.phase_, py.phase_, scratch)};
 		if(glyph.pixels_.empty())
 			continue;
 		const auto x{px.whole_ + glyph.left_};
 		const auto y{py.whole_ - glyph.top_};
+		inked.push_back({&glyph, x, y});
 		min_x = min(min_x, x);
 		max_x = max(max_x, x + glyph.width_);
 		if(!has_pixels) {
@@ -889,13 +915,10 @@ Text::Bitmap draw(string_view text, FontHandle handle, float scale, float sub_x,
 	}
 	bitmap.pixels_.resize(static_cast<size_t>(bitmap.width_) * bitmap.height_);
 
-	for(const auto& placement : placements) {
-		const auto [px, py] = pen(placement);
-		const auto& glyph{get_glyph(*font, placement, px.phase_, py.phase_, scratch)};
-		if(glyph.pixels_.empty())
-			continue;
-		const auto x{px.whole_ + glyph.left_ - min_x};
-		const auto y{py.whole_ - glyph.top_ - min_y};
+	for(const auto& [glyph_bitmap, glyph_x, glyph_y] : inked) {
+		const auto& glyph{*glyph_bitmap};
+		const auto  x{glyph_x - min_x};
+		const auto  y{glyph_y - min_y};
 		for(unsigned row{}; row < glyph.height_; ++row) {
 			for(unsigned col{}; col < glyph.width_; ++col) {
 				const auto source{glyph.pixels_[static_cast<size_t>(row) * glyph.width_ + col]};
@@ -906,6 +929,45 @@ Text::Bitmap draw(string_view text, FontHandle handle, float scale, float sub_x,
 		}
 	}
 	return bitmap;
+}
+
+float measure(string_view text, FontHandle handle) {
+	LoadedFont* const font{require_font(handle)};
+	if(!font || text.empty() || !activate_faces(*font))
+		return 0.f;
+	const auto shaped{shape(*font, decode_utf8(text))};
+	return shaped ? to_logical(*font, shaped->advance_26_6_) : 0.f;
+}
+
+size_t fit(string_view text, FontHandle handle, float max_width, string_view suffix) {
+	LoadedFont* const font{require_font(handle)};
+	if(!font || text.empty() || !activate_faces(*font))
+		return text.size();
+	const auto shaped{shape(*font, decode_utf8(text))};
+	if(!shaped || to_logical(*font, shaped->advance_26_6_) <= max_width)
+		return text.size();
+
+	const float room{max_width - measure(suffix, handle)};
+	const auto& glyphs{shaped->glyphs_};
+	size_t      count{};
+	while(count < glyphs.size() && to_logical(*font, glyphs[count].pen_end_26_6_) <= room)
+		++count;
+	// Drop the last cluster if only some of its glyphs fit.
+	while(count > 0 && count < glyphs.size() && glyphs[count - 1].cluster_end_ == glyphs[count].cluster_end_)
+		--count;
+
+	while(count > 0) {
+		const unsigned end{glyphs[count - 1].cluster_end_};
+		size_t         bytes{};
+		for(unsigned i{}; i < end; ++i)
+			bytes += decode_one(text.substr(bytes)).length_;
+		// Kerning is different next to the suffix, which can make the line a little wider than its parts.
+		if(measure(string{text.substr(0, bytes)}.append(suffix), handle) <= max_width)
+			return bytes;
+		while(count > 0 && glyphs[count - 1].cluster_end_ == end)
+			--count;
+	}
+	return 0;
 }
 
 void release_fallbacks() {

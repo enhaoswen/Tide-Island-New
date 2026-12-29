@@ -207,7 +207,7 @@ float TextField::refresh_dots() {
 
 float TextField::refresh_text() {
 	ctx_->text(label_).set_text(text_);
-	return caret_ == 0 ? 0.f : Text::draw(string_view{text_}.substr(0, caret_), desc_.font_).advance_x_;
+	return Text::measure(string_view{text_}.substr(0, caret_), desc_.font_);
 }
 
 void TextField::refresh() {

@@ -105,24 +105,9 @@ void move_to(Object::Context& ctx, Handle h, Prop p, float value, bool should_an
 }
 
 string elide(string_view text, FontHandle font, float max_width) {
-	if(Text::draw(text, font).advance_x_ <= max_width)
-		return string{text};
-
-	const auto cut = [text](size_t end) {
-		while(end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80)
-			--end;
-		return format("{}…", text.substr(0, end));
-	};
-	size_t low{};
-	size_t high{text.size() - 1};
-	while(low < high) {
-		const size_t mid{(low + high + 1) / 2};
-		if(Text::draw(cut(mid), font).advance_x_ <= max_width)
-			low = mid;
-		else
-			high = mid - 1;
-	}
-	return cut(low);
+	constexpr string_view k_ellipsis{"…"};
+	const size_t          fitting{Text::fit(text, font, max_width, k_ellipsis)};
+	return fitting == text.size() ? string{text} : format("{}{}", text.substr(0, fitting), k_ellipsis);
 }
 
 string format_time() {

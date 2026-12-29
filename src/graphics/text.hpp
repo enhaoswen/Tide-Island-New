@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string_view>
 #include <vector>
@@ -59,6 +60,11 @@ void unload_font(FontHandle font);
 /// @brief Renders `text` in `font` at `scale` with subpixel offsets `sub_x`/`sub_y`.
 [[nodiscard]] Bitmap
 draw(std::string_view text, FontHandle font, float scale = 1.f, float sub_x = 0.f, float sub_y = 0.f);
+/// @brief Returns the width `text` advances by in logical pixels, without rasterizing it.
+[[nodiscard]] float measure(std::string_view text, FontHandle font);
+/// @brief Returns how many bytes of `text` fit into `max_width` logical pixels: all of them, or the longest prefix that
+/// leaves room for `suffix`. Never splits a character.
+[[nodiscard]] size_t fit(std::string_view text, FontHandle font, float max_width, std::string_view suffix);
 // Font size draw would rasterize at, in 1/64 pixels; 0 if the font or scale is invalid.
 /// @brief Font size `draw` would rasterize at, in 1/64 pixels; 0 if font or scale is invalid.
 [[nodiscard]] unsigned raster_size(FontHandle font, float scale);
