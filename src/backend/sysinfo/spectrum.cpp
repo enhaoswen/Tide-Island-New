@@ -56,30 +56,36 @@ struct State : PageAllocated {
 	array<float, k_bands>             average_db_{};
 	array<unsigned, k_bands>          heard_frames_{};
 	chrono::steady_clock::time_point  last_frame_{};
+	// Tables for fft(): exp(-2 pi i k / k_fft_size), and every index with its bits reversed.
+	array<complex<float>, k_fft_size / 2> twiddles_{};
+	array<uint16_t, k_fft_size>           reversed_{};
 };
 
 unique_ptr<State> state;
 
-void fft(array<complex<float>, k_fft_size>& a) {
-	for(size_t i{1}, j{}; i < k_fft_size; ++i) {
-		size_t bit{k_fft_size >> 1};
-		for(; j & bit; bit >>= 1)
-			j ^= bit;
-		j ^= bit;
-		if(i < j)
-			swap(a[i], a[j]);
+void build_fft_tables(State& s) {
+	for(size_t k{}; k < s.twiddles_.size(); ++k) {
+		const double angle{-2. * numbers::pi * static_cast<double>(k) / static_cast<double>(k_fft_size)};
+		s.twiddles_[k] = {static_cast<float>(cos(angle)), static_cast<float>(sin(angle))};
 	}
+	for(size_t i{1}; i < k_fft_size; ++i)
+		s.reversed_[i] = static_cast<uint16_t>(s.reversed_[i / 2] / 2 + (i % 2) * (k_fft_size / 2));
+}
+
+// Transforms the bins in place.
+void fft(State& s) {
+	auto& a{s.bins_};
+	for(size_t i{}; i < k_fft_size; ++i)
+		if(const size_t j{s.reversed_[i]}; i < j)
+			swap(a[i], a[j]);
 	for(size_t len{2}; len <= k_fft_size; len <<= 1) {
-		const float          angle{-2.f * numbers::pi_v<float> / static_cast<float>(len)};
-		const complex<float> step{cos(angle), sin(angle)};
+		const size_t stride{k_fft_size / len};
 		for(size_t i{}; i < k_fft_size; i += len) {
-			complex<float> w{1.f, 0.f};
 			for(size_t k{}; k < len / 2; ++k) {
 				const complex<float> u{a[i + k]};
-				const complex<float> v{a[i + k + len / 2] * w};
+				const complex<float> v{a[i + k + len / 2] * s.twiddles_[k * stride]};
 				a[i + k]           = u + v;
 				a[i + k + len / 2] = u - v;
-				w                  *= step;
 			}
 		}
 	}
@@ -89,7 +95,7 @@ void analyze(State& s) {
 	auto& bins{s.bins_};
 	for(size_t i{}; i < k_fft_size; ++i)
 		bins[i] = s.ring_[(s.write_pos_ + i) % k_fft_size] * s.window_[i]; // oldest sample first
-	fft(bins);
+	fft(s);
 
 	const float bin_hz{k_rate / static_cast<float>(k_fft_size)};
 	// The Hann window halves the amplitude and a real signal splits it between +f and -f.
@@ -166,6 +172,7 @@ void start() {
 
 	auto s{make_unique<State>()};
 	s->average_db_.fill(k_start_db);
+	build_fft_tables(*s);
 	for(size_t i{}; i < k_fft_size; ++i)
 		s->window_[i] = 0.5f - 0.5f * cos(
 			2.f * numbers::pi_v<float> * static_cast<float>(i) / static_cast<float>(k_fft_size)
