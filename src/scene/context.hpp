@@ -211,7 +211,7 @@ public:
 	/// @brief Returns the logical distance from the top of the content to its baseline.
 	[[nodiscard]] float get_ascent() const;
 
-	/// @brief Sets the text and rasterizes it with the stored font.
+	/// @brief Sets the text and rasterizes it with the stored font; does nothing if neither has changed.
 	TextView& set_text(std::string_view s); // rasterizes with the stored font; keeps the string for scale changes
 	/// @brief Sets the font used for rasterization.
 	TextView& set_font(FontHandle f);
@@ -812,6 +812,7 @@ inline TextView& TextView::set_texture(Texture t) {
 	if(auto* d = data()) {
 		d->raster_ = nullptr;
 		d->text_.clear();
+		d->raster_key_ = 0;
 		d->set_content(std::move(t));
 		ctx_->mark_dirty(h_.id_);
 	}
@@ -819,8 +820,10 @@ inline TextView& TextView::set_texture(Texture t) {
 }
 
 inline TextView& TextView::set_font(FontHandle f) {
-	if(auto* d = data())
-		d->font_ = f;
+	if(auto* d = data(); d && d->font_.id_ != f.id_) {
+		d->font_       = f;
+		d->raster_key_ = 0;
+	}
 	return *this;
 }
 

@@ -700,6 +700,8 @@ TextView& TextView::set_raster(RasterFn fn, uintptr_t arg) {
 
 TextView& TextView::set_text(string_view s) {
 	if(auto* d = data()) {
+		if(!d->raster_ && d->raster_key_ != 0 && d->texture_.is_valid() && d->text_ == s)
+			return *this;
 		d->raster_ = nullptr;
 		d->text_   = s;
 		ctx_->rasterize(h_.id_, *d);
