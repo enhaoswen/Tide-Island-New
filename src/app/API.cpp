@@ -187,11 +187,6 @@ bool cancel_event(Timer::EventHandle event) {
 	return Timer::cancel(event);
 }
 
-void clear_status() {
-	ClockView::stop();
-	StateManager::get_context().clear();
-}
-
 void run() {
 	auto        last{steady_clock::now()};
 	auto&       ctx{StateManager::get_context()};

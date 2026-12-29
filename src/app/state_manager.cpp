@@ -82,7 +82,6 @@ StateSize size_of(StateType t) {
 
 StateManager::Resources resources{};
 Object::Context         ctx{};
-Object::Handle          root{};
 Object::Handle          bg{};
 
 constexpr float k_hover_scale{1.03f};
@@ -280,7 +279,8 @@ void init(const Resources& arg_resources) {
 	const bool                is_auto_hide{Settings::get_settings().is_auto_hide_};
 	if(is_auto_hide)
 		top_gap = static_cast<float>(config.anchor_top) / Settings::get_settings().scale_;
-	root = ctx.create_root(Island::k_rest_width, Island::k_rest_height);
+	const Object::Handle root{ctx.get_root()};
+	ctx.set_size(root, Island::k_rest_width, Island::k_rest_height);
 
 	bg = ctx.create_rect(root,
 		Object::RectDesc{
@@ -324,16 +324,13 @@ Object::Context& get_context() {
 }
 
 void sync_surface() {
-	if(root)
-		fit_surface();
+	fit_surface();
 	// Root follows the surface: it may only change in the frame the new buffer is used.
 	Island::get_surface().sync();
-	if(!root)
-		return;
 	// Actual size: the backend pads and rounds the requested one.
 	if(!Island::get_surface().is_resize_pending()) {
 		const auto [w, h] = Island::get_surface().get_size();
-		ctx.set_size(root, w, h);
+		ctx.set_size(ctx.get_root(), w, h);
 		ctx.set_pointer_center(w * .5f);
 		ctx.layout();
 	}

@@ -21,6 +21,7 @@ namespace {
 
 Context::Context(size_t reserve_nodes) {
 	nodes_.reserve(min<size_t>(reserve_nodes, k_none));
+	static_cast<void>(alloc_node()); // the first node gets k_root_index
 }
 
 uint16_t Context::alloc_node() {
@@ -114,21 +115,6 @@ Handle Context::spawn(Kind kind, uint16_t data, const Frame& frame, Handle paren
 	return h;
 }
 
-Handle Context::create_root(float width, float height) {
-	const uint16_t i{alloc_node()};
-	if(i == k_none)
-		return {};
-
-	Node& n{nodes_[i]};
-	n.flags_         |= Flag::k_root;
-	n.frame_.width_  = width;
-	n.frame_.height_ = height;
-
-	const Handle h{handle_of(i)};
-	roots_.push_back(h);
-	return h;
-}
-
 Handle Context::create_group(Handle parent, const Frame& frame) {
 	return spawn(Kind::Group, k_none, frame, parent);
 }
@@ -170,20 +156,18 @@ Handle Context::create_ring(Handle parent, const RingDesc& d) {
 }
 
 void Context::destroy(Handle h) {
-	Node* n{node(h)};
-	if(!n)
+	const Node* n{node(h)};
+	if(!n || h.id_ == k_root_index)
 		return;
 
-	const uint16_t root{h.id_};
+	const uint16_t top{h.id_};
 
-	if(n->flags_ & Flag::k_root) {
-		erase(roots_, h);
-	} else if(n->parent_ != k_none) {
-		const uint16_t old_parent{unlink(root)};
+	if(n->parent_ != k_none) {
+		const uint16_t old_parent{unlink(top)};
 		mark_dirty(old_parent);
 	}
 
-	uint16_t cur{root};
+	uint16_t cur{top};
 	for(;;) {
 		Node& c{nodes_[cur]};
 		if(c.first_ != k_none) {
@@ -191,7 +175,7 @@ void Context::destroy(Handle h) {
 			continue;
 		}
 
-		const uint16_t up{(cur == root) ? k_none : c.parent_};
+		const uint16_t up{(cur == top) ? k_none : c.parent_};
 		if(up != k_none)
 			nodes_[up].first_ = c.next_;
 
@@ -201,11 +185,6 @@ void Context::destroy(Handle h) {
 			break;
 		cur = up;
 	}
-}
-
-void Context::clear() {
-	while(!roots_.empty())
-		destroy(roots_.back());
 }
 
 void Context::link_last(uint16_t parent, uint16_t child) {
@@ -270,7 +249,7 @@ void Context::mark_dirty(uint16_t i) {
 bool Context::attach(Handle child, Handle parent) {
 	Node* c{node(child)};
 	Node* p{node(parent)};
-	if(!c || !p || child == parent || (c->flags_ & Flag::k_root))
+	if(!c || !p || child == parent || child.id_ == k_root_index)
 		return false;
 
 	for(uint16_t a = parent.id_; a != k_none; a = nodes_[a].parent_)
@@ -294,16 +273,8 @@ bool Context::detach(Handle h) {
 }
 
 void Context::move_to_front(Handle h) {
-	Node* n{node(h)};
-	if(!n)
-		return;
-
-	if(n->flags_ & Flag::k_root) {
-		if(const auto it = find(roots_.begin(), roots_.end(), h); it != roots_.end())
-			rotate(it, it + 1, roots_.end());
-		return;
-	}
-	if(n->parent_ == k_none || n->next_ == k_none)
+	const Node* n{node(h)};
+	if(!n || n->parent_ == k_none || n->next_ == k_none)
 		return;
 
 	const uint16_t p{unlink(h.id_)};
@@ -313,16 +284,8 @@ void Context::move_to_front(Handle h) {
 }
 
 void Context::move_to_back(Handle h) {
-	Node* n{node(h)};
-	if(!n)
-		return;
-
-	if(n->flags_ & Flag::k_root) {
-		if(const auto it = find(roots_.begin(), roots_.end(), h); it != roots_.end())
-			rotate(roots_.begin(), it, it + 1);
-		return;
-	}
-	if(n->parent_ == k_none || n->prev_ == k_none)
+	const Node* n{node(h)};
+	if(!n || n->parent_ == k_none || n->prev_ == k_none)
 		return;
 
 	const uint16_t p{unlink(h.id_)};

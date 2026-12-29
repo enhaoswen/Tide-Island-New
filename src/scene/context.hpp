@@ -236,7 +236,7 @@ private:
 /// @brief Scene graph owning nodes, draw data, layout and input state.
 class Context {
 public:
-	/// @brief Creates an empty context, reserving room for reserve_nodes nodes.
+	/// @brief Creates a context with only its root node, reserving room for reserve_nodes nodes.
 	explicit Context(size_t reserve_nodes = 128);
 
 	/// @brief Contexts are non-copyable; node indices would alias.
@@ -245,34 +245,32 @@ public:
 	/// @brief Contexts are non-copyable; node indices would alias.
 	Context& operator=(const Context&) = delete;
 
-	/// @brief Moves the whole scene graph.
-	Context(Context&&) = default;
+	/// @brief Contexts are non-movable; views keep pointers to them.
+	Context(Context&&) = delete;
 
-	/// @brief Move-assigns the whole scene graph.
-	Context& operator=(Context&&) = default;
+	/// @brief Contexts are non-movable; views keep pointers to them.
+	Context& operator=(Context&&) = delete;
 
-	/// @brief Creates a root node covering the given surface size.
-	Handle create_root(float width, float height);
+	/// @brief Returns the root node, which lives as long as the context.
+	[[nodiscard]] Handle get_root() const { return handle_of(k_root_index); }
 
 	/// @brief Creates a group node.
-	Handle create_group(Handle parent = {}, const Frame& frame = {});
+	Handle create_group(Handle parent, const Frame& frame = {});
 
 	/// @brief Creates a rectangle node.
-	Handle create_rect(Handle parent = {}, const RectDesc& desc = {});
+	Handle create_rect(Handle parent, const RectDesc& desc = {});
 
 	/// @brief Creates an image node.
-	Handle create_image(Handle parent = {}, ImageDesc desc = {});
+	Handle create_image(Handle parent, ImageDesc desc = {});
 
 	/// @brief Creates a text node.
-	Handle create_text(Handle parent = {}, TextDesc desc = {});
+	Handle create_text(Handle parent, TextDesc desc = {});
 
 	/// @brief Creates a ring node.
-	Handle create_ring(Handle parent = {}, const RingDesc& desc = {});
+	Handle create_ring(Handle parent, const RingDesc& desc = {});
 
-	/// @brief Destroys a node and its whole subtree.
+	/// @brief Destroys a node and its whole subtree; does nothing for the root.
 	void destroy(Handle h); // whole subtree; stale handles become invalid
-	/// @brief Destroys every root node.
-	void clear();           // destroy every root
 
 	/// @brief Returns true if the handle refers to a live node.
 	[[nodiscard]] bool is_alive(Handle h) const { return node(h) != nullptr; }
@@ -445,7 +443,7 @@ public:
 	/// @brief Advances animations and layout by dt milliseconds.
 	void update(float dt);
 
-	/// @brief Lays out dirty roots; returns true if any work was done.
+	/// @brief Lays out the scene if it is dirty; returns true if any work was done.
 	bool layout();
 
 	// Events go to the top-most interactive node under the pointer only (no bubbling), except Scroll, which
@@ -519,6 +517,8 @@ private:
 	friend class RingView;
 	friend struct Drawer;
 
+	static constexpr uint16_t k_root_index{0};
+
 	[[nodiscard]] Node* node(Handle h) {
 		return h.id_ < nodes_.size() && nodes_[h.id_].gen_ == h.gen_ ? &nodes_[h.id_] : nullptr;
 	}
@@ -591,10 +591,9 @@ private:
 
 	void unbind(Node& n, EventMask mask);
 
-	std::vector<Node>   nodes_;
-	uint16_t            free_head_{k_none};
-	size_t              live_{0};
-	std::vector<Handle> roots_; // back-to-front
+	std::vector<Node> nodes_;
+	uint16_t          free_head_{k_none};
+	size_t            live_{0};
 
 	SlotVec<RectData>                      rects_;
 	SlotVec<ImageData>                     images_;

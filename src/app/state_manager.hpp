@@ -37,7 +37,7 @@ void on_pointer_left();
 /// @brief Handles a key pressed while the island has keyboard focus.
 void handle_key(void* user_data, const Wayland::KeyEvent& event);
 
-/// @brief Stops the active view and destroys the root.
+/// @brief Stops the active view.
 void stop();
 
 /// @brief Returns the shared scene context.

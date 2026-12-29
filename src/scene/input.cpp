@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <ranges>
 
 #include "scene/context.hpp"
 
@@ -126,12 +125,8 @@ uint16_t Context::hit_node(uint16_t i, float x, float y, const Placed& parent) c
 }
 
 Handle Context::hit_test(float x, float y) const {
-	for(const auto [id, gen] : views::reverse(roots_)) {
-		const uint16_t hit{hit_node(id, x, y, Placed{})};
-		if(hit != k_none)
-			return handle_of(hit);
-	}
-	return {};
+	const uint16_t hit{hit_node(k_root_index, x, y, Placed{})};
+	return hit != k_none ? handle_of(hit) : Handle{};
 }
 
 void Context::emit(const Handle target, const EventType type, const Button b, const float dx, const float dy) {

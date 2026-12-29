@@ -61,8 +61,7 @@ struct Drawer {
 	}
 
 	static void all(Context& c) {
-		for(const Handle root : c.roots_)
-			node(c, root.id_, Placed{}, 1.f);
+		node(c, Context::k_root_index, Placed{}, 1.f);
 	}
 };
 

@@ -292,7 +292,6 @@ inline constexpr uint16_t k_clip{1u << 2u};
 inline constexpr uint16_t k_clickable{1u << 3u};
 inline constexpr uint16_t k_hoverable{1u << 4u};
 inline constexpr uint16_t k_draggable{1u << 5u};
-inline constexpr uint16_t k_root{1u << 6u};
 
 inline constexpr uint16_t k_interactive{k_clickable | k_hoverable | k_draggable};
 

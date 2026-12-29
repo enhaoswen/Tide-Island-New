@@ -26,15 +26,11 @@ float Context::ascent_of(uint16_t id, float height) const {
 }
 
 bool Context::layout() {
-	bool has_work{false};
-	for(const Handle root : roots_) {
-		if(!(nodes_[root.id_].flags_ & Flag::k_dirty))
-			continue;
-		measure(root.id_);
-		arrange(root.id_);
-		has_work = true;
-	}
-	return has_work;
+	if(!(nodes_[k_root_index].flags_ & Flag::k_dirty))
+		return false;
+	measure(k_root_index);
+	arrange(k_root_index);
+	return true;
 }
 
 void Context::measure(uint16_t i) {

@@ -94,8 +94,7 @@ struct Node {
 struct Instance {
 	optional<Wayland::Surface> surface{}; // first, so that it is destroyed last
 	Object::Context            ctx{};
-	Object::Handle             root{}; // null before the first frame
-	Object::Handle             card{};
+	Object::Handle             card{}; // null before the first frame
 	steady_clock::time_point   last_frame{};
 	bool                       should_redraw{true};
 	bool                       is_closing{};
@@ -676,14 +675,14 @@ void open() {
 	overview = std::move(next);
 }
 
-void build_scene(float width, float height) {
+void build_scene() {
 	auto& ctx{overview->ctx};
 	ctx.set_drag_threshold(k_drag_threshold);
-	overview->root = ctx.create_root(width, height);
-	ctx.set_layout(overview->root, {.align_ = Object::Alignment::Center, .justify_ = Object::Justify::Center});
-	ctx.on_click(overview->root, [](const Object::Event&) { Overview::close(); });
+	const Handle root{ctx.get_root()};
+	ctx.set_layout(root, {.align_ = Object::Alignment::Center, .justify_ = Object::Justify::Center});
+	ctx.on_click(root, [](const Object::Event&) { Overview::close(); });
 
-	overview->card = ctx.create_rect(overview->root, {.color_ = Config::get_config().color, .radius_ = k_card_radius});
+	overview->card = ctx.create_rect(root, {.color_ = Config::get_config().color, .radius_ = k_card_radius});
 	set_fixed(overview->card);
 	ctx.set_pivot(overview->card, .5f, .5f);
 	// Keeps clicks between the cells from reaching the root.
@@ -731,7 +730,7 @@ void close() {
 	if(!overview || overview->is_closing)
 		return;
 	overview->is_closing = true;
-	if(!overview->root) {
+	if(!overview->card) {
 		overview->is_finished = true;
 		return;
 	}
@@ -771,12 +770,12 @@ void draw_if_ready(nanoseconds frame_interval) {
 
 	surface.sync();
 	const auto [width, height]{surface.get_size()};
-	if(!overview->root)
-		build_scene(width, height);
+	if(!overview->card)
+		build_scene();
 	else
 		ctx.update(dt_ms * Island::get_island().animation_scale_);
 	ctx.dispatch_events();
-	ctx.set_size(overview->root, width, height);
+	ctx.set_size(ctx.get_root(), width, height);
 	ctx.set_pointer_center(width * .5f);
 	ctx.layout();
 	sync_blur();

@@ -32,9 +32,6 @@ Timer::EventHandle push_event(std::chrono::microseconds duration, void (*callbac
 /// @brief Cancels a scheduled event; returns true if it was still pending.
 bool cancel_event(Timer::EventHandle event);
 
-/// @brief Stops the clock view and clears the scene.
-void clear_status();
-
 /// @brief Runs the frame loop until the island stops.
 void run();
 
