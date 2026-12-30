@@ -1,4 +1,4 @@
-#include "luancher.hpp"
+#include "launcher.hpp"
 
 #include <xkbcommon/xkbcommon-keysyms.h>
 #include "app/API.hpp"
@@ -54,7 +54,7 @@ bool is_frame_wanted() {
 
 void on_key(void*, const Wayland::KeyEvent& event) {
 	if(event.keysym == XKB_KEY_Escape && !event.is_repeat)
-		Luancher::stop();
+		Launcher::stop();
 }
 
 void sync_blur() {
@@ -77,7 +77,7 @@ void sync_blur() {
 
 }
 
-void Luancher::start() {
+void Launcher::start() {
 	if(launcher) {
 		return;
 	}
@@ -109,7 +109,7 @@ void Luancher::start() {
 
 }
 
-void Luancher::draw_if_ready() {
+void Launcher::draw_if_ready() {
 	if(!is_frame_wanted() || !launcher->surface->is_frame_ready())
 		return;
 
@@ -131,7 +131,7 @@ void Luancher::draw_if_ready() {
 	Renderer::end_frame();
 }
 
-void Luancher::stop() {
+void Launcher::stop() {
 	if(!launcher) {
 		return;
 	}

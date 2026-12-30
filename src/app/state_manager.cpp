@@ -17,7 +17,7 @@
 #include "app/island/views/swipe_view.hpp"
 #include "app/island/views/sysinfo.hpp"
 #include "app/overview/overview.hpp"
-#include "app_luancher/luancher.hpp"
+#include "app_launcher/launcher.hpp"
 #include "backend/timer.hpp"
 #include "backend/wayland.hpp"
 #include "backend/shortcuts/shortcuts.hpp"
@@ -316,7 +316,7 @@ void init() {
 	if(!config.overview_shortcut.empty())
 		static_cast<void>(Shortcuts::bind(config.overview_shortcut, toggle_overview));
 
-	static_cast<void>(Shortcuts::bind("ALT + Slash", Luancher::start));
+	static_cast<void>(Shortcuts::bind("ALT + Slash", Launcher::start));
 }
 
 Object::Context& get_context() {
