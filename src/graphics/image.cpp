@@ -7,8 +7,10 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <string_view>
 
 #include "stb_image.h"
+#include "graphics/svg.hpp"
 #include "utils/log.hpp"
 
 using namespace std;
@@ -78,6 +80,8 @@ optional<Image::Pixels> decode_square(span<const uint8_t> encoded, int side) {
 optional<Pixels> load_cover(const char* path, int width, int height) {
 	if(width <= 0 || height <= 0)
 		return nullopt;
+	if(string_view{path}.ends_with(".svg"))
+		return Svg::load_cover(path, width, height);
 
 	int             w{}, h{}, channels{};
 	const StbPixels src{stbi_load(path, &w, &h, &channels, 4), &stbi_image_free};

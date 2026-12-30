@@ -11,7 +11,6 @@
 #include "scene/context.hpp"
 #include "scene/render.hpp"
 
-
 #include <algorithm>
 #include <chrono>
 #include <memory>

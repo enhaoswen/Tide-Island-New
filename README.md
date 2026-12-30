@@ -249,6 +249,7 @@ Tide Island stands on the work of these projects and people. Thank you to everyo
 - [Wayland](https://wayland.freedesktop.org/): the display protocol that makes this possible
 - [Glaze](https://github.com/stephenberry/glaze): fast JSON serialization and deserialization
 - [stb](https://github.com/nothings/stb): small, dependable image loading and decoding
+- [nanosvg](https://github.com/memononen/nanosvg): compact SVG parsing and rasterizing
 
 ---
 

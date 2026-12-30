@@ -2,6 +2,7 @@ add_library(tide_gfx STATIC
         cover_cache.cpp
         image.cpp
         renderer.cpp
+        svg.cpp
         text.cpp
         texture.cpp
 )
@@ -22,4 +23,4 @@ target_link_libraries(tide_gfx
 target_compile_options(tide_gfx PRIVATE -Wall -Wextra -Wpedantic -Werror)
 
 # Per-pixel loops: unusably slow without optimization.
-set_source_files_properties(image.cpp PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Debug>:-O2>")
+set_source_files_properties(image.cpp svg.cpp PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Debug>:-O2>")

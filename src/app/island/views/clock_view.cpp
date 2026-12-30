@@ -77,7 +77,8 @@ void start(Object::Context& ctx, Object::Handle bg, std::source_location locatio
 	schedule_next_tick();
 }
 
-void stop() {
+// Inlined into start(), GCC wrongly reports the font as uninitialized.
+[[gnu::noinline]] void stop() {
 	is_running = false;
 	Api::cancel_event(next_tick);
 	next_tick = {};
