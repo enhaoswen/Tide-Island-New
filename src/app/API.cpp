@@ -13,7 +13,7 @@
 #include "app/island/views/clock_view.hpp"
 #include "app/island/views/sysinfo.hpp"
 #include "app/overview/overview.hpp"
-#include "app_luancher/luancher.hpp"
+#include "app_launcher/launcher.hpp"
 #include "backend/timer.hpp"
 #include "backend/wayland.hpp"
 #include "backend/worker.hpp"
@@ -227,7 +227,7 @@ void run() {
 		}
 
 		Overview::draw_if_ready(frame_interval);
-		Luancher::draw_if_ready();
+		Launcher::draw_if_ready();
 
 		const bool is_island_waiting{ctx.is_animating() || island->should_redraw_};
 		const bool is_overview_waiting{Overview::is_frame_wanted()};

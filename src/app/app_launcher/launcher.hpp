@@ -2,7 +2,7 @@
 
 #include "scene/struct.hpp"
 
-namespace Luancher {
+namespace Launcher {
 
 void start();
 
