@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -12,14 +13,16 @@ class TextField {
 public:
 	/// @brief Look and behavior of a field.
 	struct Desc {
-		FontHandle       font_{};
-		std::string_view placeholder_; // shown while the field is empty
-		float            width_{};
-		bool             is_password_{};                       // shows dots, and never hands the text to the renderer
-		size_t           max_length_{128};                     // bytes
-		Color            background_{0.f, 0.f, 0.f, 0.f};      // none by default
-		void (*          on_submit_)(std::string_view text){}; // Enter; may stop the field
-		void (*          on_cancel_)(){};                      // Escape; may stop the field
+		FontHandle                      font_{};
+		std::string_view                placeholder_; // shown while the field is empty
+		float                           width_{};
+		bool                            is_password_{};   // shows dots, and never hands the text to the renderer
+		size_t                          max_length_{128}; // bytes
+		std::optional<Object::RectData> background_{};    // nothing is drawn behind the text without one
+		Color                           caret_color_{Color::k_white};
+		bool                            should_blink_{true};
+		void (*                         on_submit_)(std::string_view text){}; // Enter; may stop the field
+		void (*                         on_cancel_)(){};                      // Escape; may stop the field
 	};
 
 	static constexpr float k_height{40.f};
@@ -61,10 +64,17 @@ private:
 
 	void wipe();
 
+	void show_caret(bool is_shown, bool should_fade);
+
+	void restart_blink();
+
+	static void on_blink_timer();
+
 	Object::Context*            ctx_{};
 	Desc                        desc_{};
 	std::string                 text_{};
 	size_t                      caret_{}; // byte offset, always at the start of a character
+	bool                        is_caret_shown_{true};
 	Object::Handle              box_{}, view_{}, line_{}, label_{}, placeholder_{}, caret_node_{};
 	std::vector<Object::Handle> dots_{};
 };

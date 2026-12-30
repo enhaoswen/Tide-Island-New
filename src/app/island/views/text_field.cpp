@@ -1,11 +1,13 @@
 #include "text_field.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 #include "widgets.hpp"
+#include "app/API.hpp"
 #include "graphics/text.hpp"
 #include "utils/memory.hpp"
 
@@ -16,12 +18,18 @@ namespace {
 
 constexpr Color k_placeholder{1.f, 1.f, 1.f, .35f};
 
-constexpr float k_radius{14.f};
 constexpr float k_inset{14.f};
 constexpr float k_dot{7.f};
 constexpr float k_dot_step{11.f};
 constexpr float k_caret_width{1.5f};
 constexpr float k_caret_height{18.f};
+
+constexpr chrono::milliseconds k_blink_time{600};
+constexpr Timing               k_blink_fade{200.f, Ease::InOutQuad}; // the caret rests for the remaining time
+
+// Timer callbacks carry no data. One caret blinks at a time, that of the field used last.
+TextField*         blinking{};
+Timer::EventHandle blink_timer{};
 
 bool is_continuation(char c) {
 	return (static_cast<unsigned char>(c) & 0xC0) == 0x80;
@@ -50,6 +58,9 @@ size_t count_chars(string_view s) {
 }
 
 TextField::~TextField() {
+	// The timer may already be gone at exit; a pending one finds no field and ends.
+	if(blinking == this)
+		blinking = nullptr;
 	wipe();
 }
 
@@ -60,12 +71,12 @@ void TextField::start(Object::Context& ctx, Handle parent, const Desc& desc) {
 	// Never reallocates while typing, which would leave unwiped copies of a password behind.
 	text_.reserve(desc.max_length_);
 
-	box_ = ctx.create_rect(parent,
-		Object::RectDesc{
-			.frame_  = {.width_ = desc.width_, .height_ = k_height},
-			.color_  = desc.background_,
-			.radius_ = k_radius,
-		});
+	const Frame frame{.width_ = desc.width_, .height_ = k_height};
+	if(const auto& background{desc.background_})
+		box_ = ctx.create_rect(parent,
+			Object::RectDesc{.frame_ = frame, .color_ = background->color_, .radius_ = background->radius_});
+	else
+		box_ = ctx.create_group(parent, frame);
 	ctx.on_click(box_, Object::EventCallback::bind<&TextField::on_click>(*this));
 	ctx.on_key(box_, Object::KeyCallback::bind<&TextField::on_key>(*this));
 
@@ -88,7 +99,7 @@ void TextField::start(Object::Context& ctx, Handle parent, const Desc& desc) {
 	caret_node_ = ctx.create_rect(line_,
 		Object::RectDesc{
 			.frame_  = {.y_ = (k_height - k_caret_height) / 2.f, .width_ = k_caret_width, .height_ = k_caret_height},
-			.color_  = Color::k_white,
+			.color_  = desc.caret_color_,
 			.radius_ = k_caret_width / 2.f,
 		});
 
@@ -99,6 +110,10 @@ void TextField::start(Object::Context& ctx, Handle parent, const Desc& desc) {
 void TextField::stop() {
 	if(!ctx_)
 		return;
+	if(blinking == this) {
+		Api::cancel_event(blink_timer);
+		blinking = nullptr;
+	}
 	ctx_->destroy(box_);
 	wipe();
 	Utils::release(text_);
@@ -118,6 +133,35 @@ void TextField::wipe() {
 
 void TextField::on_click([[maybe_unused]] const Object::Event& e) {
 	ctx_->set_focus(box_);
+	restart_blink();
+}
+
+void TextField::show_caret(bool is_shown, bool should_fade) {
+	is_caret_shown_ = is_shown;
+	const float opacity{is_shown ? 1.f : 0.f};
+	if(should_fade) {
+		ctx_->animate(Object::TAnimDesc{.h_ = caret_node_, .to_ = opacity, .t_ = k_blink_fade, .p_ = Prop::Opacity});
+		return;
+	}
+	ctx_->cancel_animation(caret_node_, Prop::Opacity);
+	ctx_->set_opacity(caret_node_, opacity);
+}
+
+void TextField::restart_blink() {
+	if(blinking && blinking != this)
+		blinking->show_caret(true, false);
+	Api::cancel_event(blink_timer);
+	show_caret(true, false);
+	blinking = desc_.should_blink_ ? this : nullptr;
+	if(blinking)
+		blink_timer = Api::push_event(k_blink_time, on_blink_timer, 0.f);
+}
+
+void TextField::on_blink_timer() {
+	if(!blinking)
+		return;
+	blink_timer = Api::push_event(k_blink_time, on_blink_timer, 0.f);
+	blinking->show_caret(!blinking->is_caret_shown_, true);
 }
 
 bool TextField::on_key(const Object::KeyEvent& e) {
@@ -217,4 +261,5 @@ void TextField::refresh() {
 	const float room{desc_.width_ - 2.f * k_inset - k_caret_width};
 	const float offset{-ctx_->get_frame(line_).x_};
 	ctx_->set_pos(line_, -clamp(offset, max(0.f, x - room), x), 0.f);
+	restart_blink();
 }

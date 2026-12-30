@@ -12,23 +12,28 @@
 #include "scene/render.hpp"
 
 
+#include <algorithm>
+#include <chrono>
 #include <memory>
 #include <optional>
 #include <vector>
 
 using namespace std;
+using namespace std::chrono;
 
 namespace {
 
 constexpr uint16_t k_default_width{500};
 constexpr uint16_t k_default_height{50};
 constexpr float    k_window_radius{9};
+constexpr float    k_max_step{33.f}; // ms an animation may advance in one frame
 
 constexpr float k_icon_size{17};
 constexpr Color k_icon_color{"#FFFFFFFF"};
 
 constexpr float k_field_x{32};
 constexpr float k_field_width{k_default_width - k_field_x};
+constexpr Color k_cursor_color{"#EDB880"};
 
 struct Instance {
 	optional<Wayland::Surface> surface{}; // first, so that it is destroyed last
@@ -36,6 +41,7 @@ struct Instance {
 	Object::Handle             card{}; // null before the first frame
 	FontHandle                 font{};
 	TextField                  search{};
+	steady_clock::time_point   last_frame{};
 	bool                       should_redraw{true};
 };
 
@@ -132,6 +138,7 @@ void build_scene() {
 			.font_        = launcher->font,
 			.placeholder_ = "Search",
 			.width_       = k_field_width,
+			.caret_color_ = k_cursor_color,
 			.on_submit_   = on_submit,
 		});
 }
@@ -195,9 +202,16 @@ void Launcher::draw_if_ready() {
 	auto& surface{*launcher->surface};
 	auto& ctx{launcher->ctx};
 	launcher->should_redraw = false;
+
+	const auto  now{steady_clock::now()};
+	const float dt_ms{min(duration<float, milli>{now - launcher->last_frame}.count(), k_max_step)};
+	launcher->last_frame = now;
+
 	surface.sync();
 	if(!launcher->card)
 		build_scene();
+	else
+		ctx.update(dt_ms * Island::get_island().animation_scale_);
 
 	const auto [width, height]{surface.get_size()};
 	ctx.set_size(ctx.get_root(), width, height);

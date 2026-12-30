@@ -38,6 +38,7 @@ constexpr float k_icon{20.f};
 constexpr float k_mark{16.f};
 constexpr float k_row_h{40.f};
 constexpr float k_scan{24.f};
+constexpr float k_field_radius{14.f};
 
 constexpr size_t k_rows{24};
 constexpr size_t k_max_password{64};
@@ -268,7 +269,7 @@ void open_prompt(string_view ssid) {
 			.width_       = k_width - 2.f * k_padding,
 			.is_password_ = true,
 			.max_length_  = k_max_password,
-			.background_  = k_card,
+			.background_  = Object::RectData{.color_ = k_card, .radius_ = k_field_radius},
 			.on_submit_   = on_password,
 			.on_cancel_   = cancel_prompt,
 		});
