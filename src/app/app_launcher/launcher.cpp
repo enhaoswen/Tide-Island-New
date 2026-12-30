@@ -3,6 +3,7 @@
 #include <xkbcommon/xkbcommon-keysyms.h>
 #include "app/API.hpp"
 #include "app/settings.hpp"
+#include "app/island/views/text_field.hpp"
 #include "backend/wayland.hpp"
 #include "backend/effects/compositor_effects.hpp"
 #include "backend/wminfo/wminfo.hpp"
@@ -26,15 +27,50 @@ constexpr float    k_window_radius{9};
 constexpr float k_icon_size{17};
 constexpr Color k_icon_color{"#FFFFFFFF"};
 
+constexpr float k_field_x{32};
+constexpr float k_field_width{k_default_width - k_field_x};
+
 struct Instance {
 	optional<Wayland::Surface> surface{}; // first, so that it is destroyed last
 	Object::Context            ctx{};
 	Object::Handle             card{}; // null before the first frame
 	FontHandle                 font{};
+	TextField                  search{};
 	bool                       should_redraw{true};
 };
 
 unique_ptr<Instance> launcher{};
+
+void on_key(void*, const Wayland::KeyEvent& event) {
+	if(!launcher) {
+		return;
+	}
+
+	const auto has_modifier = [&event](Wayland::KeyModifier m) { return (event.modifiers & to_underlying(m)) != 0; };
+	if(launcher->ctx.dispatch_key({
+		.keysym_    = event.keysym,
+		.text_      = event.text,
+		.is_shift_  = has_modifier(Wayland::KeyModifier::Shift),
+		.is_ctrl_   = has_modifier(Wayland::KeyModifier::Ctrl),
+		.is_alt_    = has_modifier(Wayland::KeyModifier::Alt),
+		.is_super_  = has_modifier(Wayland::KeyModifier::Super),
+		.is_repeat_ = event.is_repeat,
+	})) {
+		if(launcher) {
+			launcher->should_redraw = true;
+		}
+		return;
+	}
+
+	if(event.keysym == XKB_KEY_Escape && !event.is_repeat)
+		Launcher::stop();
+}
+
+
+void on_submit(string_view text) {
+	if(text.empty())
+		return;
+}
 
 float sd_search(float x, float y) {
 	constexpr float k_half_stroke{0.7f};
@@ -81,15 +117,27 @@ void build_scene() {
 
 	const Object::Handle icon{ctx.create_text(launcher->card, {.frame_ = {.x_ = 16.f, .y_ = 16.5f}})};
 	ctx.text(icon).set_color(k_icon_color).set_raster(raster_search, 0);
+
+	const Object::Handle slot{ctx.create_group(launcher->card,
+	{
+		.x_      = k_field_x,
+		.y_      = (k_default_height - TextField::k_height) / 2.f,
+		.width_  = k_field_width,
+		.height_ = TextField::k_height,
+	}),};
+
+	launcher->search.start(ctx,
+		slot,
+		{
+			.font_        = launcher->font,
+			.placeholder_ = "Search",
+			.width_       = k_field_width,
+			.on_submit_   = on_submit,
+		});
 }
 
 bool is_frame_wanted() {
 	return launcher && (launcher->should_redraw || launcher->ctx.is_animating());
-}
-
-void on_key(void*, const Wayland::KeyEvent& event) {
-	if(event.keysym == XKB_KEY_Escape && !event.is_repeat)
-		Launcher::stop();
 }
 
 void sync_blur() {
