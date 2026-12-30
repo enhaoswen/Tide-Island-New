@@ -23,6 +23,9 @@ constexpr uint16_t k_default_width{500};
 constexpr uint16_t k_default_height{50};
 constexpr float    k_window_radius{9};
 
+constexpr float k_icon_size{17};
+constexpr Color k_icon_color{"#FFFFFFFF"};
+
 struct Instance {
 	optional<Wayland::Surface> surface{}; // first, so that it is destroyed last
 	Object::Context            ctx{};
@@ -32,6 +35,35 @@ struct Instance {
 };
 
 unique_ptr<Instance> launcher{};
+
+float sd_search(float x, float y) {
+	constexpr float k_half_stroke{0.7f};
+	const float     lens{abs(hypot(x - 7.4f, y - 7.4f) - 5.4f)};
+	const float     t{clamp((x + y - 23.f) / 7.f, 0.f, 1.f)}; // along (11.5, 11.5) -> (15, 15)
+	const float     handle{hypot(x - 11.5f - 3.5f * t, y - 11.5f - 3.5f * t)};
+	return min(lens, handle) - k_half_stroke;
+}
+
+Texture raster_search(float scale, float sub_x, float sub_y, uintptr_t) {
+	scale = max(scale, 1.f);
+	const int           width{static_cast<int>(ceil(k_icon_size * scale + sub_x))};
+	const int           height{static_cast<int>(ceil(k_icon_size * scale + sub_y))};
+	PageVector<uint8_t> pixels(static_cast<size_t>(width) * static_cast<size_t>(height));
+
+	size_t i{0};
+	for(int y{0}; y < height; ++y)
+		for(int x{0}; x < width; ++x) {
+			const float px{(static_cast<float>(x) + 0.5f - sub_x) / scale};
+			const float py{(static_cast<float>(y) + 0.5f - sub_y) / scale};
+			const float coverage{clamp(0.5f - sd_search(px, py) * scale, 0.f, 1.f)};
+			pixels[i++] = static_cast<uint8_t>(lround(coverage * 255.f));
+		}
+
+	Texture texture{};
+	texture.upload(width, height, Texture::Format::R8, pixels);
+	texture.set_scale(scale);
+	return texture;
+}
 
 void build_scene() {
 	auto&                ctx  = launcher->ctx;
@@ -46,6 +78,9 @@ void build_scene() {
 	});
 
 	launcher->font = Api::load_font("Sans Serif", 16);
+
+	const Object::Handle icon{ctx.create_text(launcher->card, {.frame_ = {.x_ = 16.f, .y_ = 16.5f}})};
+	ctx.text(icon).set_color(k_icon_color).set_raster(raster_search, 0);
 }
 
 bool is_frame_wanted() {
@@ -73,7 +108,6 @@ void sync_blur() {
 		f.height_,
 		k_window_radius * ctx.get_absolute_scale(launcher->card));
 }
-
 
 }
 
@@ -103,10 +137,7 @@ void Launcher::start() {
 	if(!next->surface)
 		return;
 	next->surface->set_keyboard_focusable(true);
-	launcher          = std::move(next);
-	launcher->surface = Wayland::Surface::create(desc);
-	launcher->surface->set_keyboard_focusable(true);
-
+	launcher = std::move(next);
 }
 
 void Launcher::draw_if_ready() {

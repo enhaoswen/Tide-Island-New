@@ -14,7 +14,6 @@ using Object::Handle;
 
 namespace {
 
-constexpr Color k_background{1.f, 1.f, 1.f, .1f};
 constexpr Color k_placeholder{1.f, 1.f, 1.f, .35f};
 
 constexpr float k_radius{14.f};
@@ -64,7 +63,7 @@ void TextField::start(Object::Context& ctx, Handle parent, const Desc& desc) {
 	box_ = ctx.create_rect(parent,
 		Object::RectDesc{
 			.frame_  = {.width_ = desc.width_, .height_ = k_height},
-			.color_  = k_background,
+			.color_  = desc.background_,
 			.radius_ = k_radius,
 		});
 	ctx.on_click(box_, Object::EventCallback::bind<&TextField::on_click>(*this));

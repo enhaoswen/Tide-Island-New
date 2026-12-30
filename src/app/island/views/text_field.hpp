@@ -17,6 +17,7 @@ public:
 		float            width_{};
 		bool             is_password_{};                       // shows dots, and never hands the text to the renderer
 		size_t           max_length_{128};                     // bytes
+		Color            background_{0.f, 0.f, 0.f, 0.f};      // none by default
 		void (*          on_submit_)(std::string_view text){}; // Enter; may stop the field
 		void (*          on_cancel_)(){};                      // Escape; may stop the field
 	};

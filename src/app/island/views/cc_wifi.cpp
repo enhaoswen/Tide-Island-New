@@ -268,6 +268,7 @@ void open_prompt(string_view ssid) {
 			.width_       = k_width - 2.f * k_padding,
 			.is_password_ = true,
 			.max_length_  = k_max_password,
+			.background_  = k_card,
 			.on_submit_   = on_password,
 			.on_cancel_   = cancel_prompt,
 		});
