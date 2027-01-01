@@ -4,6 +4,7 @@
 #include "app/API.hpp"
 #include "app/settings.hpp"
 #include "app/island/views/text_field.hpp"
+#include "backend/app_info.hpp"
 #include "backend/wayland.hpp"
 #include "backend/effects/compositor_effects.hpp"
 #include "backend/wminfo/wminfo.hpp"
@@ -36,6 +37,7 @@ constexpr Color k_cursor_color{"#EDB880"};
 
 struct Instance {
 	optional<Wayland::Surface> surface{}; // first, so that it is destroyed last
+	vector<AppInfo::App>       apps{};
 	Object::Context            ctx{};
 	Object::Handle             card{}; // null before the first frame
 	FontHandle                 font{};
@@ -71,6 +73,13 @@ void on_key(void*, const Wayland::KeyEvent& event) {
 		Launcher::stop();
 }
 
+void on_text(void*, const Wayland::TextEvent& event) {
+	if(!launcher)
+		return;
+	launcher->search.compose(event.commit, event.preedit, event.caret);
+	if(launcher)
+		launcher->should_redraw = true;
+}
 
 void on_submit(string_view text) {
 	if(text.empty())
@@ -182,7 +191,7 @@ void Launcher::start() {
 		.should_hold_keyboard = true,
 
 		.pointer  = {},
-		.keyboard = {.key = on_key},
+		.keyboard = {.key = on_key, .text = on_text},
 		.closed   = nullptr,
 	};
 
@@ -217,6 +226,8 @@ void Launcher::draw_if_ready() {
 	ctx.layout();
 
 	sync_blur();
+	const Frame caret{launcher->search.get_caret_frame()};
+	surface.set_text_caret(caret.x_, caret.y_, caret.width_, caret.height_);
 
 	Renderer::begin_frame(surface);
 	Object::draw(ctx);

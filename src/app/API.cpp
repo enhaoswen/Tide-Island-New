@@ -136,7 +136,7 @@ void init() {
 		},
 		.keyboard       = {.key = StateManager::handle_key},
 		.closed         = on_surface_closed,
-	})};
+	}),};
 	if(!surface || !surface->wait_until_ready())
 		Log::fatal("Failed to create the island's surface");
 	Island::set_surface(std::move(*surface));

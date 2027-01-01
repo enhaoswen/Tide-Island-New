@@ -106,9 +106,17 @@ struct KeyEvent {
 	bool             is_repeat{};
 };
 
+/// @brief Text from an input method such as fcitx, which takes the keys it uses before they become KeyEvents.
+struct TextEvent {
+	std::string_view commit;  // finished UTF-8 to insert at the caret; may be empty
+	std::string_view preedit; // text still being composed, replacing the previous one; empty if there is none
+	size_t           caret{}; // byte offset in `preedit`
+};
+
 /// @brief Callbacks for keyboard input while the surface has keyboard focus; null members are ignored.
 struct KeyboardCallbacks {
 	void (*key)(void* user_data, const KeyEvent& event){};
+	void (*text)(void* user_data, const TextEvent& event){}; // input methods stay off without it
 	void (*leave)(void* user_data){};
 };
 
@@ -209,6 +217,9 @@ public:
 
 	/// @brief Takes keyboard focus now and lets the user move it away, or gives it up; applied with the next frame.
 	void set_keyboard_focusable(bool is_focusable);
+
+	/// @brief Tells the input method where the text caret is, in surface units, to place its candidates next to it.
+	void set_text_caret(float x, float y, float width, float height);
 
 private:
 	struct Destroy {

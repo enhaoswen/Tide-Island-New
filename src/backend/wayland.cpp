@@ -30,9 +30,12 @@
 #include <sys/mman.h>
 #include <sys/timerfd.h>
 #include <xkbcommon/xkbcommon.h>
+#include <xkbcommon/xkbcommon-compose.h>
+#include <xkbcommon/xkbcommon-keysyms.h>
 
 #include "ext-background-effect-v1-client-protocol.h"
 #include "fractional-scale-v1-client-protocol.h"
+#include "text-input-unstable-v3-client-protocol.h"
 #include "viewporter-client-protocol.h"
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 #include "backend/timer.hpp"
@@ -68,6 +71,9 @@ unique_ptr<wl_keyboard, DeleteWayland<wl_keyboard_release> > keyboard{nullptr};
 unique_ptr<xkb_context, DeleteWayland<xkb_context_unref> > xkb_ctx{nullptr};
 unique_ptr<xkb_keymap, DeleteWayland<xkb_keymap_unref> > xkb_map{nullptr};
 unique_ptr<xkb_state, DeleteWayland<xkb_state_unref> > xkb_kb_state{nullptr};
+unique_ptr<xkb_compose_state, DeleteWayland<xkb_compose_state_unref> > compose_state{nullptr}; // see compose()
+unique_ptr<zwp_text_input_manager_v3, DeleteWayland<zwp_text_input_manager_v3_destroy> > text_input_manager{nullptr};
+unique_ptr<zwp_text_input_v3, DeleteWayland<zwp_text_input_v3_destroy> > text_input{nullptr};
 unique_ptr<ext_background_effect_manager_v1, DeleteWayland<ext_background_effect_manager_v1_destroy> > effect_manager{
 	nullptr};
 
@@ -140,6 +146,8 @@ struct SurfaceState : PageAllocated {
 	bool is_grabbing_keyboard{};
 	bool should_hold_keyboard{}; // stays EXCLUSIVE instead
 
+	array<int32_t, 4> text_caret{}; // x, y, width, height in logical pixels
+
 	bool      is_blur_enabled{};
 	bool      is_blur_shaped{};
 	BlurShape blur_shape{};
@@ -175,6 +183,7 @@ bool is_exiting{};
 SurfaceState* first_surface{};
 SurfaceState* pointer_focus{};
 SurfaceState* keyboard_focus{};
+SurfaceState* text_focus{}; // takes text from the input method
 
 float pointer_x{};
 float pointer_y{};
@@ -189,6 +198,18 @@ int32_t            repeat_rate{};  // keys per second; 0 disables repeat
 int32_t            repeat_delay{}; // ms
 uint32_t           repeat_key{};   // XKB keycode
 Timer::EventHandle repeat_timer{};
+
+// What the input method sent since its last `done`, which applies it as a whole.
+struct PendingText {
+	string commit{};
+	string preedit{};
+	size_t caret{};
+};
+
+PendingText       pending_text{};
+array<int32_t, 4> sent_text_caret{};
+uint32_t          text_commits{};  // state commits sent, which `done` echoes
+bool              is_text_stale{}; // the last `done` answered an older commit, so no state may be sent
 
 bool is_blur_capable{false};
 bool has_blur_warned{false};
@@ -471,18 +492,57 @@ uint8_t get_modifiers() {
 	return flags;
 }
 
+// Dead keys and the Compose key. The table takes memory few layouts need, so it is loaded by the first such key
+// and dropped with the keyboard focus. Returns Nothing for a key that is not part of a sequence.
+xkb_compose_status compose(xkb_keysym_t keysym) {
+	if(!compose_state) {
+		if(keysym != XKB_KEY_Multi_key && (keysym < XKB_KEY_dead_grave || keysym > XKB_KEY_dead_longsolidusoverlay))
+			return XKB_COMPOSE_NOTHING;
+		const char* locale{"C"};
+		for(const char* const name : {"LC_ALL", "LC_CTYPE", "LANG"})
+			if(const char* const value{getenv(name)}; value && *value) {
+				locale = value;
+				break;
+			}
+		xkb_compose_table* const table{
+			xkb_compose_table_new_from_locale(xkb_ctx.get(), locale, XKB_COMPOSE_COMPILE_NO_FLAGS)};
+		if(!table)
+			return XKB_COMPOSE_NOTHING;
+		compose_state.reset(xkb_compose_state_new(table, XKB_COMPOSE_STATE_NO_FLAGS));
+		xkb_compose_table_unref(table);
+		if(!compose_state)
+			return XKB_COMPOSE_NOTHING;
+	}
+	if(xkb_compose_state_feed(compose_state.get(), keysym) == XKB_COMPOSE_FEED_IGNORED)
+		return XKB_COMPOSE_NOTHING;
+	return xkb_compose_state_get_status(compose_state.get());
+}
+
 void emit_key(uint32_t code, bool is_repeat) {
 	if(!keyboard_focus || !keyboard_focus->keyboard_callbacks.key)
 		return;
 	array<char, 64> utf8{};
-	const int       length{xkb_state_key_get_utf8(xkb_kb_state.get(), code, utf8.data(), utf8.size())};
+	xkb_keysym_t    keysym{xkb_state_key_get_one_sym(xkb_kb_state.get(), code)};
+	int             length{};
+	switch(is_repeat ? XKB_COMPOSE_NOTHING : compose(keysym)) {
+		case XKB_COMPOSE_COMPOSING:
+		case XKB_COMPOSE_CANCELLED:
+			return;
+		case XKB_COMPOSE_COMPOSED:
+			keysym = xkb_compose_state_get_one_sym(compose_state.get());
+			length = xkb_compose_state_get_utf8(compose_state.get(), utf8.data(), utf8.size());
+			break;
+		case XKB_COMPOSE_NOTHING:
+			length = xkb_state_key_get_utf8(xkb_kb_state.get(), code, utf8.data(), utf8.size());
+			break;
+	}
 	string_view     text{utf8.data(), static_cast<size_t>(clamp(length, 0, static_cast<int>(utf8.size()) - 1))};
 	// Enter, Backspace, Escape, Ctrl+letter etc. come out as C0 controls; consumers match their keysym instead.
 	if(text.size() == 1 && (static_cast<unsigned char>(text[0]) < 0x20 || text[0] == 0x7f))
 		text = {};
 	keyboard_focus->keyboard_callbacks.key(keyboard_focus->user_data,
 	{
-		.keysym    = xkb_state_key_get_one_sym(xkb_kb_state.get(), code),
+		.keysym    = keysym,
 		.modifiers = get_modifiers(),
 		.text      = text,
 		.is_repeat = is_repeat,
@@ -505,6 +565,7 @@ void on_repeat() {
 
 void release_keyboard_focus() {
 	stop_repeat();
+	compose_state.reset();
 	if(SurfaceState* const left{exchange(keyboard_focus, nullptr)}; left && left->keyboard_callbacks.leave)
 		left->keyboard_callbacks.leave(left->user_data);
 }
@@ -604,6 +665,80 @@ void flush_interactivity(SurfaceState& s) {
 	}
 	zwlr_layer_surface_v1_set_keyboard_interactivity(s.layer_surface.get(), mode);
 }
+
+void commit_text_input() {
+	zwp_text_input_v3_commit(text_input.get());
+	++text_commits;
+}
+
+void send_text_caret() {
+	sent_text_caret                   = text_focus->text_caret;
+	const auto& [x, y, width, height] = sent_text_caret;
+	zwp_text_input_v3_set_cursor_rectangle(text_input.get(), x, y, width, height);
+}
+
+void disable_text_input() {
+	text_focus   = nullptr;
+	pending_text = {};
+	zwp_text_input_v3_disable(text_input.get());
+	commit_text_input();
+}
+
+void text_input_enter(void*, zwp_text_input_v3*, wl_surface* entered_surface) {
+	SurfaceState* const s{find_surface(entered_surface)};
+	if(!s || !s->keyboard_callbacks.text)
+		return;
+	text_focus    = s;
+	is_text_stale = false;
+	zwp_text_input_v3_enable(text_input.get());
+	zwp_text_input_v3_set_content_type(text_input.get(),
+		ZWP_TEXT_INPUT_V3_CONTENT_HINT_NONE,
+		ZWP_TEXT_INPUT_V3_CONTENT_PURPOSE_NORMAL);
+	send_text_caret();
+	commit_text_input();
+}
+
+void text_input_leave(void*, zwp_text_input_v3*, wl_surface*) {
+	SurfaceState* const left{text_focus};
+	if(!left)
+		return;
+	disable_text_input();
+	left->keyboard_callbacks.text(left->user_data, {}); // takes unfinished text off the screen
+}
+
+void text_input_preedit(void*, zwp_text_input_v3*, const char* text, int32_t begin, int32_t) {
+	pending_text.preedit = text ? text : "";
+	// A negative position asks for no caret; it stays at the end instead.
+	pending_text.caret = min(begin < 0 ? string::npos : static_cast<size_t>(begin), pending_text.preedit.size());
+}
+
+void text_input_commit(void*, zwp_text_input_v3*, const char* text) {
+	pending_text.commit = text ? text : "";
+}
+
+// Never sent, as the text around the caret is not shared with the input method.
+void text_input_delete(void*, zwp_text_input_v3*, uint32_t, uint32_t) {
+}
+
+void text_input_done(void*, zwp_text_input_v3*, uint32_t serial) {
+	const PendingText text{exchange(pending_text, {})};
+	is_text_stale = serial != text_commits;
+	if(text_focus)
+		text_focus->keyboard_callbacks.text(text_focus->user_data,
+			{.commit = text.commit, .preedit = text.preedit, .caret = text.caret});
+}
+
+constexpr zwp_text_input_v3_listener k_text_input_listener{
+	.enter                   = text_input_enter,
+	.leave                   = text_input_leave,
+	.preedit_string          = text_input_preedit,
+	.commit_string           = text_input_commit,
+	.delete_surrounding_text = text_input_delete,
+	.done                    = text_input_done,
+	.action                  = nullptr, // these need version 2
+	.language                = nullptr,
+	.preedit_hint            = nullptr,
+};
 
 void seat_capabilities(void*, wl_seat* current_seat, uint32_t capabilities) {
 	const bool has_pointer{(capabilities & WL_SEAT_CAPABILITY_POINTER) != 0};
@@ -757,6 +892,9 @@ void registry_global(void*, wl_registry* registry, uint32_t name, const char* in
 			return;
 		}
 		Log::logger(Log::LogLevel::Debug, "Background effect manager bound successfully");
+	} else if(interface_name == zwp_text_input_manager_v3_interface.name) {
+		text_input_manager.reset(static_cast<zwp_text_input_manager_v3*>(
+			wl_registry_bind(registry, name, &zwp_text_input_manager_v3_interface, 1)));
 	} else if(interface_name == wl_seat_interface.name) {
 		seat.reset(static_cast<wl_seat*>(wl_registry_bind(registry, name, &wl_seat_interface, min(version, 7u))));
 
@@ -1043,6 +1181,14 @@ void init() {
 		Log::fatal("No layer shell found");
 	}
 
+	if(text_input_manager && seat) {
+		text_input.reset(zwp_text_input_manager_v3_get_text_input(text_input_manager.get(), seat.get()));
+		if(!text_input || zwp_text_input_v3_add_listener(text_input.get(), &k_text_input_listener, nullptr) == -1) {
+			Log::logger(Log::LogLevel::Error, "Failed to create text input, input methods disabled");
+			text_input.reset();
+		}
+	}
+
 	wayland_fd = wl_display_get_fd(display.get());
 	atexit([] { is_exiting = true; });
 }
@@ -1173,8 +1319,11 @@ void Surface::Destroy::operator()(SurfaceState* state) const {
 		drop_pointer_focus();
 	if(keyboard_focus == state) {
 		stop_repeat();
+		compose_state.reset();
 		keyboard_focus = nullptr;
 	}
+	if(text_focus == state)
+		disable_text_input();
 	SurfaceState** link{&first_surface};
 	while(*link != state)
 		link = &(*link)->next;
@@ -1297,6 +1446,18 @@ void Surface::set_keyboard_focusable(bool is_focusable) {
 	state_->is_grabbing_keyboard      = is_focusable;
 	state_->has_interactivity_pending = true;
 	state_->has_pending_redraw        = true;
+}
+
+void Surface::set_text_caret(float x, float y, float width, float height) {
+	const float scale{state_->scale};
+	state_->text_caret = {static_cast<int32_t>(floor(x * scale)),
+	                      static_cast<int32_t>(floor(y * scale)),
+	                      static_cast<int32_t>(ceil(width * scale)),
+	                      static_cast<int32_t>(ceil(height * scale))};
+	if(text_focus != state_.get() || is_text_stale || state_->text_caret == sent_text_caret)
+		return;
+	send_text_caret();
+	commit_text_input();
 }
 
 void handle_events(short revents) {

@@ -23,6 +23,7 @@ constexpr float k_dot{7.f};
 constexpr float k_dot_step{11.f};
 constexpr float k_caret_width{1.5f};
 constexpr float k_caret_height{18.f};
+constexpr float k_underline_y{29.f};
 
 constexpr chrono::milliseconds k_blink_time{600};
 constexpr Timing               k_blink_fade{200.f, Ease::InOutQuad}; // the caret rests for the remaining time
@@ -93,8 +94,10 @@ void TextField::start(Object::Context& ctx, Handle parent, const Desc& desc) {
 	};
 	placeholder_ = make_label(k_placeholder);
 	ctx.text(placeholder_).set_text(desc.placeholder_);
-	if(!desc.is_password_)
-		label_ = make_label(Color::k_white);
+	if(!desc.is_password_) {
+		label_     = make_label(Color::k_white);
+		underline_ = ctx.create_rect(line_, {.frame_ = {.y_ = k_underline_y, .height_ = 1.f}, .color_ = Color::k_white});
+	}
 
 	caret_node_ = ctx.create_rect(line_,
 		Object::RectDesc{
@@ -117,10 +120,11 @@ void TextField::stop() {
 	ctx_->destroy(box_);
 	wipe();
 	Utils::release(text_);
+	Utils::release(preedit_);
 	Utils::release(dots_);
-	caret_ = 0;
+	caret_ = preedit_caret_ = 0;
 	desc_  = {};
-	box_ = view_ = line_ = label_ = placeholder_ = caret_node_ = {};
+	box_ = view_ = line_ = label_ = placeholder_ = underline_ = caret_node_ = {};
 	ctx_ = nullptr;
 }
 
@@ -210,12 +214,34 @@ bool TextField::on_key(const Object::KeyEvent& e) {
 	return true;
 }
 
+void TextField::compose(string_view commit, string_view preedit, size_t caret) {
+	if(!ctx_ || (commit.empty() && preedit.empty() && preedit_.empty()))
+		return;
+	size_t length{min(preedit.size(), desc_.max_length_ - text_.size())};
+	while(length > 0 && length < preedit.size() && is_continuation(preedit[length]))
+		--length;
+	preedit_       = preedit.substr(0, length);
+	preedit_caret_ = min(caret, length);
+	refresh();
+	insert(commit); // last, as its callback may stop the field
+}
+
+Frame TextField::get_caret_frame() const {
+	if(!ctx_)
+		return {};
+	const Frame caret{ctx_->get_absolute_frame(caret_node_)};
+	const Frame box{ctx_->get_absolute_frame(box_)};
+	return {.x_ = caret.x_, .y_ = box.y_, .width_ = caret.width_, .height_ = box.height_};
+}
+
 void TextField::insert(string_view s) {
-	if(text_.size() + s.size() > desc_.max_length_)
+	if(s.empty() || text_.size() + s.size() > desc_.max_length_)
 		return;
 	text_.insert(caret_, s);
 	caret_ += s.size();
 	refresh();
+	if(desc_.on_change_)
+		desc_.on_change_(text_);
 }
 
 void TextField::erase(size_t from, size_t to) {
@@ -224,9 +250,11 @@ void TextField::erase(size_t from, size_t to) {
 	text_.erase(from, to - from);
 	caret_ = from;
 	refresh();
+	if(desc_.on_change_)
+		desc_.on_change_(text_);
 }
 
-float TextField::refresh_dots() {
+pair<float, float> TextField::refresh_dots() {
 	const size_t count{count_chars(text_)};
 	while(dots_.size() > count) {
 		ctx_->destroy(dots_.back());
@@ -245,21 +273,34 @@ float TextField::refresh_dots() {
 				.color_  = Color::k_white,
 				.radius_ = k_dot / 2.f,
 			}));
-	return static_cast<float>(count_chars(string_view{text_}.substr(0, caret_))) * k_dot_step;
+	return {static_cast<float>(count_chars(string_view{text_}.substr(0, caret_))) * k_dot_step,
+	        static_cast<float>(count) * k_dot_step};
 }
 
-float TextField::refresh_text() {
-	ctx_->text(label_).set_text(text_);
-	return Text::measure(string_view{text_}.substr(0, caret_), desc_.font_);
+pair<float, float> TextField::refresh_text() {
+	ctx_->set_visible(underline_, !preedit_.empty());
+	if(preedit_.empty()) {
+		ctx_->text(label_).set_text(text_);
+		return {Text::measure(string_view{text_}.substr(0, caret_), desc_.font_), Text::measure(text_, desc_.font_)};
+	}
+
+	const string      shown{string{text_}.insert(caret_, preedit_)};
+	const string_view view{shown};
+	const float       left{Text::measure(view.substr(0, caret_), desc_.font_)};
+	const float       right{Text::measure(view.substr(0, caret_ + preedit_.size()), desc_.font_)};
+	ctx_->text(label_).set_text(shown);
+	ctx_->set_pos(underline_, left, k_underline_y);
+	ctx_->set_size(underline_, right - left, 1.f);
+	return {Text::measure(view.substr(0, caret_ + preedit_caret_), desc_.font_), Text::measure(view, desc_.font_)};
 }
 
 void TextField::refresh() {
-	const float x{desc_.is_password_ ? refresh_dots() : refresh_text()};
-	ctx_->set_visible(placeholder_, text_.empty());
+	const auto [x, width]{desc_.is_password_ ? refresh_dots() : refresh_text()};
+	ctx_->set_visible(placeholder_, text_.empty() && preedit_.empty());
 	ctx_->set_pos(caret_node_, x, (k_height - k_caret_height) / 2.f);
-	// Scrolls just enough to keep the caret in view.
+	// Scrolls just enough to keep the caret in view, and back once the line got shorter.
 	const float room{desc_.width_ - 2.f * k_inset - k_caret_width};
-	const float offset{-ctx_->get_frame(line_).x_};
+	const float offset{min(-ctx_->get_frame(line_).x_, max(0.f, width - room))};
 	ctx_->set_pos(line_, -clamp(offset, max(0.f, x - room), x), 0.f);
 	restart_blink();
 }

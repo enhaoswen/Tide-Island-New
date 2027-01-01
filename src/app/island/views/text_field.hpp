@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "scene/context.hpp"
@@ -21,6 +22,7 @@ public:
 		std::optional<Object::RectData> background_{};    // nothing is drawn behind the text without one
 		Color                           caret_color_{Color::k_white};
 		bool                            should_blink_{true};
+		void (*                         on_change_)(std::string_view text){}; // after the user edits the text
 		void (*                         on_submit_)(std::string_view text){}; // Enter; may stop the field
 		void (*                         on_cancel_)(){};                      // Escape; may stop the field
 	};
@@ -44,7 +46,14 @@ public:
 	/// @brief Destroys the nodes, then wipes and frees the text. Does nothing if not started.
 	void stop();
 
-	/// @brief Returns the current text; valid until the next key or stop().
+	/// @brief Takes text from an input method: inserts `commit`, then shows `preedit`, which is still being composed,
+	/// underlined at the caret. `caret` is a byte offset in `preedit`. Not for passwords.
+	void compose(std::string_view commit, std::string_view preedit, size_t caret);
+
+	/// @brief Returns where the caret is in the scene, as tall as the field so that candidates do not cover the text.
+	[[nodiscard]] Frame get_caret_frame() const;
+
+	/// @brief Returns the current text, without any that is still being composed; valid until the next key or stop().
 	[[nodiscard]] std::string_view get_text() const { return text_; }
 
 private:
@@ -58,9 +67,10 @@ private:
 
 	void refresh();
 
-	float refresh_dots();
+	// Both return where the caret goes and how wide the whole line is.
+	std::pair<float, float> refresh_dots();
 
-	float refresh_text();
+	std::pair<float, float> refresh_text();
 
 	void wipe();
 
@@ -74,7 +84,9 @@ private:
 	Desc                        desc_{};
 	std::string                 text_{};
 	size_t                      caret_{}; // byte offset, always at the start of a character
+	std::string                 preedit_{}; // shown at the caret but not part of the text
+	size_t                      preedit_caret_{};
 	bool                        is_caret_shown_{true};
-	Object::Handle              box_{}, view_{}, line_{}, label_{}, placeholder_{}, caret_node_{};
+	Object::Handle              box_{}, view_{}, line_{}, label_{}, placeholder_{}, underline_{}, caret_node_{};
 	std::vector<Object::Handle> dots_{};
 };
