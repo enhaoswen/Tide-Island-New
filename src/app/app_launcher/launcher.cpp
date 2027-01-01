@@ -233,3 +233,10 @@ void Launcher::stop() {
 		Api::unload_font(font);
 	}
 }
+
+void Launcher::toggle() {
+	if(launcher)
+		stop();
+	else
+		start();
+}

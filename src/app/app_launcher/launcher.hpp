@@ -10,4 +10,7 @@ void draw_if_ready();
 
 void stop();
 
+/// @brief Opens the launcher, or closes it if it is open.
+void toggle();
+
 }

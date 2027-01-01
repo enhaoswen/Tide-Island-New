@@ -20,6 +20,8 @@ set(TIDE_SETTINGS_QML
         qml/CustomItemsEditor.qml
         qml/ShortcutsPage.qml
         qml/ShortcutInput.qml
+        qml/TodoPage.qml
+        qml/TodoRow.qml
 )
 
 foreach(file IN LISTS TIDE_SETTINGS_QML)
@@ -32,7 +34,7 @@ qt_add_qml_module(tide_settings
         URI TideSettings
         VERSION 1.0
         QML_FILES ${TIDE_SETTINGS_QML}
-        SOURCES config_store.hpp config_store.cpp
+        SOURCES config_store.hpp config_store.cpp todo_store.hpp todo_store.cpp
         RESOURCES fonts/Lora-Regular.ttf
 )
 

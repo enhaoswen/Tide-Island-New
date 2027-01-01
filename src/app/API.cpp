@@ -14,6 +14,7 @@
 #include "app/island/views/sysinfo.hpp"
 #include "app/overview/overview.hpp"
 #include "app_launcher/launcher.hpp"
+#include "backend/control.hpp"
 #include "backend/timer.hpp"
 #include "backend/wayland.hpp"
 #include "backend/worker.hpp"
@@ -256,6 +257,7 @@ void shutdown() {
 	WmInfo::shutdown();
 	Worker::stop();
 	Shortcuts::stop();
+	Control::stop();
 	CompositorEffects::stop();
 	Timer::shutdown();
 	Text::shutdown();

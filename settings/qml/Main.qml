@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import TideSettings
 
 ApplicationWindow {
     id: root
@@ -15,6 +16,19 @@ ApplicationWindow {
     font.pixelSize: Theme.fontSizeNormal
 
     property int pageNum: 1
+    readonly property int todoPageNum: 4
+    readonly property bool hasTodo: TodoStore.has_any
+
+    onHasTodoChanged: {
+        if (!hasTodo && pageNum === todoPageNum)
+            pageNum = 1
+    }
+
+    // The user may be back from doing one of the steps.
+    onActiveChanged: {
+        if (active)
+            TodoStore.refresh()
+    }
 
     Behavior on color {
         ColorAnimation {
@@ -85,17 +99,20 @@ ApplicationWindow {
 
         Column {
             anchors.centerIn: parent
-            anchors.verticalCenterOffset: -70
+            // Half of one of the four entries, so that the other three stay in place.
+            anchors.verticalCenterOffset: root.hasTodo ? -70 + (height + spacing) / 8 : -70
             spacing: 30
             Repeater {
                 model: [
                     {title: "General", captical: "G", num: 1},
                     {title: "Island", captical: "I", num: 2},
-                    {title: "Shortcuts", captical: "S", num: 3}
+                    {title: "Shortcuts", captical: "S", num: 3},
+                    {title: "Todo", captical: "T", num: root.todoPageNum}
                 ]
 
                 delegate: Text {
                     id: titleText
+                    visible: modelData.num !== root.todoPageNum || root.hasTodo
                     anchors.horizontalCenter: parent.horizontalCenter
                     color: modelData.num === root.pageNum ? Theme.inkColor : Theme.mutedColor
                     opacity: modelData.num === root.pageNum ? 1 : 0.6
@@ -144,5 +161,6 @@ ApplicationWindow {
         GeneralPage {}
         IslandPage {}
         ShortcutsPage {}
+        TodoPage {}
     }
 }

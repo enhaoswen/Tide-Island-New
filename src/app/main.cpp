@@ -1,10 +1,15 @@
 #include "app/API.hpp"
 #include "app/state_manager.hpp"
+#include "backend/control.hpp"
 #include "utils/log.hpp"
 
 using namespace std;
 
 int main([[maybe_unused]] int argc, char** argv) {
+
+	if(argc > 1 && string_view{argv[1]} == "--launcher")
+		return Control::send("launcher") ? EXIT_SUCCESS : EXIT_FAILURE;
+
 	Api::select_backend(argv);
 
 	print(

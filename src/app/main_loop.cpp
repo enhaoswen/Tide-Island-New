@@ -11,6 +11,7 @@
 #include <poll.h>
 #include <unistd.h>
 
+#include "backend/control.hpp"
 #include "backend/timer.hpp"
 #include "backend/wayland.hpp"
 #include "backend/worker.hpp"
@@ -71,6 +72,7 @@ bool wait(bool is_animating, nanoseconds frame_delay) {
 	fds.push_back({.fd = CompositorEffects::get_fd(), .events = POLLIN, .revents = 0});
 	fds.push_back({.fd = Shortcuts::get_fd(), .events = POLLIN, .revents = 0});
 	fds.push_back({.fd = Worker::get_fd(), .events = POLLIN, .revents = 0});
+	fds.push_back({.fd = Control::get_fd(), .events = POLLIN, .revents = 0});
 	Media::append_poll_fds(fds);
 	const size_t media_end{fds.size()};
 	SpotifyBridge::append_poll_fds(fds);
@@ -109,7 +111,7 @@ bool wait(bool is_animating, nanoseconds frame_delay) {
 	}
 
 	{
-		constexpr size_t         k_fixed{10};
+		constexpr size_t         k_fixed{11};
 		const span<const pollfd> media_fds{fds.begin() + k_fixed, fds.begin() + static_cast<ptrdiff_t>(media_end)};
 		if(const bool is_ready{ranges::any_of(media_fds, [](const pollfd& p) { return p.revents != 0; })};
 			is_ready || (media_deadline && steady_clock::now() >= *media_deadline))
@@ -157,6 +159,9 @@ bool wait(bool is_animating, nanoseconds frame_delay) {
 			is_stdin_open = false;
 	}
 #endif
+
+	if(fds[10].revents != 0)
+		Control::process();
 
 	return false;
 }

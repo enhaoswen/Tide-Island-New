@@ -18,9 +18,11 @@
 #include "app/island/views/sysinfo.hpp"
 #include "app/overview/overview.hpp"
 #include "app_launcher/launcher.hpp"
+#include "backend/control.hpp"
 #include "backend/timer.hpp"
 #include "backend/wayland.hpp"
 #include "backend/shortcuts/shortcuts.hpp"
+#include "backend/wminfo/detect.hpp"
 #include "config/config.hpp"
 #include "scene/animation.hpp"
 #include "utils/log.hpp"
@@ -234,6 +236,13 @@ void toggle_overview() {
 	Overview::toggle();
 }
 
+void on_command(string_view command) {
+	if(command == "launcher")
+		Launcher::toggle();
+	else
+		Log::logger(Log::LogLevel::Warning, R"_(Control: unknown command "{}")_", command);
+}
+
 void on_reveal_timer() {
 	reveal_timer = {};
 	if(ctx.is_dragging()) {
@@ -313,10 +322,13 @@ void init() {
 	SysInfoView::init(ctx, StateManager::switch_state);
 	SwipeView::init(ctx, on_swipe_page);
 
-	if(!config.overview_shortcut.empty())
+	// niri comes with an overview of its own.
+	const bool is_niri{WmInfo::detect_compositor().compositor == WmInfo::Compositor::Niri};
+	if(!is_niri && !config.overview_shortcut.empty())
 		static_cast<void>(Shortcuts::bind(config.overview_shortcut, toggle_overview));
 
-	static_cast<void>(Shortcuts::bind("ALT + Slash", Launcher::start));
+	static_cast<void>(Shortcuts::bind("ALT + Slash", Launcher::toggle));
+	Control::start(on_command);
 }
 
 Object::Context& get_context() {
